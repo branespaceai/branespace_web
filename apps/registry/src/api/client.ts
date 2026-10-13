@@ -107,6 +107,9 @@ function seedList(query: PluginListQuery): PaginatedResponse<PluginSummary> {
 }
 
 export const registryApi = {
+  async getAcquisitionStatus(): Promise<{ acquisitionAvailable: boolean; rootSha256: string | null }> {
+    return fetchJson('/api/registry/v1/health');
+  },
   async listPlugins(query: PluginListQuery = {}, signal?: AbortSignal): Promise<PaginatedResponse<PluginSummary>> {
     return withStaticFallback(
       async () => {

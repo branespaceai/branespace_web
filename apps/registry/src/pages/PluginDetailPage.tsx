@@ -3,13 +3,13 @@ import type { PluginDetail } from '@branespace/registry-contracts';
 import { For, Show, createResource } from 'solid-js';
 import { registryApi } from '../api/client';
 import { Badge } from '../components/Badge';
+import { CodeBlock } from '../components/CodeBlock';
 import { PluginGallery } from '../components/PluginGallery';
 import { RegistryIcon } from '../components/RegistryIcon';
 import { catalogSearch } from '../lib/catalog-query';
 import { formatBytes, formatDate, shortHash } from '../lib/format';
 import { usePageMeta } from '../lib/meta';
 import { registryVerificationClaimLabel } from '../lib/verification';
-import { SITE } from '../config/site';
 import './PluginDetailPage.css';
 
 export function PluginDetailPage() {
@@ -60,13 +60,13 @@ export function PluginDetailPage() {
               </section>
               <section id="versions" class="detail-section">
                 <h2>Version history</h2>
-                <div class="version-list"><For each={item().versions}>{(version) => <article><header><h3>v{version.version}</h3><Badge tone={version.status === 'published' ? 'success' : 'warning'}>{version.status === 'published' ? 'Listed' : version.status}</Badge><time dateTime={version.publishedAt}>{formatDate(version.publishedAt)}</time></header><p>{version.changelog}</p><dl><div><dt>Package size</dt><dd>{formatBytes(version.artifactSizeBytes)}</dd></div><div><dt>SHA-256</dt><dd><code title={version.artifactSha256}>{shortHash(version.artifactSha256, 18)}</code></dd></div><div><dt>Signature status</dt><dd>{version.signatureStatus}</dd></div></dl></article>}</For></div>
+                <div class="version-list"><For each={item().versions}>{(version) => <article><header><h3>v{version.version}</h3><Badge tone={version.status === 'published' ? 'success' : 'warning'}>{version.status === 'published' ? (version.signatureStatus === 'registry-signed' ? 'Packaged' : 'Listed') : version.status}</Badge><time dateTime={version.publishedAt}>{formatDate(version.publishedAt)}</time></header><p>{version.changelog}</p><dl><div><dt>Package size</dt><dd>{formatBytes(version.artifactSizeBytes)}</dd></div><div><dt>SHA-256</dt><dd><code title={version.artifactSha256}>{shortHash(version.artifactSha256, 18)}</code></dd></div><div><dt>Signature status</dt><dd>{version.signatureStatus}</dd></div></dl></article>}</For></div>
               </section>
             </div>
             <aside class="plugin-sidebar" aria-label="Release information">
-              <section class="release-availability"><RegistryIcon name="package" /><h2>Explore this release</h2><p>Remote installation is not available yet. You can review this plugin’s capabilities and release metadata.</p><a class="secondary-button" href={item().documentationUrl ?? SITE.docsHrefFor('/plugins')}>Read documentation <RegistryIcon name="arrow" /></a></section>
+              <section class="release-availability"><RegistryIcon name="package" /><h2>Install this plugin</h2><p>In your Branespace Shell, open System → Registries, add this registry, and confirm its signing root. Browse the catalog and choose Install.</p><p>Installation keeps the plugin disabled until you enable it.</p><A class="secondary-button" href="/get-started">Installation guide <RegistryIcon name="arrow" /></A><CodeBlock label="After trusting the registry" code={`branespace plugin-registries install SOURCE_ID ${item().id} --version ${item().currentVersion} --expected-revision SOURCE_REVISION`} /></section>
               <section><h2>Release details</h2><dl><div><dt>Current version</dt><dd>v{item().currentVersion}</dd></div><div><dt>Last updated</dt><dd><time dateTime={item().updatedAt}>{formatDate(item().updatedAt)}</time></dd></div><div><dt>License</dt><dd>{item().licenseSpdx}</dd></div></dl></section>
-              <section><h2>Compatibility</h2><dl><div><dt>Kernel</dt><dd>{item().compatibility.kernel}</dd></div><Show when={item().compatibility.frontendSdk}><div><dt>Frontend SDK</dt><dd>{item().compatibility.frontendSdk}</dd></div></Show><Show when={item().compatibility.backendSdk}><div><dt>Backend SDK</dt><dd>{item().compatibility.backendSdk}</dd></div></Show><div><dt>Platforms</dt><dd>{item().compatibility.platforms.join(', ')}</dd></div></dl></section>
+              <section><h2>Compatibility</h2><dl><div><dt>Kernel</dt><dd>{item().compatibility.kernel}</dd></div><Show when={item().compatibility.frontendSdk}><div><dt>Frontend SDK</dt><dd>{item().compatibility.frontendSdk}</dd></div></Show><Show when={item().compatibility.backendSdk}><div><dt>Backend SDK</dt><dd>{item().compatibility.backendSdk}</dd></div></Show><div><dt>Platforms</dt><dd>{item().compatibility.platforms.map(platform => ({ darwin: 'macOS', linux: 'Linux', win32: 'Windows' }[platform] ?? platform)).join(', ')}</dd></div></dl></section>
               <section class="release-links"><h2>Inspect the source</h2><Show when={item().sourceRepositoryUrl}>{(url) => <a href={url()} target="_blank" rel="noopener noreferrer">Source repository ↗</a>}</Show><a href={`/api/registry/v1/plugins/${encodeURIComponent(item().id)}/versions/${encodeURIComponent(item().currentVersion)}`} target="_blank" rel="noopener noreferrer">Release descriptor ↗</a><a href={`/api/registry/v1/plugins/${encodeURIComponent(item().id)}/versions/${encodeURIComponent(item().currentVersion)}/manifest`} target="_blank" rel="noopener noreferrer">Manifest ↗</a></section>
               <Show when={item().dependencies.length > 0}><section><h2>Dependencies</h2><For each={item().dependencies}>{(dependency) => <p><code>{dependency.pluginId}</code><br />{dependency.versionRange}{dependency.optional ? ' · optional' : ''}</p>}</For></section></Show>
             </aside>

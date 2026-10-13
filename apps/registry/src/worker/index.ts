@@ -12,6 +12,9 @@ import { RegistryRepository } from './repository';
 import type { PublishedManifest } from './repository';
 import { pluginSeo, publisherSeo, serveSpaWithSeo } from './seo';
 import { accountRoutes } from '../identity/routes';
+import { publicationRoutes } from './publication';
+import { tufResponse, head, objectBytes, parseMetadata, metadataSet, type Role } from './publication_store';
+import { renewMetadata } from './renewal';
 
 function effectiveOrigin(request: Request, env: RegistryEnv): string {
   const requestUrl = new URL(request.url);
@@ -226,20 +229,42 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
   }
 
   if (url.pathname === '/.well-known/branespace-registry.json') {
-    return withPublicCache(
-      json(buildDiscoveryDocument(origin, registryIdentity.id, registryIdentity.name)),
-      300,
-    );
+    const document = buildDiscoveryDocument(origin, registryIdentity.id, registryIdentity.name);
+    if (env.REGISTRY_TUF_ROOT_SHA256) {
+      const current = await head(env);
+      if (current.root_sha256) {
+        const root = parseMetadata(await objectBytes(env, current.root_sha256, 65536), 'root');
+        const keyid = root.signed.roles!.root.keyids[0]!;
+        const publicHex = root.signed.keys![keyid]!.keyval.public;
+        document.publicKeys = [{ id: keyid, algorithm: 'ed25519', status: 'active',
+          publicKey: btoa(String.fromCharCode(...publicHex.match(/../g)!.map(value => parseInt(value, 16))))
+            .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') }];
+        document.capabilities = [...document.capabilities, 'authenticated-packages'];
+      }
+    }
+    return withPublicCache(json(document), 300);
   }
 
   if (url.pathname === '/api/registry/v1/health') {
     const health = await repository.health();
+    let acquisitionAvailable = false;
+    if (env.REGISTRY_TUF_ROOT_SHA256) {
+      try {
+        const current = await head(env);
+        if (current.generation) {
+          await metadataSet(env, Object.fromEntries(['root', 'targets', 'snapshot', 'timestamp']
+            .map(role => [role, current[(role + '_sha256') as keyof typeof current]])) as Record<Role, string>);
+          acquisitionAvailable = true;
+        }
+      } catch { /* Freshness or custody failure closes package acquisition. */ }
+    }
     return json(
       {
         status: health.status === 'healthy' ? 'ok' : 'degraded',
         registryId: registryIdentity.id,
         catalogMetadata: health.status === 'healthy' ? 'available' : 'unavailable',
-        acquisitionAvailable: false,
+        acquisitionAvailable,
+        rootSha256: acquisitionAvailable ? env.REGISTRY_TUF_ROOT_SHA256 : null,
         timestamp: new Date().toISOString(),
       },
       { headers: { 'cache-control': 'no-store' } },
@@ -307,8 +332,8 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
   if (installMatch?.[1]) {
     return apiError(
       501,
-      'plugin_acquisition_unavailable',
-      'This registry supports plugin exploration only. Remote plugin acquisition is not yet available in branespace Core.',
+      'local_installation_required',
+      'Install this release in your local Branespace instance after confirming this registry signing root. The public website cannot authorize a local installation.',
     );
   }
 
@@ -350,10 +375,17 @@ async function handleNavigation(request: Request, env: RegistryEnv): Promise<Res
 }
 
 const worker = {
+  async scheduled(_event: unknown, env: RegistryEnv, context: WorkerExecutionContextLike): Promise<void> {
+    context.waitUntil(renewMetadata(env));
+  },
   async fetch(request: Request, env: RegistryEnv, _context: WorkerExecutionContextLike): Promise<Response> {
+    const publicationResponse = await publicationRoutes(request, env);
+    if (publicationResponse) return publicationResponse;
     const accountResponse = await accountRoutes(request, env);
     if (accountResponse) return accountResponse;
     try {
+      const signedResponse = await tufResponse(request, env);
+      if (signedResponse) return signedResponse;
       const apiResponse = await handleApi(request, env);
       if (apiResponse) return apiResponse;
       return await handleNavigation(request, env);

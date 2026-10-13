@@ -14,6 +14,7 @@ export interface D1PreparedStatementLike {
 }
 
 export interface D1DatabaseLike {
+  batch(statements: D1PreparedStatementLike[]): Promise<D1Result<Record<string, unknown>>[]>;
   prepare(query: string): D1PreparedStatementLike;
 }
 
@@ -29,6 +30,10 @@ export interface R2ObjectBodyLike {
 }
 
 export interface R2BucketLike {
+  put?(key: string, value: Uint8Array, options: {
+    onlyIf: { etagDoesNotMatch: string };
+    httpMetadata?: { contentType: string; cacheControl: string };
+  }): Promise<unknown>;
   get(key: string): Promise<R2ObjectBodyLike | null>;
 }
 
@@ -37,6 +42,12 @@ export interface FetcherLike {
 }
 
 export interface RegistryEnv {
+  /** Public fingerprint of the explicitly admitted staging/production root. */
+  REGISTRY_TUF_ROOT_SHA256?: string;
+  /** Secrets, provisioned independently from ordinary variables. */
+  REGISTRY_PUBLICATION_TOKEN?: string;
+  REGISTRY_TUF_TIMESTAMP_KEY?: string;
+  REGISTRY_TUF_SNAPSHOT_KEY?: string;
   REGISTRY_DB?: D1DatabaseLike;
   PLUGIN_PACKAGES?: R2BucketLike;
   ASSETS: FetcherLike;

@@ -247,6 +247,6 @@ deployment, launch, and rollback commands.
 - Registry owns catalog D1/R2 storage; ID owns separate accounts, credentials,
   keys and migrations. Core consumes OIDC, never ID credential tables.
 - The official registry is a recommendation that requires explicit local source confirmation.
-- Anonymous browsing is supported; remote installation remains unavailable.
+- Anonymous browsing and signed package downloads are supported. Core installs exact releases only after separate signing-root confirmation; activation and permissions remain local. Production rollout remains closed.
 
 See [docs/PUBLIC_WEB_ARCHITECTURE.md](docs/PUBLIC_WEB_ARCHITECTURE.md) for the full architecture, [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md) for local setup, and [docs/MIGRATION_NOTES.md](docs/MIGRATION_NOTES.md) for the monorepo refactor history.

@@ -24,3 +24,6 @@ package-lock.json.bak
 .env.*
 .dev.vars
 .dev.vars.*
+
+# Python publication tooling
+__pycache__/
