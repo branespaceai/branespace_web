@@ -48,6 +48,9 @@ export interface RegistryEnv {
   REGISTRY_PUBLICATION_TOKEN?: string;
   REGISTRY_TUF_TIMESTAMP_KEY?: string;
   REGISTRY_TUF_SNAPSHOT_KEY?: string;
+  REGISTRY_CONTRIBUTORS?: 'enabled';
+  /** Separate intake bucket; never used by public package routes. */
+  PLUGIN_QUARANTINE?: R2BucketLike;
   REGISTRY_DB?: D1DatabaseLike;
   PLUGIN_PACKAGES?: R2BucketLike;
   ASSETS: FetcherLike;

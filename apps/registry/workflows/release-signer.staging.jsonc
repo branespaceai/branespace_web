@@ -1,0 +1,37 @@
+{
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  "name": "branespace-registry-signer-staging",
+  "main": "../src/contributors/signer/index.ts",
+  "compatibility_date": "2026-08-05",
+  "account_id": "ac41b93d510977ab50ab06e6d28535ce",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [],
+  "d1_databases": [
+    {
+      "binding": "REGISTRY_DB",
+      "database_name": "branespace-registry-staging",
+      "database_id": "311df6e2-affa-4a6c-ba1a-848b5710e182"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PLUGIN_PACKAGES",
+      "bucket_name": "branespace-registry-packages-staging"
+    },
+    {
+      "binding": "PLUGIN_QUARANTINE",
+      "bucket_name": "branespace-registry-quarantine-staging"
+    }
+  ],
+  "vars": {
+    "REGISTRY_ID": "ai.branespace.registry.staging",
+    "REGISTRY_TUF_ROOT_SHA256": "c6abdbd71de3a47b4f57270a2f941e88a306ef3e67e94dc3e07b72aaba5eb140",
+    "REGISTRY_SIGNER": "enabled"
+  },
+  "triggers": {
+    "crons": [
+      "2,7,12,17,22,27,32,37,42,47,52,57 * * * *"
+    ]
+  }
+}

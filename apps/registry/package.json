@@ -22,7 +22,8 @@
     "catalog:import:local": "node scripts/development-catalog.mjs import",
     "catalog:check": "node scripts/development-catalog.mjs check",
     "test:identity": "node --experimental-strip-types --test tests/identity.test.ts",
-    "test:catalog": "node --experimental-strip-types --test tests/catalog-query.test.ts"
+    "test:catalog": "node --experimental-strip-types --test tests/catalog-query.test.ts",
+    "test:contributors": "node --experimental-strip-types --test tests/contributors.test.ts"
   },
   "dependencies": {
     "@branespace/brand": "*",

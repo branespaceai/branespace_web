@@ -15,6 +15,7 @@ import { accountRoutes } from '../identity/routes';
 import { publicationRoutes } from './publication';
 import { tufResponse, head, objectBytes, parseMetadata, metadataSet, type Role } from './publication_store';
 import { renewMetadata } from './renewal';
+import { contributorRoutes, resumeValidation } from '../contributors/intake/routes';
 
 function effectiveOrigin(request: Request, env: RegistryEnv): string {
   const requestUrl = new URL(request.url);
@@ -377,8 +378,11 @@ async function handleNavigation(request: Request, env: RegistryEnv): Promise<Res
 const worker = {
   async scheduled(_event: unknown, env: RegistryEnv, context: WorkerExecutionContextLike): Promise<void> {
     context.waitUntil(renewMetadata(env));
+    context.waitUntil(resumeValidation(env));
   },
   async fetch(request: Request, env: RegistryEnv, _context: WorkerExecutionContextLike): Promise<Response> {
+    const contributorResponse = await contributorRoutes(request, env, _context);
+    if (contributorResponse) return contributorResponse;
     const publicationResponse = await publicationRoutes(request, env);
     if (publicationResponse) return publicationResponse;
     const accountResponse = await accountRoutes(request, env);

@@ -11,7 +11,7 @@
          "outDir": "../../out/registry-worker",
          "tsBuildInfoFile": "../../out/registry.worker.tsbuildinfo"
        },
-       "include": ["src/worker/**/*.ts", "src/identity/**/*.ts"],
+       "include": ["src/worker/**/*.ts", "src/identity/**/*.ts", "src/contributors/intake/**/*.ts", "src/contributors/signer/**/*.ts"],
        "references": [
          { "path": "../../packages/registry-contracts/tsconfig.json" }
        ]

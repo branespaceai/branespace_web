@@ -22,7 +22,7 @@ export function AccountPage() {
         <p>This session expires after 15 minutes. Signing out here ends this registry session.</p>
         <form action="/api/account/logout" method="post"><button class="secondary-button" type="submit">Sign out</button></form>
       </Show>
-      <div class="notice"><strong>Publishing remains unavailable.</strong><p>Sign-in does not claim an existing publisher or grant publishing permissions. Publisher ownership and release review are separate steps.</p></div>
+      <div class="notice"><strong>Publish with your braneID.</strong><p><A href="/publish">Open the contributor portal</A> to create a publisher profile and submit a plugin. Publisher ownership and reviewer access are separate Registry permissions.</p></div>
       <p><A href="/plugins">Browse plugins →</A></p>
     </section>
   );
