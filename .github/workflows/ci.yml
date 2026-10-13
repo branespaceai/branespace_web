@@ -55,6 +55,9 @@ jobs:
       - name: Verify Registry package fixtures
         run: npm run registry:verify:fixtures
 
+      - name: Test Registry catalog URLs
+        run: npm run test:catalog --workspace @branespace/registry
+
       - name: Test Registry identity with disposable local HTTPS and D1
         run: npm run test:identity --workspace @branespace/registry
 

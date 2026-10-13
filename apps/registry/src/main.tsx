@@ -4,7 +4,6 @@ import { AppLayout } from './components/AppLayout';
 import { AccountPage } from './pages/AccountPage';
 import { DocsBridgePage } from './pages/DocsBridgePage';
 import { GetStartedPage } from './pages/GetStartedPage';
-import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PluginDetailPage } from './pages/PluginDetailPage';
 import { PluginsPage } from './pages/PluginsPage';
@@ -18,7 +17,7 @@ if (!root) throw new Error('Missing #app element.');
 render(
   () => (
     <Router root={AppLayout}>
-      <Route path="/" component={HomePage} />
+      <Route path="/" component={PluginsPage} />
       <Route path="/docs" component={DocsBridgePage} />
       <Route path="/get-started" component={GetStartedPage} />
       <Route path="/plugins" component={PluginsPage} />

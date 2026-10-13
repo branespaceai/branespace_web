@@ -51,8 +51,8 @@ exact `5179` origin. A message that inspector port `9229` is unavailable is
 not an application-port conflict; together with an occupied `5179`, it
 usually means another Registry development process is already running.
 
-Running only `dev:registry` is supported. Its Get Started and Docs navigation
-stays on the local Registry and explains which optional process to start next;
+Running only `dev:registry` is supported. Its Docs link and `/get-started` route
+stay on the local Registry and explain which optional process to start next;
 it never redirects a development session to an undeployed production domain.
 The Registry does not host Branespace Core or its Web Shell. A browser workflow
 also runs Core at `http://127.0.0.1:8774` and the Shell at
@@ -81,6 +81,22 @@ npm run preview:docs     # http://127.0.0.1:4178
 
 Preview ports are deterministic and distinct from the Branespace Web Shell's
 production-style local port `4173`.
+
+## Registry browsing
+
+The Registry opens directly into the plugin catalog. Search, category, execution
+mode, publisher and featured filters are encoded in the URL, so refresh and
+browser Back restore the same view. Search submits with Enter or the arrow
+button; switching a filter resets pagination. Plugin pages expose descriptions,
+permissions, release history and compatibility, with installation availability
+shown inline. The public catalog can be empty; failed requests show a retry
+state and never imply that demo releases are available.
+
+Run the focused catalog URL checks with
+`npm run test:catalog --workspace @branespace/registry`. Populated design
+previews must use isolated local data; never promote quarantined fixtures just
+to populate staging. See [Cloudflare deployment](docs/CLOUDFLARE_DEPLOYMENT.md)
+for the existing staging build and deployment procedure.
 
 ## Registry commands
 

@@ -6,7 +6,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
   return (
     <div class="app-shell">
       <Header />
-      <main>{props.children}</main>
+      <main id="main-content" tabindex="-1">{props.children}</main>
       <Footer />
     </div>
   );

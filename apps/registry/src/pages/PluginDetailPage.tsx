@@ -1,134 +1,77 @@
 import { A, useParams } from '@solidjs/router';
 import type { PluginDetail } from '@branespace/registry-contracts';
-import { For, Show, createResource, createSignal } from 'solid-js';
+import { For, Show, createResource } from 'solid-js';
 import { registryApi } from '../api/client';
 import { Badge } from '../components/Badge';
-import { InstallDialog } from '../components/InstallDialog';
 import { PluginGallery } from '../components/PluginGallery';
+import { RegistryIcon } from '../components/RegistryIcon';
+import { catalogSearch } from '../lib/catalog-query';
 import { formatBytes, formatDate, shortHash } from '../lib/format';
 import { usePageMeta } from '../lib/meta';
 import { registryVerificationClaimLabel } from '../lib/verification';
 import { SITE } from '../config/site';
+import './PluginDetailPage.css';
 
 export function PluginDetailPage() {
   const params = useParams<{ slug: string }>();
-  const [plugin, { refetch }] = createResource(() => params.slug, (slug: string) => registryApi.getPlugin(slug));
-  const currentPlugin = () => plugin.error ? undefined : plugin();
-  const [installOpen, setInstallOpen] = createSignal(false);
-
+  const [plugin, { refetch }] = createResource(() => params.slug, (slug) => registryApi.getPlugin(slug));
+  const currentPlugin = () => plugin.error || plugin.loading ? undefined : plugin();
   usePageMeta(() => ({
-    title: currentPlugin() ? `${currentPlugin()!.displayName} — branespace Plugins` : 'Plugin — branespace',
-    description: currentPlugin()?.summary ?? 'Plugin detail from the branespace registry.',
+    title: currentPlugin() ? `${currentPlugin()!.displayName} — branespace Registry` : 'Plugin — branespace Registry',
+    description: currentPlugin()?.summary ?? 'Explore plugin capabilities, permissions and releases.',
   }));
 
   return (
-    <Show
-      when={currentPlugin()}
-      fallback={plugin.error
-        ? <section class="empty-state page-width" role="alert"><h1>Plugin details could not be loaded</h1><button type="button" class="secondary-button" onClick={() => refetch()}>Try again</button></section>
-        : plugin.loading ? <div class="loading-panel page-width">Loading plugin…</div> : <section class="empty-state page-width"><h1>Plugin not found</h1><A href="/plugins">Return to registry</A></section>}
-    >
+    <Show when={currentPlugin()} fallback={plugin.error
+      ? <section class="empty-state page-width" role="alert"><h1>Plugin details are unavailable.</h1><p>Try again to load this release.</p><button type="button" class="secondary-button" onClick={() => refetch()}>Try again</button><A class="text-button" href="/plugins">Browse plugins</A></section>
+      : plugin.loading ? <div class="loading-panel page-width" role="status">Loading plugin…</div>
+        : <section class="empty-state page-width"><RegistryIcon name="package" /><h1>Plugin not found.</h1><p>This plugin may have moved or is no longer publicly listed.</p><A class="secondary-button" href="/plugins">Browse plugins</A></section>}>
       {(item: () => PluginDetail) => (
-        <>
-          <section class="plugin-detail-shell page-width">
-            <div class="plugin-detail-hero">
-              <div class="plugin-detail-title">
-                <img src={item().iconUrl} alt="" width="82" height="82" />
-                <div>
-                  <div class="plugin-badges">
-                    <Badge tone={item().verification === 'official' ? 'official' : item().verification === 'verified' ? 'verified' : 'neutral'}>
-                      {registryVerificationClaimLabel(item().verification)}
-                    </Badge>
-                    <Badge tone={item().releaseChannel === 'stable' ? 'success' : 'warning'}>{item().releaseChannel}</Badge>
-                  </div>
-                  <h1>{item().displayName}</h1>
-                  <p class="plugin-id">{item().id}</p>
-                  <p class="page-lead">{item().summary}</p>
-                  <p class="publisher-line">by <A href={`/publishers/${item().publisher.slug}`}>{item().publisher.displayName}</A></p>
-                </div>
-              </div>
-              <div class="plugin-detail-actions">
-                <button type="button" class="primary-button install-primary" onClick={() => setInstallOpen(true)}>Installation status</button>
-                <Show when={item().sourceRepositoryUrl}>{(url: () => string) => <a class="secondary-button" href={url()} target="_blank" rel="noopener noreferrer">Source ↗</a>}</Show>
-                <span>v{item().currentVersion} · {item().licenseSpdx}</span>
-              </div>
+        <section class="plugin-detail-shell page-width">
+          <nav class="detail-breadcrumb" aria-label="Breadcrumb"><A href="/plugins">Plugins</A><span aria-hidden="true">/</span><A href={`/publishers/${item().publisher.slug}`}>{item().publisher.displayName}</A><span aria-hidden="true">/</span><span>{item().displayName}</span></nav>
+          <header class="plugin-detail-hero">
+            <img src={item().iconUrl} alt="" width="64" height="64" />
+            <div>
+              <div class="plugin-badges"><Badge tone={item().verification === 'official' ? 'official' : item().verification === 'verified' ? 'verified' : 'neutral'}>{registryVerificationClaimLabel(item().verification)}</Badge><Badge tone={item().releaseChannel === 'stable' ? 'success' : 'warning'}>{item().releaseChannel}</Badge></div>
+              <h1>{item().displayName}</h1>
+              <p class="page-lead">{item().summary}</p>
+              <p class="publisher-line">By <A href={`/publishers/${item().publisher.slug}`}>@{item().publisher.slug}</A><span>·</span><code class="plugin-id">{item().id}</code></p>
             </div>
-
-            <PluginGallery screenshots={item().screenshots} name={item().displayName} />
-
-            <div class="plugin-detail-layout">
-              <article class="plugin-main-content">
+          </header>
+          <div class="detail-categories"><For each={item().categories}>{(category) => <A href={`/plugins${catalogSearch({ category })}`}>{category}</A>}</For></div>
+          <div class="plugin-detail-layout">
+            <div class="plugin-main-content">
+              <nav class="detail-nav" aria-label="Plugin sections"><a href="#overview">Overview</a><a href="#permissions">Permissions <span>{item().permissions.length}</span></a><a href="#versions">Versions <span>{item().versions.length}</span></a></nav>
+              <section id="overview" class="detail-section">
                 <h2>About this plugin</h2>
                 <For each={item().description.split('\n\n')}>{(paragraph) => <p>{paragraph}</p>}</For>
-
-                <h2>Contributions</h2>
-                <div class="contribution-grid">
-                  <For each={item().contributions}>{(contribution) => (
-                    <div><strong>{contribution.count}</strong><span>{contribution.label}</span><code>{contribution.kind}</code></div>
-                  )}</For>
-                </div>
-
-                <h2>Permissions and trust</h2>
-                <p class="section-intro">Review execution mode and requested capabilities while inspecting this release. Remote plugin installation is not yet available.</p>
-                <div class="permission-list">
-                  <For each={item().permissions}>{(permission) => (
-                    <div class="permission-row">
-                      <div><Badge tone={permission.risk === 'high' ? 'danger' : permission.risk === 'medium' ? 'warning' : 'neutral'}>{permission.risk}</Badge></div>
-                      <div><h3>{permission.title}</h3><code>{permission.id}</code><p>{permission.description}</p></div>
-                    </div>
-                  )}</For>
-                </div>
-
-                <h2>Versions</h2>
-                <div class="version-list">
-                  <For each={item().versions}>{(version) => (
-                    <article>
-                      <div><h3>{version.version}</h3><Badge tone={version.status === 'published' ? 'success' : 'warning'}>{version.status === 'published' ? 'Listed' : version.status}</Badge></div>
-                      <p>{version.changelog}</p>
-                      <dl>
-                        <div><dt>Listed</dt><dd>{formatDate(version.publishedAt)}</dd></div>
-                        <div><dt>Package</dt><dd>{formatBytes(version.artifactSizeBytes)}</dd></div>
-                        <div><dt>SHA-256</dt><dd><code title={version.artifactSha256}>{shortHash(version.artifactSha256, 18)}</code></dd></div>
-                        <div><dt>Signature</dt><dd>{version.signatureStatus}</dd></div>
-                      </dl>
-                    </article>
-                  )}</For>
-                </div>
-              </article>
-
-              <aside class="plugin-sidebar">
-                <section>
-                  <h2>Compatibility</h2>
-                  <dl>
-                    <div><dt>Kernel</dt><dd>{item().compatibility.kernel}</dd></div>
-                    <div><dt>Frontend SDK</dt><dd>{item().compatibility.frontendSdk ?? '—'}</dd></div>
-                    <div><dt>Backend SDK</dt><dd>{item().compatibility.backendSdk ?? '—'}</dd></div>
-                    <div><dt>Platforms</dt><dd>{item().compatibility.platforms.join(', ')}</dd></div>
-                  </dl>
-                </section>
-                <section>
-                  <h2>Execution</h2>
-                  <p><Badge tone={item().trustMode === 'trusted-native' ? 'warning' : 'neutral'}>Registry claim · {item().trustMode}</Badge></p>
-                  <p>{item().trustMode === 'trusted-native' ? 'The registry claims this release runs native code in the local branespace process or Shell realm.' : item().trustMode === 'sandbox-only' ? 'The registry claims this release runs through a mediated sandbox host.' : 'The registry claims this release contributes backend capabilities without a native frontend.'}</p>
-                </section>
-                <section>
-                  <h2>Links</h2>
-                  <A href={item().documentationUrl ?? SITE.docsHrefFor('/plugins')}>Documentation</A>
-                  <Show when={item().sourceRepositoryUrl}>{(url: () => string) => <a href={url()} target="_blank" rel="noopener noreferrer">Source repository ↗</a>}</Show>
-                  <a href={`/api/registry/v1/plugins/${encodeURIComponent(item().id)}/versions/${encodeURIComponent(item().currentVersion)}`} target="_blank" rel="noopener noreferrer">Release descriptor ↗</a>
-                  <a href={`/api/registry/v1/plugins/${encodeURIComponent(item().id)}/versions/${encodeURIComponent(item().currentVersion)}/manifest`} target="_blank" rel="noopener noreferrer">Manifest ↗</a>
-                </section>
-                <Show when={item().dependencies.length > 0}>
-                  <section>
-                    <h2>Dependencies</h2>
-                    <For each={item().dependencies}>{(dependency) => <p><code>{dependency.pluginId}</code><br />{dependency.versionRange}{dependency.optional ? ' · optional' : ''}</p>}</For>
-                  </section>
+                <Show when={item().contributions.length > 0}>
+                  <h3>What it brings to your space</h3>
+                  <div class="contribution-grid"><For each={item().contributions}>{(contribution) => <div><strong>{contribution.count}</strong><span>{contribution.label}</span><code>{contribution.kind}</code></div>}</For></div>
                 </Show>
-              </aside>
+                <Show when={item().screenshots.length > 0}><PluginGallery screenshots={item().screenshots} name={item().displayName} /></Show>
+              </section>
+              <section id="permissions" class="detail-section">
+                <h2>Permissions & execution</h2>
+                <p>Review the capabilities this plugin requests. Registry descriptions do not grant permission to run on your instance.</p>
+                <div class="execution-note"><Badge tone="neutral">Registry claim · {item().trustMode}</Badge><p>{item().trustMode === 'trusted-native' ? 'This release declares native execution in the local branespace process or Shell.' : item().trustMode === 'sandbox-only' ? 'This release declares execution through a mediated sandbox host.' : 'This release declares backend capabilities without a native frontend.'}</p></div>
+                <div class="permission-list"><For each={item().permissions}>{(permission) => <article class="permission-row"><Badge tone={permission.risk === 'high' ? 'danger' : permission.risk === 'medium' ? 'warning' : 'neutral'}>{permission.risk}</Badge><div><h3>{permission.title}</h3><code>{permission.id}</code><p>{permission.description}</p></div></article>}</For></div>
+                <Show when={item().permissions.length === 0}><p>No requested permissions are listed in this release’s metadata.</p></Show>
+              </section>
+              <section id="versions" class="detail-section">
+                <h2>Version history</h2>
+                <div class="version-list"><For each={item().versions}>{(version) => <article><header><h3>v{version.version}</h3><Badge tone={version.status === 'published' ? 'success' : 'warning'}>{version.status === 'published' ? 'Listed' : version.status}</Badge><time dateTime={version.publishedAt}>{formatDate(version.publishedAt)}</time></header><p>{version.changelog}</p><dl><div><dt>Package size</dt><dd>{formatBytes(version.artifactSizeBytes)}</dd></div><div><dt>SHA-256</dt><dd><code title={version.artifactSha256}>{shortHash(version.artifactSha256, 18)}</code></dd></div><div><dt>Signature status</dt><dd>{version.signatureStatus}</dd></div></dl></article>}</For></div>
+              </section>
             </div>
-          </section>
-          <InstallDialog plugin={item()} open={installOpen()} onClose={() => setInstallOpen(false)} />
-        </>
+            <aside class="plugin-sidebar" aria-label="Release information">
+              <section class="release-availability"><RegistryIcon name="package" /><h2>Explore this release</h2><p>Remote installation is not available yet. You can review this plugin’s capabilities and release metadata.</p><a class="secondary-button" href={item().documentationUrl ?? SITE.docsHrefFor('/plugins')}>Read documentation <RegistryIcon name="arrow" /></a></section>
+              <section><h2>Release details</h2><dl><div><dt>Current version</dt><dd>v{item().currentVersion}</dd></div><div><dt>Last updated</dt><dd><time dateTime={item().updatedAt}>{formatDate(item().updatedAt)}</time></dd></div><div><dt>License</dt><dd>{item().licenseSpdx}</dd></div></dl></section>
+              <section><h2>Compatibility</h2><dl><div><dt>Kernel</dt><dd>{item().compatibility.kernel}</dd></div><Show when={item().compatibility.frontendSdk}><div><dt>Frontend SDK</dt><dd>{item().compatibility.frontendSdk}</dd></div></Show><Show when={item().compatibility.backendSdk}><div><dt>Backend SDK</dt><dd>{item().compatibility.backendSdk}</dd></div></Show><div><dt>Platforms</dt><dd>{item().compatibility.platforms.join(', ')}</dd></div></dl></section>
+              <section class="release-links"><h2>Inspect the source</h2><Show when={item().sourceRepositoryUrl}>{(url) => <a href={url()} target="_blank" rel="noopener noreferrer">Source repository ↗</a>}</Show><a href={`/api/registry/v1/plugins/${encodeURIComponent(item().id)}/versions/${encodeURIComponent(item().currentVersion)}`} target="_blank" rel="noopener noreferrer">Release descriptor ↗</a><a href={`/api/registry/v1/plugins/${encodeURIComponent(item().id)}/versions/${encodeURIComponent(item().currentVersion)}/manifest`} target="_blank" rel="noopener noreferrer">Manifest ↗</a></section>
+              <Show when={item().dependencies.length > 0}><section><h2>Dependencies</h2><For each={item().dependencies}>{(dependency) => <p><code>{dependency.pluginId}</code><br />{dependency.versionRange}{dependency.optional ? ' · optional' : ''}</p>}</For></section></Show>
+            </aside>
+          </div>
+        </section>
       )}
     </Show>
   );

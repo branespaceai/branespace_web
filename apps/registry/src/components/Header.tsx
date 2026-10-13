@@ -1,21 +1,30 @@
-import { A } from '@solidjs/router';
+import { A, useLocation } from '@solidjs/router';
+import { Show } from 'solid-js';
 import { SITE } from '../config/site';
+import { RegistryIcon, RegistryMark } from './RegistryIcon';
 
 export function Header() {
+  const location = useLocation();
+  const isCatalog = () => location.pathname === '/' || location.pathname === '/plugins';
   return (
     <header class="site-header">
+      <a class="skip-link" href="#main-content">Skip to content</a>
       <div class="site-header-inner">
-        <A href="/" class="brand" end>
-          <span class="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-          <span>branespace.ai</span>
+        <A href="/" class="brand" aria-label="Branespace Registry home" end>
+          <RegistryMark /><span>branespace<span class="brand-label">Registry</span></span>
         </A>
         <nav class="primary-nav" aria-label="Primary navigation">
-          <A href={SITE.getStartedHref}>Get Started</A>
-          <A href={SITE.docsHrefFor()}>Docs</A>
-          <A href="/plugins">Plugins</A>
-          <a href={SITE.githubUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
+          <A href="/plugins" classList={{ 'is-current': isCatalog() }} end>Plugins</A>
+          <A href="/publish">Publish</A>
+          <a href={SITE.docsHrefFor()}>Docs <span aria-hidden="true">↗</span></a>
         </nav>
-        <A href="/account" class="account-link">braneID <span>optional</span></A>
+        <Show when={!isCatalog()}>
+          <form class="header-search" role="search" action="/plugins" method="get">
+            <RegistryIcon name="search" />
+            <input name="q" type="search" aria-label="Search plugins" placeholder="Search plugins…" />
+          </form>
+        </Show>
+        <A href="/account" class="account-link">braneID <span aria-hidden="true">↗</span></A>
       </div>
     </header>
   );
