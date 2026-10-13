@@ -14,7 +14,7 @@ export function PublishPage() {
       <p class="eyebrow">Publisher console · Phase 2</p>
       <h1>Publish into the official registry.</h1>
       <p class="page-lead">The public read-only registry is implemented first. Optional braneID sign-in is available when configured. Publishing permissions, signing, automated scanning and moderation remain disabled.</p>
-      <div class="notice warning"><strong>Publishing is not enabled.</strong><p>This page describes a future workflow. A Registry session grants no publisher or namespace authority, and the publisher API rejects writes. Remote package installation in Core remains a separate unfinished boundary.</p></div>
+      <div class="notice warning"><strong>Publishing is currently limited to official plugins.</strong><p>Official releases use authenticated publication with signed, immutable packages. Community publisher enrollment is not open yet. A Registry sign-in does not grant publisher or namespace authority.</p></div>
 
       <h2>Planned workflow</h2>
       <ol class="numbered-flow">

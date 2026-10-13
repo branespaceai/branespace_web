@@ -70,6 +70,7 @@ class OwnerClient:
                 "Authorization": self.authorization,
                 "Content-Type": "application/octet-stream",
                 "Accept-Encoding": "identity",
+                "User-Agent": "branespace-registry-publisher/1.0",
             },
         )
         try:

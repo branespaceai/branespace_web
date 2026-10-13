@@ -96,7 +96,7 @@ export function PluginsPage() {
             </>
           )}</Show>
         </div>
-        <p class="catalog-footnote">Explore release details and permissions. Remote installation and publishing are not available yet.</p>
+        <p class="catalog-footnote">Every published release includes a signed package. Install through your trusted Branespace instance; activation and permissions stay under your control.</p>
       </section>
 
       <Show when={home()}>
