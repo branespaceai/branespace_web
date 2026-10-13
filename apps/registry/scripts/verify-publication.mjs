@@ -20,6 +20,13 @@ const database = new DatabaseSync(':memory:');
 for (const name of (await readdir(join(root, 'migrations'))).sort()) {
   if (name.endsWith('.sql')) database.exec(await readFile(join(root, 'migrations', name), 'utf8'));
 }
+const pluginId = JSON.parse(candidate.releases[0].manifest).id;
+const prototype = database.prepare('SELECT * FROM plugins LIMIT 1').get();
+prototype.id = pluginId; prototype.slug = 'old-disposable-fixture'; prototype.status = 'quarantined';
+prototype.tags_json = '["prototype"]'; prototype.screenshots_json = '["/old-fixture.svg"]';
+const columns = Object.keys(prototype);
+database.prepare(`INSERT INTO plugins(${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`).run(...Object.values(prototype));
+database.prepare("INSERT INTO plugin_permissions(plugin_id,permission_id,title,description,risk) VALUES (?,'old-fixture','Old claim','Prototype only','high')").run(pluginId);
 let lastError;
 let effects = 0;
 let race = false, lostAcknowledgement = false;
@@ -73,6 +80,8 @@ assert.equal(receipt.status, 200, lastError);
 assert.equal((await receipt.json()).generation, candidate.generation);
 assert.equal(database.prepare('SELECT count(*) AS count FROM registry_publications').get().count, 1);
 assert.equal(database.prepare('SELECT count(*) AS count FROM registry_tuf_targets').get().count, 2);
+assert.equal(database.prepare('SELECT count(*) AS count FROM plugin_permissions WHERE plugin_id=?').get(pluginId).count, 0);
+assert.equal(database.prepare('SELECT screenshots_json FROM plugins WHERE id=?').get(pluginId).screenshots_json, '[]');
 assert.equal((await publicationRoutes(request(candidate), env)).status, 409);
 assert.equal(database.prepare('SELECT count(*) AS count FROM registry_publications').get().count, 1);
 if (process.argv[3]) {

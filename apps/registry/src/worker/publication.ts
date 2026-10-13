@@ -87,9 +87,10 @@ async function publish(env: RegistryEnv, input: Candidate, candidateDigest: stri
   const newTargets = new Map<string, Target>();
   const additions: D1PreparedStatementLike[] = [];
   const now = new Date().toISOString();
-  additions.push(db.prepare(`INSERT INTO publishers(id,slug,display_name,description,verification_status,website_url,created_at,updated_at)
-    VALUES ('ai.branespace','branespace','Branespace','Official plugins maintained by Branespace.','official','https://branespace.ai',?,?)
-    ON CONFLICT(id) DO NOTHING`).bind(now, now));
+  additions.push(db.prepare(`INSERT INTO publishers(id,slug,display_name,description,verification_status,website_url,source_profile_url,created_at,updated_at)
+    VALUES ('ai.branespace','branespace','Branespace','Official plugins maintained by Branespace.','official','https://branespace.ai','https://github.com/branespaceai',?,?)
+    ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name,description=excluded.description,
+    source_profile_url=excluded.source_profile_url,updated_at=excluded.updated_at`).bind(now, now));
   const seen = new Set<string>();
   for (const listing of input.releases) {
     exact(listing, 'releaseSha256 manifest summary description category');
@@ -132,7 +133,9 @@ async function publish(env: RegistryEnv, input: Candidate, candidateDigest: stri
       ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,publisher_id=excluded.publisher_id,display_name=excluded.display_name,
       summary=excluded.summary,description=excluded.description,current_version=excluded.current_version,release_channel=excluded.release_channel,
       license_spdx=excluded.license_spdx,source_repository_url=excluded.source_repository_url,icon_url=excluded.icon_url,
-      compatibility_json=excluded.compatibility_json,official=1,verification='official',status='published',search_text=excluded.search_text,updated_at=excluded.updated_at`)
+      compatibility_json=excluded.compatibility_json,trust_mode=excluded.trust_mode,documentation_url=NULL,
+      tags_json='[]',screenshots_json='[]',featured=0,official=1,verification='official',status='published',
+      search_text=excluded.search_text,updated_at=excluded.updated_at`)
       .bind(release.pluginId, slug, 'ai.branespace', release.name, listing.summary, listing.description, release.version,
         release.license, release.source.repository + '/tree/' + release.source.commit + '/' + release.source.subpath,
         '/icons/agentic.svg', compatibility, (release.pluginId + ' ' + release.name + ' ' + listing.summary).toLowerCase(), now, now));
@@ -143,6 +146,11 @@ async function publish(env: RegistryEnv, input: Candidate, candidateDigest: stri
         release.manifestSha256, objectKey(release.package.sha256), release.package.sha256, release.package.sizeBytes, compatibility));
     additions.push(db.prepare('INSERT INTO categories(id,name,description) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING')
       .bind(listing.category, listing.category[0]!.toUpperCase() + listing.category.slice(1), 'Official ' + listing.category + ' plugins.'));
+    // Prototype presentation claims must not survive a real release replacement.
+    // Permission grants are local; undeclared listing claims remain absent.
+    for (const table of ['plugin_permissions', 'plugin_contributions', 'plugin_dependencies']) {
+      additions.push(db.prepare(`DELETE FROM ${table} WHERE plugin_id=?`).bind(release.pluginId));
+    }
     additions.push(db.prepare('DELETE FROM plugin_categories WHERE plugin_id=?').bind(release.pluginId));
     additions.push(db.prepare('INSERT INTO plugin_categories(plugin_id,category_id) VALUES (?,?)').bind(release.pluginId, listing.category));
   }
