@@ -1,0 +1,23 @@
+/* Two narrow viewports, never a full-page layer underneath the content.
+   Measured widths stop 18px short of the existing .page-width column. */
+.ambient-margin {
+  position: fixed;
+  z-index: 2;
+  display: block;
+  pointer-events: auto;
+  user-select: none;
+  contain: strict;
+  touch-action: auto;
+  cursor: default;
+}
+.ambient-margin-left { left: 0; }
+.ambient-margin-right { right: 0; }
+/* The numerical width/gutter checks in marginGeometry also gate the drawing loop. */
+@media (max-width: 1079px) {
+  .ambient-margin { display: none; }
+}
+
+/* Decoration never consumes touch scrolling or pinch zoom on hybrid devices. */
+@media (hover: none), (pointer: coarse) {
+  .ambient-margin { pointer-events: none; }
+}

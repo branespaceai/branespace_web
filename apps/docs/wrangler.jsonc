@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "branespace-docs",
+  "compatibility_date": "2026-08-05",
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "env": {
+    "staging": {
+      "name": "branespace-docs-staging",
+      "account_id": "ac41b93d510977ab50ab06e6d28535ce",
+      "workers_dev": true,
+      "preview_urls": false,
+      "routes": [],
+      "assets": {
+        "directory": "./dist",
+        "not_found_handling": "single-page-application"
+      }
+    }
+  }
+}

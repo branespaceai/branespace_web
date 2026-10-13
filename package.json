@@ -1,0 +1,48 @@
+{
+   "name": "branespace-public-monorepo",
+   "version": "0.1.0",
+   "private": true,
+   "type": "module",
+   "workspaces": [
+      "apps/*",
+      "packages/*"
+   ],
+   "scripts": {
+      "dev:site": "npm run dev --workspace @branespace/site",
+      "dev:docs": "npm run dev --workspace @branespace/docs",
+      "dev:registry": "npm run dev --workspace @branespace/registry",
+      "dev:registry:static": "npm run dev --workspace @branespace/registry -- -- --mode static",
+      "preview:site": "npm run preview --workspace @branespace/site",
+      "preview:docs": "npm run preview --workspace @branespace/docs",
+      "typecheck:site": "npm run typecheck --workspace @branespace/site",
+      "typecheck:docs": "npm run typecheck --workspace @branespace/docs",
+      "typecheck:registry": "npm run typecheck --workspace @branespace/registry",
+      "typecheck:registry-contracts": "npm run typecheck --workspace @branespace/registry-contracts",
+      "typecheck:brand": "npm run typecheck --workspace @branespace/brand",
+      "typecheck": "npm run typecheck:site && npm run typecheck:docs && npm run typecheck:registry && npm run typecheck:id",
+      "build:site": "npm run build --workspace @branespace/site",
+      "build:docs": "npm run build --workspace @branespace/docs",
+      "build:registry": "npm run build --workspace @branespace/registry",
+      "build": "npm run build:site && npm run build:docs && npm run build:registry && npm run build:id",
+      "registry:db:prepare:local": "npm run db:prepare:local --workspace @branespace/registry",
+      "registry:db:migrations:local": "npm run db:migrations:local --workspace @branespace/registry",
+      "registry:db:migrate:remote": "npm run db:migrate:remote --workspace @branespace/registry",
+      "registry:db:inspect:local": "npm run db:inspect:local --workspace @branespace/registry",
+      "registry:db:import:local": "npm run db:import:local --workspace @branespace/registry --",
+      "registry:db:reset:local": "npm run db:reset:local --workspace @branespace/registry",
+      "registry:verify:fixtures": "npm run verify:fixtures --workspace @branespace/registry",
+      "registry:verify:core-metadata": "npm run verify:core-metadata --workspace @branespace/registry",
+      "check": "npm run typecheck && npm run build",
+      "registry:catalog:prepare": "npm run catalog:prepare --workspace @branespace/registry --",
+      "registry:catalog:import:local": "npm run catalog:import:local --workspace @branespace/registry --",
+      "registry:catalog:check": "npm run catalog:check --workspace @branespace/registry --",
+      "dev:id": "npm run dev --workspace @branespace/id",
+      "typecheck:id": "npm run typecheck --workspace @branespace/id",
+      "build:id": "npm run build --workspace @branespace/id",
+      "test:id": "npm run test --workspace @branespace/id"
+   },
+   "devDependencies": {
+      "typescript": "~5.8.3",
+      "wrangler": "^4.125.0"
+   }
+}

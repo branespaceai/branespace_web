@@ -1,0 +1,15 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!packages/
+!packages/brand/
+!packages/brand/**
+!apps/
+!apps/id/
+!apps/id/**
+**/node_modules
+**/dist
+**/.env*
+**/.dev.vars*
+**/*.log

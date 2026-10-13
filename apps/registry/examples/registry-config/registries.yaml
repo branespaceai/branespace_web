@@ -1,0 +1,15 @@
+registries:
+  - id: official
+    url: https://registry.branespace.ai/.well-known/branespace-registry.json
+    priority: 100
+    trust: pinned
+
+  - id: company
+    url: https://registry.company.lan/.well-known/branespace-registry.json
+    priority: 200
+    trust: user-approved
+
+policy:
+  conflict: require-user-resolution
+  allowAnonymousRead: true
+  requireLocalInstallConfirmation: true

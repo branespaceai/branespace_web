@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://branespace.ai/schemas/install-intent.schema.json",
+  "$comment": "NON-ADMITTED DRAFT ONLY. The public registry is browse-only and the runtime endpoint returns 501 plugin_acquisition_unavailable. This schema does not authorize or describe a currently available acquisition flow.",
+  "title": "branespace install intent (non-admitted draft)",
+  "description": "Reserved future contract. No current branespace milestone produces or consumes this response.",
+  "deprecated": true,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pluginId", "version", "registryDescriptorUrl", "releaseDescriptorUrl", "artifactSha256", "localUrl", "cliCommand", "requiresLocalConfirmation"],
+  "properties": {
+    "pluginId": { "type": "string" },
+    "version": { "type": "string" },
+    "registryDescriptorUrl": { "type": "string", "format": "uri" },
+    "releaseDescriptorUrl": { "type": "string", "format": "uri" },
+    "artifactSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "localUrl": { "type": "string", "format": "uri" },
+    "cliCommand": { "type": "string" },
+    "requiresLocalConfirmation": { "const": true }
+  }
+}

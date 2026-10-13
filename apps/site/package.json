@@ -1,0 +1,30 @@
+{
+  "name": "@branespace/site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5177 --strictPort",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4177 --strictPort",
+    "typecheck": "tsc -b --pretty false",
+    "deploy": "wrangler deploy --config ./wrangler.jsonc",
+    "check:source": "node scripts/check-source.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "preview:worker": "wrangler dev --config ./wrangler.jsonc --local --port 4177 --inspector-port 0",
+    "deploy:coming-soon": "wrangler deploy --config ./wrangler.jsonc --var SITE_MODE:coming-soon",
+    "deploy:live": "wrangler deploy --config ./wrangler.jsonc --var SITE_MODE:live"
+  },
+  "dependencies": {
+    "@solidjs/router": "^0.16.2",
+    "@branespace/brand": "*",
+    "solid-js": "^1.9.14"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.47.0",
+    "typescript": "~5.8.3",
+    "vite": "^8.1.5",
+    "vite-plugin-solid": "^2.11.13",
+    "wrangler": "^4.114.0"
+  }
+}

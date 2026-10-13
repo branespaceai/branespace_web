@@ -1,0 +1,18 @@
+{
+  "$schema": "https://branespace.ai/schemas/plugin-manifest.schema.json",
+  "manifestVersion": "1.0",
+  "id": "ai.branespace.core.agentic-engine",
+  "name": "Agentic Workspace",
+  "version": "0.1.0",
+  "publisher": "ai.branespace",
+  "license": "Apache-2.0",
+  "trust": "trusted-native",
+  "summary": "A Codex-like agentic conversation workspace with model routing, tools, runs and semantic artifacts.",
+  "compatibility": {
+    "kernel": ">=0.1.0 <0.3.0",
+    "frontendSdk": "^1.0.0",
+    "backendSdk": "^1.0.0"
+  },
+  "contributions": {},
+  "capabilities": []
+}

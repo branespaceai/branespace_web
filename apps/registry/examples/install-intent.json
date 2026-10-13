@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "plugin_acquisition_unavailable",
+    "message": "This registry supports plugin exploration only. Remote plugin acquisition is not yet available in branespace Core."
+  }
+}

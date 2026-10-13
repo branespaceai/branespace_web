@@ -1,0 +1,26 @@
+# Build and tool artifacts
+node_modules/
+.vite/
+dist/
+out/
+
+# Cloudflare local state and generated deployment metadata
+.wrangler/
+
+# npm lock refresh artifacts
+package-lock.json.bak
+
+# OS / editor
+.idea/
+.DS_Store
+*.log
+
+# Local scratch and backups
+*.bak
+/apps/site/Archive.zip
+
+# Local identity credentials
+.env
+.env.*
+.dev.vars
+.dev.vars.*

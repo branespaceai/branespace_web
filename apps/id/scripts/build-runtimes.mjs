@@ -1,0 +1,3 @@
+import { build } from 'esbuild';
+await build({ entryPoints: ['src/runtimes/node/server.ts', 'src/runtimes/node/operator.ts', 'src/runtimes/node/d1-operator.ts', 'src/runtimes/node/d1-worker.ts'], outdir: 'dist/node', outExtension: { '.js': '.mjs' }, bundle: true, platform: 'node', target: 'node24', format: 'esm', packages: 'external' });
+await build({ entryPoints: ['src/runtimes/cloudflareWorkers/worker.ts'], outfile: 'dist/worker/index.mjs', bundle: true, platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], target: 'es2023', format: 'esm', external: ['node:*', 'cloudflare:*'] });

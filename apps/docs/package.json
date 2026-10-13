@@ -1,0 +1,24 @@
+{
+  "name": "@branespace/docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5178 --strictPort",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4178 --strictPort",
+    "typecheck": "tsc -b --pretty false",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@solidjs/router": "^0.16.2",
+    "solid-js": "^1.9.14"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.47.0",
+    "typescript": "~5.8.3",
+    "vite": "^8.1.5",
+    "vite-plugin-solid": "^2.11.13",
+    "wrangler": "^4.114.0"
+  }
+}

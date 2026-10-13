@@ -1,0 +1,475 @@
+.bs-semantic-wheel,
+.bs-semantic-wheel * {
+  box-sizing: border-box;
+}
+
+.bs-semantic-wheel {
+  --bs-wheel-ink: var(--bs-color-ink, #15171b);
+  --bs-wheel-muted: var(--bs-color-muted, #5f636b);
+  --bs-wheel-soft: #7c8087;
+  --bs-wheel-line: rgba(21, 23, 27, 0.08);
+  --bs-wheel-paper: rgba(255, 255, 255, 0.7);
+
+  position: relative;
+  width: 100%;
+  padding-block: clamp(52px, 2vw, 112px);
+  color: var(--bs-wheel-ink);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  /*background:
+    radial-gradient(circle at 15% 12%, rgba(255, 207, 138, 0.18), transparent 28%),
+    radial-gradient(circle at 84% 8%, rgba(122, 176, 255, 0.14), transparent 26%),
+    linear-gradient(180deg, #f8f4ed 0%, #f3ece2 100%);*/
+  overflow: clip;
+}
+
+.bs-semantic-wheel__shell {
+  position: relative;
+  width: min(1400px, calc(100% - 32px));
+  margin-inline: auto;
+  padding: clamp(28px, 3.4vw, 50px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: clamp(28px, 3.4vw, 42px);
+  background: rgba(255, 255, 255, 0.64);
+  box-shadow:
+    0 28px 86px rgba(44, 39, 31, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px);
+  overflow: hidden;
+}
+
+.bs-semantic-wheel__shell::before,
+.bs-semantic-wheel__shell::after {
+  position: absolute;
+  content: "";
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(14px);
+}
+
+.bs-semantic-wheel__shell::before {
+  width: 430px;
+  height: 430px;
+  top: -175px;
+  right: -130px;
+  /*background: radial-gradient(circle, rgba(102, 158, 247, 0.15), transparent 66%);*/
+}
+
+.bs-semantic-wheel__shell::after {
+  width: 390px;
+  height: 390px;
+  left: -140px;
+  bottom: -155px;
+  /*background: radial-gradient(circle, rgba(245, 184, 96, 0.14), transparent 66%);*/
+}
+
+.bs-semantic-wheel__header,
+.bs-semantic-wheel__stage,
+.bs-semantic-wheel__principles,
+.bs-semantic-wheel__closing {
+  position: relative;
+  z-index: 1;
+}
+
+.bs-semantic-wheel__header {
+  max-width: 1080px;
+}
+
+.bs-semantic-wheel__eyebrow {
+  width: fit-content;
+  margin: 0 0 14px;
+  color: rgba(21, 23, 27, 0.52);
+  font-size: 11px;
+  font-weight: 780;
+  letter-spacing: 0.21em;
+  text-transform: uppercase;
+}
+
+.bs-semantic-wheel__heading {
+  max-width: 1080px;
+  margin: 0;
+  font-size: clamp(38px, 5.4vw, 70px);
+  font-weight: 700;
+  line-height: 0.99;
+  letter-spacing: -0.052em;
+  text-wrap: balance;
+}
+
+.bs-semantic-wheel__description {
+  max-width: 860px;
+  margin: 20px 0 0;
+  color: var(--bs-wheel-muted);
+  font-size: clamp(16px, 1.7vw, 21px);
+  line-height: 1.62;
+  text-wrap: balance;
+}
+
+.bs-semantic-wheel__stage {
+  display: grid;
+  place-items: center;
+  margin-top: clamp(24px, 3vw, 42px);
+}
+
+.bs-semantic-wheel__visual {
+  width: min(100%, 1040px);
+  aspect-ratio: 1;
+}
+
+.bs-semantic-wheel__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.bs-semantic-wheel__outer-guide,
+.bs-semantic-wheel__middle-guide,
+.bs-semantic-wheel__inner-guide {
+  fill: none;
+  stroke: rgba(21, 23, 27, 0.08);
+  vector-effect: non-scaling-stroke;
+}
+
+.bs-semantic-wheel__outer-guide {
+  stroke-dasharray: 2 13;
+}
+
+.bs-semantic-wheel__middle-guide {
+  stroke-dasharray: 5 10;
+  opacity: 0.64;
+}
+
+.bs-semantic-wheel__inner-guide {
+  stroke-dasharray: 2 9;
+}
+
+.bs-semantic-wheel__sector {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: filter 220ms ease, opacity 220ms ease;
+}
+
+.bs-semantic-wheel__sector:hover {
+  filter: drop-shadow(0 14px 20px rgba(30, 34, 39, 0.09));
+}
+
+.bs-semantic-wheel__sector-shape {
+  stroke-width: 1.25;
+  stroke-opacity: 0.34;
+  vector-effect: non-scaling-stroke;
+  transition: fill-opacity 220ms ease, stroke-opacity 220ms ease;
+}
+
+.bs-semantic-wheel__sector:hover .bs-semantic-wheel__sector-shape {
+  fill-opacity: 1;
+  stroke-opacity: 0.72;
+}
+
+.bs-semantic-wheel__spoke {
+  fill: none;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-dasharray: 4 8;
+  vector-effect: non-scaling-stroke;
+  animation: bs-wheel-dash 10s linear infinite;
+}
+
+.bs-semantic-wheel__category-dot {
+  filter: drop-shadow(0 3px 5px rgba(24, 28, 34, 0.12));
+}
+
+.bs-semantic-wheel__category-name {
+  fill: var(--bs-wheel-ink);
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+
+.bs-semantic-wheel__category-description {
+  fill: var(--bs-wheel-muted);
+  font-size: 11.5px;
+  font-weight: 530;
+}
+
+.bs-semantic-wheel__example-connector {
+  fill: none;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-opacity: 0.27;
+  vector-effect: non-scaling-stroke;
+}
+
+.bs-semantic-wheel__example rect {
+  stroke-width: 1.1;
+  stroke-opacity: 0.34;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 7px 12px rgba(28, 31, 36, 0.05));
+}
+
+.bs-semantic-wheel__example text {
+  fill: var(--bs-wheel-muted);
+  font-size: 11px;
+  font-weight: 680;
+}
+
+.bs-semantic-wheel__core-glow {
+  opacity: 0.22;
+}
+
+.bs-semantic-wheel__core-ring {
+  fill: none;
+  stroke: rgba(74, 130, 119, 0.17);
+  vector-effect: non-scaling-stroke;
+}
+
+.bs-semantic-wheel__core-ring--outer {
+  stroke-dasharray: 4 8;
+  animation: bs-wheel-ring 36s linear infinite;
+}
+
+.bs-semantic-wheel__core-ring--inner {
+  stroke-dasharray: 1 7;
+  animation: bs-wheel-ring-reverse 25s linear infinite;
+}
+
+.bs-semantic-wheel__core {
+  stroke: rgba(60, 101, 93, 0.14);
+  stroke-width: 1.3;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 22px 30px rgba(37, 56, 51, 0.11));
+}
+
+.bs-semantic-wheel__core-kicker {
+  fill: rgba(21, 23, 27, 0.5);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+}
+
+.bs-semantic-wheel__core-title {
+  fill: var(--bs-wheel-ink);
+  font-size: 25px;
+  font-weight: 760;
+  letter-spacing: -0.035em;
+}
+
+.bs-semantic-wheel__core-copy {
+  fill: var(--bs-wheel-muted);
+  font-size: 10.5px;
+  font-weight: 560;
+}
+
+.bs-semantic-wheel__core-primitives rect {
+  fill: rgba(255, 255, 255, 0.8);
+  stroke: rgba(21, 23, 27, 0.09);
+  vector-effect: non-scaling-stroke;
+}
+
+.bs-semantic-wheel__core-primitives text {
+  fill: rgba(21, 23, 27, 0.64);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.bs-semantic-wheel__mobile-key {
+  display: none;
+}
+
+.bs-semantic-wheel__principles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: clamp(10px, 2vw, 24px);
+}
+
+.bs-semantic-wheel__principle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid rgba(21, 23, 27, 0.075);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.74);
+  box-shadow: 0 10px 24px rgba(34, 31, 26, 0.04);
+}
+
+.bs-semantic-wheel__principle-number {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  color: rgba(21, 23, 27, 0.58);
+  background: rgba(21, 23, 27, 0.045);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.bs-semantic-wheel__principle h3 {
+  margin: 1px 0 6px;
+  font-size: 16px;
+  font-weight: 730;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.bs-semantic-wheel__principle p {
+  margin: 0;
+  color: var(--bs-wheel-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.bs-semantic-wheel__closing {
+  margin: clamp(24px, 3vw, 38px) 0 0;
+  text-align: center;
+  font-size: clamp(22px, 2.4vw, 31px);
+  font-weight: 740;
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+}
+
+.bs-semantic-wheel__closing span {
+  color: rgba(21, 23, 27, 0.48);
+  font-weight: 560;
+}
+
+@keyframes bs-wheel-dash {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes bs-wheel-ring {
+  to {
+    transform: rotate(360deg);
+    transform-origin: 560px 560px;
+  }
+}
+
+@keyframes bs-wheel-ring-reverse {
+  to {
+    transform: rotate(-360deg);
+    transform-origin: 560px 560px;
+  }
+}
+
+@media (max-width: 900px) {
+  .bs-semantic-wheel__visual {
+    width: min(100%, 820px);
+  }
+
+  .bs-semantic-wheel__principles {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .bs-semantic-wheel {
+    padding-block: 38px 54px;
+  }
+
+  .bs-semantic-wheel__shell {
+    width: min(100% - 20px, 1260px);
+    padding: 23px;
+    border-radius: 27px;
+  }
+
+  .bs-semantic-wheel__heading {
+    font-size: clamp(32px, 9.5vw, 45px);
+  }
+
+  .bs-semantic-wheel__description {
+    font-size: 15px;
+  }
+
+  .bs-semantic-wheel__stage {
+    margin-top: 22px;
+  }
+
+  .bs-semantic-wheel__visual {
+    width: min(126%, 680px);
+    margin-inline: -13%;
+  }
+
+  .bs-semantic-wheel__example {
+    display: none;
+  }
+
+  .bs-semantic-wheel__category-name {
+    font-size: 24px;
+  }
+
+  .bs-semantic-wheel__category-description {
+    display: none;
+  }
+
+  .bs-semantic-wheel__mobile-key {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+    margin-top: -20px;
+  }
+
+  .bs-semantic-wheel__mobile-layer {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+    padding: 13px;
+    border: 1px solid rgba(21, 23, 27, 0.07);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.73);
+  }
+
+  .bs-semantic-wheel__mobile-layer > span {
+    width: 9px;
+    height: 9px;
+    margin-top: 4px;
+    border-radius: 50%;
+  }
+
+  .bs-semantic-wheel__mobile-layer strong {
+    display: block;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+
+  .bs-semantic-wheel__mobile-layer p {
+    margin: 3px 0 0;
+    color: var(--bs-wheel-muted);
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .bs-semantic-wheel__mobile-layer small {
+    display: block;
+    margin-top: 5px;
+    color: var(--bs-wheel-soft);
+    font-size: 10px;
+    line-height: 1.35;
+  }
+
+  .bs-semantic-wheel__principles {
+    margin-top: 16px;
+  }
+}
+
+@media (max-width: 430px) {
+  .bs-semantic-wheel__mobile-key {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-semantic-wheel__spoke,
+  .bs-semantic-wheel__core-ring {
+    animation: none;
+  }
+
+  .bs-semantic-wheel__sector,
+  .bs-semantic-wheel__sector-shape {
+    transition: none;
+  }
+}

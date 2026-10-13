@@ -1,0 +1,18 @@
+{
+  "$schema": "https://branespace.ai/schemas/plugin-manifest.schema.json",
+  "manifestVersion": "1.0",
+  "id": "io.community.github-context",
+  "name": "GitHub Context",
+  "version": "0.2.0",
+  "publisher": "community-labs",
+  "license": "MIT",
+  "trust": "sandbox-only",
+  "summary": "Bring repositories, issues and pull requests into agentic and spatial views.",
+  "compatibility": {
+    "kernel": ">=0.1.0 <0.3.0",
+    "frontendSdk": "^1.0.0",
+    "backendSdk": "^1.0.0"
+  },
+  "contributions": {},
+  "capabilities": []
+}

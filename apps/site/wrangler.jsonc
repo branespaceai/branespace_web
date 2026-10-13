@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "branespace-site",
+  "compatibility_date": "2026-08-05",
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "directory": "./dist",
+    "run_worker_first": true
+  },
+  "main": "./src/worker/index.ts",
+  "vars": {
+    "SITE_MODE": "coming-soon"
+  },
+  "rules": [
+    {
+      "type": "Text",
+      "globs": [
+        "**/coming-soon.html"
+      ],
+      "fallthrough": false
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "branespace-site-staging",
+      "account_id": "ac41b93d510977ab50ab06e6d28535ce",
+      "workers_dev": true,
+      "preview_urls": false,
+      "routes": [],
+      "vars": {
+        "SITE_MODE": "live"
+      }
+    }
+  }
+}

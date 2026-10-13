@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://branespace.ai/schemas/registry-discovery.schema.json",
+  "$comment": "Schema maxLength counts Unicode code points and cannot express UTF-8 byte bounds, canonical base64url decoding, unique key ids, or cross-field same-origin equality. Registry runtime validation enforces those ADR-129 requirements before emission; schema-only acceptance is insufficient.",
+  "title": "branespace registry discovery document",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "protocolVersion", "id", "name", "origin", "apiBaseUrl", "catalogSnapshotUrl", "publicKeys", "capabilities", "anonymousAccess", "generatedAt"],
+  "properties": {
+    "protocol": { "const": "ai.branespace.registry" },
+    "protocolVersion": { "const": "1.0" },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?![\\s])(?!.*[\\s]$)(?!.*[\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]).+$"
+    },
+    "origin": {
+      "type": "string",
+      "maxLength": 2048,
+      "format": "uri",
+      "pattern": "^https?://(?:\\[[0-9a-f:.]+\\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::[1-9][0-9]{0,4})?$"
+    },
+    "apiBaseUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "format": "uri",
+      "pattern": "^https?://(?:\\[[0-9a-f:.]+\\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::[1-9][0-9]{0,4})?/api/registry/v1$"
+    },
+    "catalogSnapshotUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "format": "uri",
+      "pattern": "^https?://(?:\\[[0-9a-f:.]+\\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::[1-9][0-9]{0,4})?/api/registry/v1/catalog/snapshot$"
+    },
+    "anonymousAccess": { "const": true },
+    "capabilities": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      },
+      "uniqueItems": true
+    },
+    "publicKeys": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "algorithm", "publicKey", "status"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+          },
+          "algorithm": { "const": "ed25519" },
+          "publicKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 683,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "status": { "enum": ["prototype-placeholder", "active", "retired"] }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "status": { "enum": ["active", "retired"] } },
+              "required": ["status"]
+            },
+            "then": {
+              "properties": { "publicKey": { "minLength": 43, "maxLength": 43 } }
+            }
+          }
+        ]
+      }
+    },
+    "termsUrl": { "type": "string", "maxLength": 2048, "format": "uri" },
+    "privacyUrl": { "type": "string", "maxLength": 2048, "format": "uri" },
+    "generatedAt": { "type": "string", "maxLength": 64, "format": "date-time" }
+  }
+}

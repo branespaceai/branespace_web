@@ -1,0 +1,18 @@
+{
+  "$schema": "https://branespace.ai/schemas/plugin-manifest.schema.json",
+  "manifestVersion": "1.0",
+  "id": "ai.branespace.provider.openai",
+  "name": "OpenAI Model Provider",
+  "version": "0.1.0",
+  "publisher": "ai.branespace",
+  "license": "Apache-2.0",
+  "trust": "trusted-native",
+  "summary": "Model inference and embedding provider bindings for configured OpenAI projects.",
+  "compatibility": {
+    "kernel": ">=0.1.0 <0.3.0",
+    "frontendSdk": "^1.0.0",
+    "backendSdk": "^1.0.0"
+  },
+  "contributions": {},
+  "capabilities": []
+}

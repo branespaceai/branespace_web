@@ -1,0 +1,2 @@
+# Keep platform metadata out of hosted assets.
+**/.DS_Store

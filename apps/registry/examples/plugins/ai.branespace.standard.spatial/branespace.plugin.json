@@ -1,0 +1,18 @@
+{
+  "$schema": "https://branespace.ai/schemas/plugin-manifest.schema.json",
+  "manifestVersion": "1.0",
+  "id": "ai.branespace.standard.spatial",
+  "name": "Spatial Workspace",
+  "version": "0.1.0",
+  "publisher": "ai.branespace",
+  "license": "Apache-2.0",
+  "trust": "trusted-native",
+  "summary": "The standard WebGPU semantic workspace, satellite field, reader, helix and sphere projections.",
+  "compatibility": {
+    "kernel": ">=0.1.0 <0.3.0",
+    "frontendSdk": "^1.0.0",
+    "backendSdk": "^1.0.0"
+  },
+  "contributions": {},
+  "capabilities": []
+}

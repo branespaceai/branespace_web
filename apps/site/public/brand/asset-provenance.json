@@ -1,0 +1,39 @@
+{
+  "logo": {
+    "source": "branespace.ai_futuristic_brand_identity.png",
+    "source_sha256": "f887e8093ae0c94ae10082a559d824fd8207dedb5735eec25bd7e3873578dee5",
+    "crop": [
+      394,
+      65,
+      1018,
+      425
+    ],
+    "size": [
+      624,
+      360
+    ],
+    "files": [
+      "/brand/brane-symbol.webp",
+      "/brand/brane-symbol-small.webp"
+    ]
+  },
+  "illustration": {
+    "source": "a_sleek_dark_minimalist_sci_fi_tech_branding_c.png",
+    "source_sha256": "222d39a1bdec214846143ee8511e422ab7ed287aa68f9dec8914f91a96ba09f8",
+    "crop": [
+      306,
+      34,
+      1222,
+      698
+    ],
+    "size": [
+      916,
+      664
+    ],
+    "files": [
+      "/visuals/branes-strings.webp",
+      "/visuals/branes-strings-small.webp"
+    ]
+  },
+  "notes": "Existing approved artwork, cropped, presentation matte removed, exported to transparent WebP. Geometry is not redrawn. No upscaling and no claim of a mathematically exact brane simulation."
+}

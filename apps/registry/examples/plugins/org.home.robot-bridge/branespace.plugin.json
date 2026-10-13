@@ -1,0 +1,18 @@
+{
+  "$schema": "https://branespace.ai/schemas/plugin-manifest.schema.json",
+  "manifestVersion": "1.0",
+  "id": "org.home.robot-bridge",
+  "name": "Robot Bridge",
+  "version": "0.1.0-alpha.3",
+  "publisher": "home-lab-collective",
+  "license": "MPL-2.0",
+  "trust": "sandbox-only",
+  "summary": "Experimental ROS and device branes for local robotics and embodied-agent workflows.",
+  "compatibility": {
+    "kernel": ">=0.1.0 <0.3.0",
+    "frontendSdk": "^1.0.0",
+    "backendSdk": "^1.0.0"
+  },
+  "contributions": {},
+  "capabilities": []
+}

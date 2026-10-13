@@ -1,0 +1,24 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../out/registry.app.tsbuildinfo",
+    "types": [
+      "vite/client"
+    ]
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/worker/**/*.ts",
+    "src/identity/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/brand/tsconfig.json"
+    },
+    {
+      "path": "../../packages/registry-contracts/tsconfig.json"
+    }
+  ]
+}

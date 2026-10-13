@@ -1,0 +1,21 @@
+{
+   "name": "@branespace/registry-contracts",
+   "version": "0.1.0",
+   "private": true,
+   "type": "module",
+   "main": "./src/index.ts",
+   "types": "./src/index.ts",
+   "exports": {
+     ".": "./src/index.ts",
+     "./protocol": "./src/protocol.ts",
+     "./types": "./src/types.ts",
+     "./seed": "./src/seed.ts"
+   },
+   "scripts": {
+     "typecheck": "tsc -b --pretty false"
+   },
+   "dependencies": {},
+   "devDependencies": {
+     "typescript": "~5.8.3"
+   }
+}

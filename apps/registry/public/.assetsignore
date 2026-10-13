@@ -1,0 +1,2 @@
+# Prototype packages remain source fixtures, never hosted static downloads.
+/packages/*

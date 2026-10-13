@@ -1,0 +1,88 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "branespace-official-registry",
+  "main": "./src/worker/index.ts",
+  "compatibility_date": "2026-08-05",
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*",
+      "/.well-known/*",
+      "/plugins/*",
+      "/publishers/*"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "REGISTRY_DB",
+      "database_name": "branespace-registry",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PLUGIN_PACKAGES",
+      "bucket_name": "branespace-registry-packages"
+    }
+  ],
+  "vars": {
+    "REGISTRY_ID": "ai.branespace.registry.official",
+    "REGISTRY_NAME": "Official branespace Registry",
+    "REGISTRY_ORIGIN": "https://registry.branespace.ai",
+    "DEFAULT_LOCAL_BRANESPACE_URL": "http://127.0.0.1:47371"
+  },
+  "env": {
+    "development": {
+      "name": "branespace-development-registry",
+      "d1_databases": [
+        {
+          "binding": "REGISTRY_DB",
+          "database_name": "branespace-registry-development",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "PLUGIN_PACKAGES",
+          "bucket_name": "branespace-registry-packages-development"
+        }
+      ],
+      "vars": {
+        "REGISTRY_ID": "ai.branespace.registry.localdev",
+        "REGISTRY_NAME": "Local branespace development Registry",
+        "REGISTRY_ORIGIN": "http://127.0.0.1:5179",
+        "DEFAULT_LOCAL_BRANESPACE_URL": "http://127.0.0.1:5173"
+      }
+    },
+    "staging": {
+      "name": "branespace-registry-staging",
+      "account_id": "ac41b93d510977ab50ab06e6d28535ce",
+      "workers_dev": true,
+      "preview_urls": false,
+      "routes": [],
+      "d1_databases": [
+        {
+          "binding": "REGISTRY_DB",
+          "database_name": "branespace-registry-staging",
+          "database_id": "311df6e2-affa-4a6c-ba1a-848b5710e182",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "PLUGIN_PACKAGES",
+          "bucket_name": "branespace-registry-packages-staging"
+        }
+      ],
+      "vars": {
+        "REGISTRY_ID": "ai.branespace.registry.staging",
+        "REGISTRY_NAME": "Branespace staging Registry",
+        "REGISTRY_ORIGIN": "https://branespace-registry-staging.ivansivak.workers.dev",
+        "DEFAULT_LOCAL_BRANESPACE_URL": "http://127.0.0.1:47371",
+        "REGISTRY_ID_ISSUER": "https://branespace-id-staging.ivansivak.workers.dev",
+        "REGISTRY_ID_CLIENT_ID": "KdWyMbrvgpbFxOFfUTghfNTEYBKWPeSH"
+      }
+    }
+  }
+}

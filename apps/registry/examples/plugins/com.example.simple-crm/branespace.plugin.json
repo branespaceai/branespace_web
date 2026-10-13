@@ -1,0 +1,18 @@
+{
+  "$schema": "https://branespace.ai/schemas/plugin-manifest.schema.json",
+  "manifestVersion": "1.0",
+  "id": "com.example.simple-crm",
+  "name": "Simple CRM",
+  "version": "0.3.1",
+  "publisher": "example-labs",
+  "license": "MIT",
+  "trust": "trusted-native",
+  "summary": "A semantic CRM demonstrating complete views, sandboxed apps, commands and satellite presentations.",
+  "compatibility": {
+    "kernel": ">=0.1.0 <0.3.0",
+    "frontendSdk": "^1.0.0",
+    "backendSdk": "^1.0.0"
+  },
+  "contributions": {},
+  "capabilities": []
+}

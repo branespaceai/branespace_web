@@ -1,0 +1,13 @@
+{
+     "extends": "../../tsconfig.base.json",
+     "compilerOptions": {
+       "composite": true,
+       "noEmit": false,
+       "declaration": true,
+       "declarationMap": true,
+       "outDir": "../../out/brand",
+       "tsBuildInfoFile": "../../out/brand.tsbuildinfo"
+     },
+     "include": ["src"],
+     "references": []
+}

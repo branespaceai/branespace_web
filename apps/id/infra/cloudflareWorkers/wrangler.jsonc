@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../../node_modules/wrangler/config-schema.json",
+  "name": "branespace-id",
+  "main": "../../dist/worker/index.mjs",
+  "compatibility_date": "2026-08-05",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "assets": {
+    "directory": "../../dist/assets",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "ID_DB",
+      "database_name": "branespace-id",
+      "migrations_dir": "../../migrations/d1"
+    }
+  ],
+  "vars": {
+    "ID_ISSUER": "https://id.branespace.ai"
+  },
+  "env": {
+    "staging": {
+      "name": "branespace-id-staging",
+      "account_id": "ac41b93d510977ab50ab06e6d28535ce",
+      "workers_dev": true,
+      "preview_urls": false,
+      "routes": [],
+      "d1_databases": [
+        {
+          "binding": "ID_DB",
+          "database_name": "branespace-id-staging",
+          "database_id": "5190f168-1726-4818-b819-b2e1521315ce",
+          "migrations_dir": "../../migrations/d1"
+        }
+      ],
+      "vars": {
+        "ID_ISSUER": "https://branespace-id-staging.ivansivak.workers.dev"
+      }
+    }
+  }
+}

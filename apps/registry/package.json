@@ -1,0 +1,42 @@
+{
+  "name": "@branespace/registry",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "npm run db:prepare:local",
+    "dev": "CLOUDFLARE_ENV=development vite --host 127.0.0.1 --port 5179 --strictPort",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --pretty false",
+    "deploy": "wrangler deploy",
+    "db:migrations:local": "wrangler d1 migrations list REGISTRY_DB --local --env development --config wrangler.jsonc --persist-to ../../.wrangler/state/registry",
+    "db:prepare:local": "wrangler d1 migrations apply REGISTRY_DB --local --env development --config wrangler.jsonc --persist-to ../../.wrangler/state/registry",
+    "db:inspect:local": "wrangler d1 execute REGISTRY_DB --local --env development --config wrangler.jsonc --persist-to ../../.wrangler/state/registry --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\"",
+    "db:import:local": "wrangler d1 execute REGISTRY_DB --local --env development --config wrangler.jsonc --persist-to ../../.wrangler/state/registry --file",
+    "db:migrations:remote": "wrangler d1 migrations list branespace-registry --remote --config wrangler.jsonc",
+    "db:migrate:remote": "wrangler d1 migrations apply branespace-registry --remote --config wrangler.jsonc",
+    "db:reset:local": "wrangler d1 migrations rollback REGISTRY_DB --local --env development --config wrangler.jsonc --persist-to ../../.wrangler/state/registry --number 20 && npm run db:prepare:local",
+    "verify:fixtures": "node scripts/verify-fixtures.mjs",
+    "verify:core-metadata": "node scripts/verify-core-metadata.mjs",
+    "catalog:prepare": "node scripts/development-catalog.mjs prepare",
+    "catalog:import:local": "node scripts/development-catalog.mjs import",
+    "catalog:check": "node scripts/development-catalog.mjs check",
+    "test:identity": "node --experimental-strip-types --test tests/identity.test.ts"
+  },
+  "dependencies": {
+    "@branespace/brand": "*",
+    "@branespace/registry-contracts": "*",
+    "@solidjs/router": "^0.16.2",
+    "oauth4webapi": "3.8.8",
+    "solid-js": "^1.9.14"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.47.0",
+    "esbuild": "0.28.1",
+    "miniflare": "5.20260820.0-alpha",
+    "typescript": "~5.8.3",
+    "vite": "^8.1.5",
+    "vite-plugin-solid": "^2.11.13",
+    "wrangler": "^4.114.0"
+  }
+}
