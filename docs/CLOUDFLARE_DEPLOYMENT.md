@@ -86,6 +86,14 @@ service health. Inspect them before proceeding. Cloudflare documents
 [environment isolation](https://developers.cloudflare.com/workers/wrangler/environments/)
 and [Vite environment selection](https://developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/).
 
+Registry staging enables `global_fetch_strictly_public` so its ordinary HTTPS
+OIDC requests can reach the ID Worker on the same `workers.dev` account. The
+first hosted sign-in attempt returned 503 without that flag, even though the
+public ID discovery and Registry configuration were valid. Cloudflare
+[requires a public-fetch flag or service binding for Worker-to-Worker fetch](https://developers.cloudflare.com/workers/runtime-apis/fetch/).
+The flag retains the existing exact issuer, endpoint and signature validation;
+it adds no fallback and changes no production configuration.
+
 ## Database and identity setup
 
 The named staging resources already exist. Do not recreate them. Their initial

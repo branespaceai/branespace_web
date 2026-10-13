@@ -82,7 +82,10 @@
         "DEFAULT_LOCAL_BRANESPACE_URL": "http://127.0.0.1:47371",
         "REGISTRY_ID_ISSUER": "https://branespace-id-staging.ivansivak.workers.dev",
         "REGISTRY_ID_CLIENT_ID": "KdWyMbrvgpbFxOFfUTghfNTEYBKWPeSH"
-      }
+      },
+      "compatibility_flags": [
+        "global_fetch_strictly_public"
+      ]
     }
   }
 }
