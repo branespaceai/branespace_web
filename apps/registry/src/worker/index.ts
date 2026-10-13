@@ -1,3 +1,4 @@
+import { dispatchNotifications } from '../contributors/notifications/delivery';
 import {
   buildDiscoveryDocument,
   buildReleaseDescriptor,
@@ -5,7 +6,11 @@ import {
   validateRegistryId,
   validateRegistryName,
 } from '@branespace/registry-contracts';
-import type { PluginListQuery, PublisherVerification, TrustMode } from '@branespace/registry-contracts';
+import type {
+  PluginListQuery,
+  PublisherVerification,
+  TrustMode,
+} from '@branespace/registry-contracts';
 import type { RegistryEnv, WorkerExecutionContextLike } from './env';
 import { apiError, json, noContent, parsePositiveInt, withPublicCache } from './http';
 import { RegistryRepository } from './repository';
@@ -13,15 +18,21 @@ import type { PublishedManifest } from './repository';
 import { pluginSeo, publisherSeo, serveSpaWithSeo } from './seo';
 import { accountRoutes } from '../identity/routes';
 import { publicationRoutes } from './publication';
-import { tufResponse, head, objectBytes, parseMetadata, metadataSet, type Role } from './publication_store';
+import {
+  tufResponse,
+  head,
+  objectBytes,
+  parseMetadata,
+  metadataSet,
+  type Role,
+} from './publication_store';
 import { renewMetadata } from './renewal';
 import { contributorRoutes, resumeValidation } from '../contributors/intake/routes';
 
 function effectiveOrigin(request: Request, env: RegistryEnv): string {
   const requestUrl = new URL(request.url);
-  const configuredOrigin = env.REGISTRY_ORIGIN === undefined
-    ? undefined
-    : canonicalRegistryOrigin(env.REGISTRY_ORIGIN);
+  const configuredOrigin =
+    env.REGISTRY_ORIGIN === undefined ? undefined : canonicalRegistryOrigin(env.REGISTRY_ORIGIN);
   if (['localhost', '127.0.0.1', '[::1]'].includes(requestUrl.hostname)) {
     return canonicalRegistryOrigin(requestUrl.origin);
   }
@@ -59,11 +70,19 @@ function pluginQuery(url: URL): PluginListQuery {
   const featuredValue = url.searchParams.get('featured');
   return {
     ...(url.searchParams.get('q') ? { q: url.searchParams.get('q') ?? undefined } : {}),
-    ...(url.searchParams.get('category') ? { category: url.searchParams.get('category') ?? undefined } : {}),
-    ...(url.searchParams.get('publisher') ? { publisher: url.searchParams.get('publisher') ?? undefined } : {}),
+    ...(url.searchParams.get('category')
+      ? { category: url.searchParams.get('category') ?? undefined }
+      : {}),
+    ...(url.searchParams.get('publisher')
+      ? { publisher: url.searchParams.get('publisher') ?? undefined }
+      : {}),
     ...(trust ? { trust } : {}),
     ...(verification ? { verification } : {}),
-    ...(featuredValue === 'true' ? { featured: true } : featuredValue === 'false' ? { featured: false } : {}),
+    ...(featuredValue === 'true'
+      ? { featured: true }
+      : featuredValue === 'false'
+        ? { featured: false }
+        : {}),
     page: parsePositiveInt(url.searchParams.get('page'), 1, 10_000),
     pageSize: parsePositiveInt(url.searchParams.get('pageSize'), 12, 50),
     sort: (url.searchParams.get('sort') as PluginListQuery['sort']) ?? 'featured',
@@ -78,8 +97,10 @@ async function verifiedArtifactBytes(
   declaredSize?: number,
 ): Promise<Uint8Array | undefined> {
   if (
-    declaredSize !== undefined
-    && (!Number.isSafeInteger(declaredSize) || declaredSize < 1 || declaredSize > MAX_PUBLIC_ARTIFACT_BYTES)
+    declaredSize !== undefined &&
+    (!Number.isSafeInteger(declaredSize) ||
+      declaredSize < 1 ||
+      declaredSize > MAX_PUBLIC_ARTIFACT_BYTES)
   ) {
     return undefined;
   }
@@ -139,30 +160,47 @@ async function serveArtifact(
 
   const object = await env.PLUGIN_PACKAGES?.get(artifact.key);
   if (object?.body) {
-    const bytes = object.size === artifact.sizeBytes
-      ? await verifiedArtifactBytes(object.body, sha256, artifact.sizeBytes)
-      : undefined;
+    const bytes =
+      object.size === artifact.sizeBytes
+        ? await verifiedArtifactBytes(object.body, sha256, artifact.sizeBytes)
+        : undefined;
     return bytes
       ? verifiedArtifactResponse(request, sha256, bytes)
-      : apiError(502, 'artifact_integrity_failure', 'The stored package failed its public integrity check.');
+      : apiError(
+          502,
+          'artifact_integrity_failure',
+          'The stored package failed its public integrity check.',
+        );
   }
 
   // Phase-1 prototype fallback: deterministic fixture packages are shipped as static assets.
   const fallbackUrl = new URL(`/packages/${sha256}.bspkg`, request.url);
   const fallback = await env.ASSETS.fetch(new Request(fallbackUrl, { method: 'GET' }));
   if (!fallback.ok) {
-    return apiError(404, 'artifact_storage_miss', 'The release exists, but its package is not present in R2 or the prototype fixture assets.');
+    return apiError(
+      404,
+      'artifact_storage_miss',
+      'The release exists, but its package is not present in R2 or the prototype fixture assets.',
+    );
   }
   const fallbackLength = fallback.headers.get('content-length');
   if (fallbackLength !== null && Number(fallbackLength) !== artifact.sizeBytes) {
-    return apiError(502, 'artifact_integrity_failure', 'The fixture package failed its public integrity check.');
+    return apiError(
+      502,
+      'artifact_integrity_failure',
+      'The fixture package failed its public integrity check.',
+    );
   }
   const bytes = fallback.body
     ? await verifiedArtifactBytes(fallback.body, sha256, artifact.sizeBytes)
     : undefined;
   return bytes
     ? verifiedArtifactResponse(request, sha256, bytes)
-    : apiError(502, 'artifact_integrity_failure', 'The fixture package failed its public integrity check.');
+    : apiError(
+        502,
+        'artifact_integrity_failure',
+        'The fixture package failed its public integrity check.',
+      );
 }
 
 async function servePublishedManifest(
@@ -171,9 +209,9 @@ async function servePublishedManifest(
 ): Promise<Response> {
   const bytes = new TextEncoder().encode(manifest.content);
   if (
-    bytes.byteLength < 1
-    || bytes.byteLength > 262_144
-    || !/^[a-f0-9]{64}$/u.test(manifest.sha256)
+    bytes.byteLength < 1 ||
+    bytes.byteLength > 262_144 ||
+    !/^[a-f0-9]{64}$/u.test(manifest.sha256)
   ) {
     throw new Error('Stored release manifest is outside the supported integrity envelope.');
   }
@@ -213,9 +251,12 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
   const url = new URL(request.url);
   const origin = effectiveOrigin(request, env);
   const registryIdentity = effectiveRegistryIdentity(env);
-  const repository = new RegistryRepository(env.REGISTRY_DB, repositoryMode(env),
-    env.REGISTRY_ID === 'ai.branespace.registry.localdev'
-      && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
+  const repository = new RegistryRepository(
+    env.REGISTRY_DB,
+    repositoryMode(env),
+    env.REGISTRY_ID === 'ai.branespace.registry.localdev' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname),
+  );
 
   if (request.method === 'OPTIONS') return noContent({ 'access-control-allow-origin': '*' });
   if (!['GET', 'HEAD'].includes(request.method)) {
@@ -237,9 +278,19 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
         const root = parseMetadata(await objectBytes(env, current.root_sha256, 65536), 'root');
         const keyid = root.signed.roles!.root.keyids[0]!;
         const publicHex = root.signed.keys![keyid]!.keyval.public;
-        document.publicKeys = [{ id: keyid, algorithm: 'ed25519', status: 'active',
-          publicKey: btoa(String.fromCharCode(...publicHex.match(/../g)!.map(value => parseInt(value, 16))))
-            .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') }];
+        document.publicKeys = [
+          {
+            id: keyid,
+            algorithm: 'ed25519',
+            status: 'active',
+            publicKey: btoa(
+              String.fromCharCode(...publicHex.match(/../g)!.map((value) => parseInt(value, 16))),
+            )
+              .replaceAll('+', '-')
+              .replaceAll('/', '_')
+              .replace(/=+$/, ''),
+          },
+        ];
         document.capabilities = [...document.capabilities, 'authenticated-packages'];
       }
     }
@@ -253,11 +304,20 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
       try {
         const current = await head(env);
         if (current.generation) {
-          await metadataSet(env, Object.fromEntries(['root', 'targets', 'snapshot', 'timestamp']
-            .map(role => [role, current[(role + '_sha256') as keyof typeof current]])) as Record<Role, string>);
+          await metadataSet(
+            env,
+            Object.fromEntries(
+              ['root', 'targets', 'snapshot', 'timestamp'].map((role) => [
+                role,
+                current[(role + '_sha256') as keyof typeof current],
+              ]),
+            ) as Record<Role, string>,
+          );
           acquisitionAvailable = true;
         }
-      } catch { /* Freshness or custody failure closes package acquisition. */ }
+      } catch {
+        /* Freshness or custody failure closes package acquisition. */
+      }
     }
     return json(
       {
@@ -298,7 +358,9 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
     return serveArtifact(request, env, repository, artifactMatch[1]);
   }
 
-  const versionManifestMatch = url.pathname.match(/^\/api\/registry\/v1\/plugins\/([^/]+)\/versions\/([^/]+)\/manifest$/);
+  const versionManifestMatch = url.pathname.match(
+    /^\/api\/registry\/v1\/plugins\/([^/]+)\/versions\/([^/]+)\/manifest$/,
+  );
   if (versionManifestMatch?.[1] && versionManifestMatch[2]) {
     const pluginId = decodeSegment(versionManifestMatch[1]);
     const version = decodeSegment(versionManifestMatch[2]);
@@ -308,7 +370,9 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
       : apiError(404, 'manifest_not_found', `No manifest exists for ${pluginId}@${version}.`);
   }
 
-  const versionMatch = url.pathname.match(/^\/api\/registry\/v1\/plugins\/([^/]+)\/versions\/([^/]+)$/);
+  const versionMatch = url.pathname.match(
+    /^\/api\/registry\/v1\/plugins\/([^/]+)\/versions\/([^/]+)$/,
+  );
   if (versionMatch?.[1] && versionMatch[2]) {
     const pluginId = decodeSegment(versionMatch[1]);
     const version = decodeSegment(versionMatch[2]);
@@ -329,7 +393,9 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
       : apiError(404, 'plugin_not_found', `Plugin ${id} was not found.`);
   }
 
-  const installMatch = url.pathname.match(/^\/api\/registry\/v1\/plugins\/([^/]+)\/install-intent$/);
+  const installMatch = url.pathname.match(
+    /^\/api\/registry\/v1\/plugins\/([^/]+)\/install-intent$/,
+  );
   if (installMatch?.[1]) {
     return apiError(
       501,
@@ -356,9 +422,12 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
 async function handleNavigation(request: Request, env: RegistryEnv): Promise<Response> {
   const url = new URL(request.url);
   const origin = effectiveOrigin(request, env);
-  const repository = new RegistryRepository(env.REGISTRY_DB, repositoryMode(env),
-    env.REGISTRY_ID === 'ai.branespace.registry.localdev'
-      && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
+  const repository = new RegistryRepository(
+    env.REGISTRY_DB,
+    repositoryMode(env),
+    env.REGISTRY_ID === 'ai.branespace.registry.localdev' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname),
+  );
 
   const pluginMatch = url.pathname.match(/^\/plugins\/([^/]+)$/);
   if (pluginMatch?.[1]) {
@@ -376,11 +445,20 @@ async function handleNavigation(request: Request, env: RegistryEnv): Promise<Res
 }
 
 const worker = {
-  async scheduled(_event: unknown, env: RegistryEnv, context: WorkerExecutionContextLike): Promise<void> {
+  async scheduled(
+    _event: unknown,
+    env: RegistryEnv,
+    context: WorkerExecutionContextLike,
+  ): Promise<void> {
     context.waitUntil(renewMetadata(env));
     context.waitUntil(resumeValidation(env));
+    context.waitUntil(dispatchNotifications(env));
   },
-  async fetch(request: Request, env: RegistryEnv, _context: WorkerExecutionContextLike): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: RegistryEnv,
+    _context: WorkerExecutionContextLike,
+  ): Promise<Response> {
     const contributorResponse = await contributorRoutes(request, env, _context);
     if (contributorResponse) return contributorResponse;
     const publicationResponse = await publicationRoutes(request, env);
@@ -395,7 +473,11 @@ const worker = {
       return await handleNavigation(request, env);
     } catch (error) {
       console.error(error);
-      const response = apiError(500, 'internal_error', 'The registry encountered an unexpected error.');
+      const response = apiError(
+        500,
+        'internal_error',
+        'The registry encountered an unexpected error.',
+      );
       if (new URL(request.url).pathname === '/api/registry/v1/health') {
         response.headers.set('cache-control', 'no-store');
       }

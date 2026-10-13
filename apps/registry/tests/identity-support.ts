@@ -32,7 +32,7 @@ export const account = {
   password: randomBytes(32).toString('base64url'),
 };
 
-export async function fixture(kind: 'node' | 'worker', contributors = false) {
+export async function fixture(kind: 'node' | 'worker', contributors = false, emailScope = false) {
   const directory = await mkdtemp(join(tmpdir(), 'registry-identity-'));
   const cleanup: Array<() => Promise<unknown>> = [];
   const close = async () => {
@@ -176,8 +176,9 @@ export async function fixture(kind: 'node' | 'worker', contributors = false) {
     const client = await registerClient(operator, headers, config, {
       client_name: 'Registry',
       redirect_uris: [`${registryOrigin}/api/account/callback`],
+      contact_email: emailScope,
     });
-    assert.equal(client.scope, 'openid');
+    assert.equal(client.scope, emailScope ? 'openid email' : 'openid');
     assert.equal(client.token_endpoint_auth_method, 'client_secret_post');
     assert(client.client_secret);
     assert.equal(
@@ -206,7 +207,12 @@ export async function fixture(kind: 'node' | 'worker', contributors = false) {
       target: 'es2023',
       format: 'esm',
     });
-    const faults = { unavailable: false, issuerMismatch: false, badSignature: false };
+    const faults = {
+      unavailable: false,
+      issuerMismatch: false,
+      badSignature: false,
+      userinfoMismatch: false,
+    };
     const sourceResponses = new Map<string, Uint8Array>();
     const options = convertV4MiniflareOptions({
       modules: true,
@@ -228,6 +234,7 @@ export async function fixture(kind: 'node' | 'worker', contributors = false) {
         REGISTRY_ID_CLIENT_ID: client.client_id,
         REGISTRY_ID_CLIENT_SECRET: client.client_secret,
         ...(contributors ? { REGISTRY_CONTRIBUTORS: 'enabled' } : {}),
+        ...(emailScope ? { REGISTRY_ID_EMAIL_SCOPE: 'enabled' } : {}),
       },
       outboundService: async (request: Request) => {
         if (sourceResponses.has(request.url)) return new Response(sourceResponses.get(request.url));
@@ -242,9 +249,12 @@ export async function fixture(kind: 'node' | 'worker', contributors = false) {
         });
         if (
           (faults.issuerMismatch && request.url.endsWith('/.well-known/openid-configuration')) ||
-          (faults.badSignature && request.url.endsWith('/api/auth/oauth2/token'))
+          (faults.badSignature && request.url.endsWith('/api/auth/oauth2/token')) ||
+          (faults.userinfoMismatch && request.url.endsWith('/api/auth/oauth2/userinfo'))
         ) {
           const body = await response.json();
+          if (faults.userinfoMismatch && request.url.endsWith('/api/auth/oauth2/userinfo'))
+            body.sub = 'wrong-subject';
           if (faults.issuerMismatch) body.issuer = 'https://different-issuer.example.invalid';
           if (faults.badSignature && body.id_token) {
             const parts = body.id_token.split('.');
@@ -269,6 +279,7 @@ export async function fixture(kind: 'node' | 'worker', contributors = false) {
           '0005_registry_identity',
           '0006_authenticated_publication',
           '0007_contributor_submissions',
+          '0008_registry_email',
         ]
       : ['0005_registry_identity'];
     for (const migration of migrations)
@@ -333,14 +344,14 @@ export class Browser {
     this.cookies.set(origin, jar);
     return response;
   }
-  async login(credentials = account) {
+  async login(credentials = account, scope = 'openid') {
     const start = await this.request(`${registryOrigin}/api/account/login`, {
       method: 'POST',
       headers: { origin: registryOrigin },
     });
     assert.equal(start.status, 303);
     const authorization = start.headers.get('location')!;
-    assert.equal(new URL(authorization).searchParams.get('scope'), 'openid');
+    assert.equal(new URL(authorization).searchParams.get('scope'), scope);
     assert.equal(new URL(authorization).searchParams.has('resource'), false);
     let response = await this.request(authorization);
     let target = new URL(

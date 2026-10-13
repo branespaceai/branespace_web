@@ -44,6 +44,38 @@ export function Dashboard() {
       <Show when={profile()}>
         {(value) => (
           <>
+            <Show when={value().notifications}>
+              <div class="notice">
+                <p>
+                  Release and review updates go to {value().notifications!.email}. Your address is
+                  private.
+                </p>
+                <button
+                  class="secondary-button"
+                  disabled={busy()}
+                  onClick={async () => {
+                    setBusy(true);
+                    setError('');
+                    try {
+                      await request('notifications', 'POST', {
+                        enabled: !value().notifications!.enabled,
+                      });
+                      await refreshProfile();
+                    } catch (error) {
+                      setError(
+                        error instanceof Error ? error.message : 'Notification update failed',
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {value().notifications!.enabled
+                    ? 'Turn off email updates'
+                    : 'Turn on email updates'}
+                </button>
+              </div>
+            </Show>
             <Show
               when={value().publisher}
               fallback={

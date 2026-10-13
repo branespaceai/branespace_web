@@ -1,4 +1,5 @@
 export interface PublisherProfile {
+  notifications?: null | { email: string; enabled: number; expires_at: number };
   publisher: null | { id: string; displayName: string };
   reviewer: boolean;
   registryId: string;

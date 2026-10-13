@@ -1,14 +1,14 @@
 import { A } from '@solidjs/router';
-import { createResource, Show } from 'solid-js';
+import { Show } from 'solid-js';
 import { usePageMeta } from '../lib/meta';
-import { readAccountSession } from '../api/account';
+import { useAccountSession } from '../components/AccountSession';
 import { Dashboard } from '../contributors/presentation/Dashboard';
 export function PublishPage() {
   usePageMeta(() => ({
     title: 'Publish a plugin — branespace',
     description: 'Publish and review immutable Branespace plugins with braneID.',
   }));
-  const [session] = createResource(() => readAccountSession());
+  const session = useAccountSession();
   return (
     <section class="content-page page-width narrow-page">
       <p class="eyebrow">Contributor portal</p>
@@ -67,8 +67,8 @@ export function PublishPage() {
               </li>
             </ol>
             <p class="field-help">
-              Staging currently uses operator-provisioned braneID accounts. Public account
-              registration is not open yet.
+              New to braneID? Choose “Create an account” on the sign-in page, verify your email,
+              then return here to connect your account.
             </p>
           </>
         }

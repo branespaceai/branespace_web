@@ -16,7 +16,8 @@ Contributors keep their source in their own Git repositories.
 
 ## Submit a plugin
 
-1. Sign in, open `/publish`, and create a publisher profile.
+1. Create and verify a braneID through the configured issuer, then sign in,
+   consent to email contact, open `/publish`, and create a publisher profile.
 2. Put `branespace-publisher.json` in the repository root with the exact
    `registryId` and allocated `publisherId` displayed in the portal.
 3. Put all plugin files in a dedicated directory, including `plugin.json` and
@@ -89,6 +90,8 @@ From the web repository:
 
 ```sh
 python3 apps/registry/scripts/contributors-admin.py invite ivans@branespace.ai
+python3 apps/registry/scripts/contributors-admin.py send-invitation ivans@branespace.ai
+python3 apps/registry/scripts/contributors-admin.py mail-status
 python3 apps/registry/scripts/contributors-admin.py status
 # After the person has a braneID and a current Registry session, verify their
 # subject against /api/account/session and bind that exact principal:
@@ -98,10 +101,10 @@ python3 apps/registry/scripts/contributors-admin.py receipt --submission SUBMISS
 ```
 
 The bind command is an explicit operator identity decision; it does not infer that
-an arbitrary subject owns the invitation email. Keep pending invitations pending
-until that check is done. Accounts, verified-email registration, recovery and MFA
-belong to ID. Public registration is not available yet. The owner therefore has
-pending reviewer configuration, not an invented account or automatic email grant.
+an arbitrary subject owns the invitation email. It also requires a current Registry
+session and fresh verified contact matching that invitation. Keep the invitation
+pending until the operator confirms the exact principal. Staging ID now provides
+[registration and recovery](../../id/docs/ENROLLMENT.md); MFA remains unfinished.
 A sole reviewer cannot approve their own publisher's submission; assign another
 reviewer before such a release, or use the separately controlled official operator
 publication process for first-party releases.
@@ -117,24 +120,62 @@ reports, lost commit acknowledgement, membership revocation at commit and restar
 `test:identity`, `test:catalog` and `typecheck` cover their affected boundaries.
 These are focused R&D checks, not production or release qualification.
 
-This remains staging. Production deployment, self-service braneID registration,
-complete native-plugin scan workers, authenticated enterprise acquisition and a
+This remains staging. Production deployment, complete native-plugin scan workers, authenticated enterprise acquisition and a
 non-Cloudflare Registry runtime are separate unfinished launch work. Configurable
 issuers and a private bucket alone do not establish enterprise readiness.
 
 
 ## Deployed staging revision (2026-10-14 local date)
 
-Registry Worker `7d42c79f-6047-495d-a7ae-ce5985826a1b` serves this contributor
+Registry Worker `dc1a480e-9b93-45aa-99cb-062555003fa8` serves this contributor
 portal. Private signer version `4b04e12c-e1e1-4851-9126-6f80774fd853` has no public
-route. Migration 0007 and the separate quarantine bucket are applied in staging.
-The intended owner reviewer `ivans@branespace.ai` has a pending invitation;
-there are no active reviewer memberships until an actual braneID is verified
-and bound explicitly.
+route. Migrations 0007/0008 and the separate quarantine bucket are applied in staging.
+The owner reviewer `ivans@branespace.ai` completed registration, verification and
+Registry sign-in. Its exact issuer/subject membership is now explicitly bound and
+active (revision 1). The owner also confirmed publisher profile creation through
+the live portal. Reviewer and publisher authority remain separate.
 
 Live readback found 48 catalog plugins, acquisition available, the same pinned
 TUF root, exact deployed asset/helper bytes, and 401 for anonymous contributor
 access. The portal redirects to the configured staging braneID sign-in page.
 No live community submission was published: the complete publication and Core
 installation proof uses disposable local infrastructure, as described above.
-Production was not deployed.
+Production was not deployed. Automatic Cloudflare cron execution remains an
+open staging observation: schedules and handlers are configured, but no Registry
+run records or live notification receipt have been observed. See the
+[enrollment runbook](../../id/docs/ENROLLMENT.md#open-staging-scheduler-observation)
+for the exact evidence and remaining check.
+
+
+## Transactional notifications
+
+Apply migration 0008. `REGISTRY_ID_EMAIL_SCOPE=enabled` admits the consented
+verified contact from the configured issuer; it is private, retained with a
+30-day freshness bound, and refreshed on login without resetting opt-out.
+The `/publish` dashboard lets each person disable submission/review emails.
+Contact claims never grant a namespace or reviewer role.
+
+`REGISTRY_EMAIL=enabled`, `MAIL_FROM` and an `EMAIL` binding enable delivery.
+Staging sends from `noreply@branespace.ai` through Cloudflare Email Sending;
+there is no API token in Worker settings. A cron run every five minutes projects
+new durable submission events into `registry_email_outbox`. Old history is not
+mailed when the migration is installed. Ten queued notices are claimed per run.
+Delivery rechecks current state, contact freshness, opt-out and membership;
+reviewers who own the publisher are excluded. Superseded notices are cancelled.
+Messages contain a status and portal link, never private reports or plugin code.
+
+`send-invitation` queues one notice for the current pending invitation. Repeating
+the command does not replay a retained receipt. The email links to ID enrollment;
+it is not a role-grant credential. Only the separate `bind` action assigns access.
+
+Outbox states are queued, sending, accepted, rejected, outcome_unknown and
+cancelled. Atomic claim prevents two schedulers sending one row. A crash or
+uncertain provider response stays unknown and is never automatically retried.
+Queued notices older than a day are cancelled; completed receipts remain 30 days.
+Acceptance means the provider accepted the request, not proof of inbox delivery.
+Use `mail-status` for the bounded operator receipt view and Cloudflare for actual
+delivery/bounce diagnostics. No user-triggered arbitrary-recipient mail API exists.
+
+Private issuers and senders remain explicitly configured. Node ID supports a
+private TLS SMTP relay, but a non-Cloudflare Registry runtime and its mail adapter
+remain unfinished; this hosted implementation does not assert enterprise parity.

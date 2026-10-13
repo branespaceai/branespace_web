@@ -11,6 +11,9 @@ test('Account session failures resolve to a renderable state', async () => {
     async () => Response.json({ enabled: true, authenticated: true, expiresAt: 'forever' }),
   ]) assert.deepEqual(await readAccountSession(transport), { status: 'unavailable' });
   assert.deepEqual(await readAccountSession(async () => Response.json({ enabled: true, authenticated: false })), { status: 'anonymous' });
+  assert.deepEqual(await readAccountSession(async () => Response.json({ enabled: true, authenticated: true, expiresAt: 0 })), { status: 'anonymous' });
+  const expiresAt = Math.floor(Date.now() / 1000) + 900;
+  assert.deepEqual(await readAccountSession(async () => Response.json({ enabled: true, authenticated: true, expiresAt })), { status: 'authenticated', expiresAt });
 });
 
 for (const kind of ['node', 'worker'] as const) test(`Registry HTTPS callback and D1 session against ${kind} ID`, { timeout: 60_000 }, async () => {

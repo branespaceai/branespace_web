@@ -59,6 +59,9 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     invite = commands.add_parser("invite")
     invite.add_argument("email")
+    mail = commands.add_parser("send-invitation")
+    mail.add_argument("email")
+    commands.add_parser("mail-status")
     bind = commands.add_parser("bind")
     bind.add_argument("email")
     bind.add_argument("--subject", required=True)
@@ -78,20 +81,33 @@ def main():
         )
     issuer = literal(ISSUER)
     if args.command == "invite":
-        email = literal(args.email)
+        email = literal(args.email.lower())
         query = f"INSERT INTO registry_reviewer_invitations(email,issuer,state,created_at,updated_at) VALUES ({email},{issuer},'pending',strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(email) DO NOTHING; SELECT email,issuer,state,subject FROM registry_reviewer_invitations WHERE email={email};"
+    elif args.command == "send-invitation":
+        if configured["vars"].get("REGISTRY_EMAIL") != "enabled":
+            parser.error("Staging email is not enabled")
+        email = literal(args.email.lower())
+        query = f"""INSERT OR IGNORE INTO registry_email_outbox(id,kind,issuer,recipient,invitation_created_at,state,created_at,updated_at)
+          SELECT 'invitation:'||issuer||':'||email||':'||created_at,'invitation',issuer,email,created_at,'queued',unixepoch(),unixepoch()
+          FROM registry_reviewer_invitations WHERE email={email} AND issuer={issuer} AND state='pending';
+          SELECT kind,recipient,state,receipt FROM registry_email_outbox WHERE kind='invitation' AND recipient={email};"""
+    elif args.command == "mail-status":
+        query = "SELECT kind,recipient,state,receipt,created_at,updated_at FROM registry_email_outbox ORDER BY created_at DESC LIMIT 30;"
     elif args.command == "bind":
-        email, subject = literal(args.email), literal(args.subject)
+        email, subject = literal(args.email.lower()), literal(args.subject)
         # The operator explicitly identifies the subject after verifying the person's
         # braneID account. An active Registry session proves the issuer/subject exists.
         query = f"""INSERT INTO registry_reviewer_memberships(issuer,subject,state,revision,created_at)
           SELECT {issuer},{subject},'active',1,strftime('%Y-%m-%dT%H:%M:%fZ','now')
           WHERE EXISTS (SELECT 1 FROM registry_reviewer_invitations WHERE email={email} AND issuer={issuer} AND state='pending')
+          AND EXISTS (SELECT 1 FROM registry_email_contacts WHERE issuer={issuer} AND subject={subject} AND email={email} AND expires_at>unixepoch())
           AND EXISTS (SELECT 1 FROM registry_app_sessions WHERE issuer={issuer} AND subject={subject} AND expires_at>unixepoch())
           ON CONFLICT(issuer,subject) DO UPDATE SET state='active',revision=registry_reviewer_memberships.revision+1;
           UPDATE registry_reviewer_invitations SET state='bound',subject={subject},updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-          WHERE email={email} AND issuer={issuer} AND state='pending' AND EXISTS
-          (SELECT 1 FROM registry_reviewer_memberships WHERE issuer={issuer} AND subject={subject} AND state='active');
+          WHERE email={email} AND issuer={issuer} AND state='pending'
+          AND EXISTS (SELECT 1 FROM registry_email_contacts WHERE issuer={issuer} AND subject={subject} AND email={email} AND expires_at>unixepoch())
+          AND EXISTS (SELECT 1 FROM registry_app_sessions WHERE issuer={issuer} AND subject={subject} AND expires_at>unixepoch())
+          AND EXISTS (SELECT 1 FROM registry_reviewer_memberships WHERE issuer={issuer} AND subject={subject} AND state='active');
           SELECT email,issuer,state,subject FROM registry_reviewer_invitations WHERE email={email};"""
     elif args.command == "revoke":
         subject = literal(args.subject)

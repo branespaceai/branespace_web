@@ -1,16 +1,16 @@
 import { A } from '@solidjs/router';
-import { createResource, Show } from 'solid-js';
+import { Show } from 'solid-js';
 import { usePageMeta } from '../lib/meta';
-import { readAccountSession } from '../api/account';
+import { useAccountSession } from '../components/AccountSession';
 
 export function AccountPage() {
   usePageMeta(() => ({ title: 'braneID — branespace', description: 'Optional braneID sign-in for the registry.' }));
-  const [session] = createResource(() => readAccountSession());
+  const session = useAccountSession();
   return (
     <section class="content-page page-width narrow-page">
       <p class="eyebrow">Optional identity</p>
       <h1>Your registry account.</h1>
-      <p class="page-lead">Browse plugins anonymously and use branespace locally without an account. When the operator configures an issuer, sign in with an operator-provisioned account to create a Registry session. Public signup and a live public ID service are not part of this private slice.</p>
+      <p class="page-lead">Browse plugins without an account. Sign in with braneID to publish plugins and manage your Registry profile. If you are new here, choose “Create an account” on the sign-in page and verify your email first.</p>
       <Show when={session.loading}><p role="status">Checking your session…</p></Show>
       <Show when={session()?.status === 'unavailable'}><p role="alert">Registry sign-in is temporarily unavailable. Please try again.</p></Show>
       <Show when={session()?.status === 'authenticated'} fallback={

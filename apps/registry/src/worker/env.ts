@@ -1,3 +1,4 @@
+import type { EmailBinding } from '@branespace/transactional-email';
 export type D1Value = string | number | null | ArrayBuffer;
 
 export interface D1Result<T> {
@@ -30,10 +31,14 @@ export interface R2ObjectBodyLike {
 }
 
 export interface R2BucketLike {
-  put?(key: string, value: Uint8Array, options: {
-    onlyIf: { etagDoesNotMatch: string };
-    httpMetadata?: { contentType: string; cacheControl: string };
-  }): Promise<unknown>;
+  put?(
+    key: string,
+    value: Uint8Array,
+    options: {
+      onlyIf: { etagDoesNotMatch: string };
+      httpMetadata?: { contentType: string; cacheControl: string };
+    },
+  ): Promise<unknown>;
   get(key: string): Promise<R2ObjectBodyLike | null>;
 }
 
@@ -42,6 +47,10 @@ export interface FetcherLike {
 }
 
 export interface RegistryEnv {
+  EMAIL?: EmailBinding;
+  MAIL_FROM?: string;
+  REGISTRY_EMAIL?: string;
+  REGISTRY_ID_EMAIL_SCOPE?: string;
   /** Public fingerprint of the explicitly admitted staging/production root. */
   REGISTRY_TUF_ROOT_SHA256?: string;
   /** Secrets, provisioned independently from ordinary variables. */

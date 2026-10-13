@@ -1,5 +1,6 @@
 import { A, useLocation } from '@solidjs/router';
 import { Show } from 'solid-js';
+import { useAccountSession } from './AccountSession';
 import { SITE } from '../config/site';
 import { BrandSymbol } from './BrandSymbol';
 import { RegistryIcon } from './RegistryIcon';
@@ -7,6 +8,10 @@ import { ThemeToggle } from './ThemeToggle';
 
 export function Header() {
   const location = useLocation();
+  const session = useAccountSession();
+  const signedIn = () => session()?.status === 'authenticated';
+  const accountLabel = () => session.loading && !session() ? 'Checking…'
+    : session()?.status === 'anonymous' ? 'Sign in' : 'braneID';
   const isCatalog = () => location.pathname === '/' || location.pathname === '/plugins';
   return (
     <header class="site-header">
@@ -28,7 +33,14 @@ export function Header() {
             </form>
           </Show>
           <ThemeToggle />
-          <A href="/account" class="account-link">braneID <span aria-hidden="true">↗</span></A>
+          <A href="/account" class="account-link" classList={{ 'is-authenticated': signedIn() }}
+            aria-label={signedIn() ? 'Your braneID account, signed in' : accountLabel()}>
+            <RegistryIcon name="account" />
+            <Show when={signedIn()} fallback={<span>{accountLabel()}</span>}>
+              <span class="account-link-copy"><strong>Account</strong><small>Signed in</small></span>
+              <span class="account-session-dot" aria-hidden="true" />
+            </Show>
+          </A>
         </div>
       </div>
     </header>

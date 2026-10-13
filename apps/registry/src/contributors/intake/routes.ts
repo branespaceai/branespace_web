@@ -1,3 +1,4 @@
+import { contact } from '../notifications/storage';
 import type { RegistryEnv, WorkerExecutionContextLike } from '../../worker/env';
 import { actor, isReviewer, requireFreshReview } from './auth';
 import { approve } from './approval';
@@ -47,8 +48,24 @@ export async function contributorRoutes(
         licenses: LICENSES,
         maxPackageBytes: MAX_UPLOAD,
         registryId: env.REGISTRY_ID,
+        notifications: await contact(env, current),
       });
+    if (path === 'notifications' && request.method === 'POST') {
+      const input = await jsonBody(request, 128);
+      exact(input, 'enabled');
+      requireFact(typeof input.enabled === 'boolean', 'invalid_notification_preference');
+      requireFact(await contact(env, current), 'verified_email_required', 403);
+      await env
+        .REGISTRY_DB!.prepare(
+          'UPDATE registry_email_contacts SET enabled=? WHERE issuer=? AND subject=?',
+        )
+        .bind(input.enabled ? 1 : 0, current.issuer, current.subject)
+        .run();
+      return reply({ notifications: await contact(env, current) });
+    }
     if (path === 'profile' && request.method === 'POST') {
+      if (env.REGISTRY_ID_EMAIL_SCOPE === 'enabled')
+        requireFact(await contact(env, current), 'verified_email_required', 403);
       const input = await jsonBody(request, 1024);
       exact(input, 'displayName');
       return reply(await store.enroll(current, text(input.displayName, 128)), 201);
