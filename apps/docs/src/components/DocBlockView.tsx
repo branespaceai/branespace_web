@@ -1,18 +1,15 @@
 import { A } from '@solidjs/router';
 import { For } from 'solid-js';
 import type { DocBlock } from '../content/docs';
+import { blockHeadingId } from '../lib/headings';
 import { CodeBlock } from './CodeBlock';
+import { Icon } from './Icon';
 
 interface DocBlockViewProps {
   block: DocBlock;
 }
 
-function headingId(text: string): string {
-  return text
-    .toLocaleLowerCase('en-US')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-}
+const NOTE_ICONS = { info: 'info', warning: 'warning', success: 'check' } as const;
 
 export function DocBlockView(props: DocBlockViewProps) {
   const block = props.block;
@@ -26,15 +23,18 @@ export function DocBlockView(props: DocBlockViewProps) {
       return <CodeBlock code={block.code} label={block.language} copyable={block.copyable} />;
     case 'list':
       return block.ordered ? (
-        <ol><For each={block.items}>{(item) => <li>{item}</li>}</For></ol>
+        <ol class="doc-steps"><For each={block.items}>{(item) => <li>{item}</li>}</For></ol>
       ) : (
-        <ul><For each={block.items}>{(item) => <li>{item}</li>}</For></ul>
+        <ul class="doc-bullets"><For each={block.items}>{(item) => <li>{item}</li>}</For></ul>
       );
     case 'note':
       return (
         <aside class={`notice ${block.tone}`}>
-          <strong>{block.title}</strong>
-          <p>{block.text}</p>
+          <span class="notice-icon"><Icon name={NOTE_ICONS[block.tone]} /></span>
+          <div class="notice-content">
+            <strong>{block.title}</strong>
+            <p>{block.text}</p>
+          </div>
         </aside>
       );
     case 'table':
@@ -56,13 +56,13 @@ export function DocBlockView(props: DocBlockViewProps) {
           <For each={block.items}>{(item) => (
             item.external ? (
               <a class="link-card" href={item.href} rel="noreferrer">
-                <strong>{item.label}<span aria-hidden="true"> ↗</span></strong>
-                <span>{item.description}</span>
+                <strong><span>{item.label}</span><Icon name="arrow-up-right" /></strong>
+                <span class="link-card-description">{item.description}</span>
               </a>
             ) : (
               <A class="link-card" href={item.href}>
-                <strong>{item.label}<span aria-hidden="true"> →</span></strong>
-                <span>{item.description}</span>
+                <strong><span>{item.label}</span><Icon name="arrow-right" /></strong>
+                <span class="link-card-description">{item.description}</span>
               </A>
             )
           )}</For>
@@ -72,7 +72,7 @@ export function DocBlockView(props: DocBlockViewProps) {
 }
 
 function DocHeading(props: { block: Extract<DocBlock, { type: 'heading' }> }) {
-  const id = () => props.block.id ?? headingId(props.block.text);
+  const id = () => blockHeadingId(props.block);
 
   return props.block.level === 2 ? (
     <h2 id={id()}><a class="heading-anchor" href={`#${id()}`}>{props.block.text}</a></h2>

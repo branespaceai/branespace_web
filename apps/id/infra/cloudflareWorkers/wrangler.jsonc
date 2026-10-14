@@ -3,9 +3,7 @@
   "name": "branespace-id",
   "main": "../../dist/worker/index.mjs",
   "compatibility_date": "2026-08-05",
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
+  "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "../../dist/assets",
     "binding": "ASSETS",
@@ -38,8 +36,16 @@
         }
       ],
       "vars": {
-        "ID_ISSUER": "https://branespace-id-staging.ivansivak.workers.dev"
-      }
+        "ID_ISSUER": "https://branespace-id-staging.ivansivak.workers.dev",
+        "MAIL_FROM": "noreply@branespace.ai",
+        "ID_ENROLLMENT": "enabled"
+      },
+      "send_email": [
+        {
+          "name": "EMAIL",
+          "allowed_sender_addresses": ["noreply@branespace.ai"]
+        }
+      ]
     }
   }
 }

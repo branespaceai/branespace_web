@@ -1,34 +1,83 @@
 import { A } from '@solidjs/router';
-import { CodeBlock } from '../components/CodeBlock';
+import { Show } from 'solid-js';
 import { usePageMeta } from '../lib/meta';
-import { SITE } from '../config/site';
-
+import { useAccountSession } from '../components/AccountSession';
+import { Dashboard } from '../contributors/presentation/Dashboard';
 export function PublishPage() {
   usePageMeta(() => ({
     title: 'Publish a plugin — branespace',
-    description: 'Planned publisher workflow for the official branespace registry.',
+    description: 'Publish and review immutable Branespace plugins with braneID.',
   }));
-
+  const session = useAccountSession();
   return (
     <section class="content-page page-width narrow-page">
-      <p class="eyebrow">Publisher console · Phase 2</p>
-      <h1>Publish into the official registry.</h1>
-      <p class="page-lead">The public read-only registry is implemented first. Optional braneID sign-in is available when configured. Publishing permissions, signing, automated scanning and moderation remain disabled.</p>
-      <div class="notice warning"><strong>Publishing is currently limited to official plugins.</strong><p>Official releases use authenticated publication with signed, immutable packages. Community publisher enrollment is not open yet. A Registry sign-in does not grant publisher or namespace authority.</p></div>
-
-      <h2>Planned workflow</h2>
-      <ol class="numbered-flow">
-        <li><strong>Authenticate</strong><span>Sign in with braneID; publishing requires a separate authorized relationship.</span></li>
-        <li><strong>Claim a publisher namespace</strong><span>Prove source-repository and organization ownership.</span></li>
-        <li><strong>Upload an immutable .bspkg</strong><span>The registry computes its digest immediately.</span></li>
-        <li><strong>Validate and scan</strong><span>Manifest, archive paths, permissions, compatibility, source, license and SBOM.</span></li>
-        <li><strong>Review and sign</strong><span>Automated checks plus initial human moderation.</span></li>
-        <li><strong>Publish</strong><span>The immutable version becomes discoverable through the read API.</span></li>
-      </ol>
-
-      <CodeBlock code="draft → uploaded → validating → pending-review → approved → published" label="Release state" />
-      <button type="button" class="primary-button" disabled>Publishing is not enabled</button>
-      <p><A href={SITE.docsHrefFor('/publishing-roadmap')}>Read the publishing roadmap →</A></p>
+      <p class="eyebrow">Contributor portal</p>
+      <h1>Share what you’ve built.</h1>
+      <p class="page-lead">
+        Bring your plugin to the registry. Sign in with braneID, create a publisher profile, and
+        follow each release from private validation to publication.
+      </p>
+      <div class="notice">
+        <strong>Every listed version has a package.</strong>
+        <p>
+          Uploads stay private until validation, approval, signing and package verification finish.
+          A published version is immutable and available for installation from this registry.
+        </p>
+      </div>
+      <Show when={session.loading}>
+        <p role="status">Checking your session…</p>
+      </Show>
+      <Show
+        when={session()?.status === 'authenticated'}
+        fallback={
+          <>
+            <Show when={session()?.status === 'anonymous'}>
+              <form action="/api/account/login" method="post">
+                <button class="primary-button">Sign in with braneID</button>
+              </form>
+            </Show>
+            <Show when={session()?.status === 'disabled' || session()?.status === 'unavailable'}>
+              <p role="alert">Sign-in is unavailable for this registry.</p>
+            </Show>
+            <h2>From source to an installable release</h2>
+            <ol class="numbered-flow">
+              <li>
+                <strong>Claim your namespace</strong>
+                <span>
+                  Your braneID identifies you. Publisher membership authorizes your releases.
+                </span>
+              </li>
+              <li>
+                <strong>Submit exact source and package</strong>
+                <span>Choose an open-source license and provide an immutable source commit.</span>
+              </li>
+              <li>
+                <strong>Validate and review</strong>
+                <span>
+                  The supported declarative profile can pass automatically. Executable or sensitive
+                  plugins need additional evidence and human review.
+                </span>
+              </li>
+              <li>
+                <strong>Publish</strong>
+                <span>
+                  A separate signer admits the approved bytes. The listing appears only after the
+                  package is available.
+                </span>
+              </li>
+            </ol>
+            <p class="field-help">
+              New to braneID? Choose “Create an account” on the sign-in page, verify your email,
+              then return here to connect your account.
+            </p>
+          </>
+        }
+      >
+        <Dashboard />
+      </Show>
+      <p>
+        <A href="/plugins">Browse the registry →</A>
+      </p>
     </section>
   );
 }

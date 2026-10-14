@@ -1,18 +1,22 @@
 {
-       "extends": "../../tsconfig.base.json",
-       "compilerOptions": {
-         "composite": true,
-         "noEmit": false,
-         "declaration": true,
-         "declarationMap": true,
-         "module": "ESNext",
-         "target": "ES2023",
-         "lib": ["ES2023", "DOM", "WebWorker"],
-         "outDir": "../../out/registry-worker",
-         "tsBuildInfoFile": "../../out/registry.worker.tsbuildinfo"
-       },
-       "include": ["src/worker/**/*.ts", "src/identity/**/*.ts"],
-       "references": [
-         { "path": "../../packages/registry-contracts/tsconfig.json" }
-       ]
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "declaration": true,
+    "declarationMap": true,
+    "module": "ESNext",
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "WebWorker"],
+    "outDir": "../../out/registry-worker",
+    "tsBuildInfoFile": "../../out/registry.worker.tsbuildinfo"
+  },
+  "include": [
+    "src/worker/**/*.ts",
+    "src/identity/**/*.ts",
+    "src/contributors/intake/**/*.ts",
+    "src/contributors/signer/**/*.ts",
+    "src/contributors/notifications/**/*.ts"
+  ],
+  "references": [{ "path": "../../packages/registry-contracts/tsconfig.json" }]
 }

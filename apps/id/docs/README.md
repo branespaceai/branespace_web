@@ -11,13 +11,12 @@ Normal personal Core/SQLite use requires neither this app nor an online account.
 
 ## Current behavior
 
-The selected initial method is operator-provisioned email/password. Public
-registration, email verification and email-based password recovery are disabled.
-An email is an unverified account attribute, not ownership evidence or an account
-linking key. Automatic account linking is disabled. GitHub, passkeys and MFA are
-not implemented by this slice. The public hosted identity experience remains
-incomplete until its selected verification, recovery and privileged-action
-protection are implemented and tested.
+Staging enables self-service email/password signup, email verification, resend
+and password reset through the deployment's email transport. Other deployments
+remain operator-enrolled unless explicitly enabled. See the [enrollment and
+email runbook](ENROLLMENT.md) for configuration, privacy, delivery receipts and
+limits. Email never links principals or grants application authority. Automatic
+account linking, GitHub login, passkeys and MFA remain disabled/unimplemented.
 
 Better Auth 1.7.7 handles password hashing, sessions, reset-token consumption,
 OIDC, signing keys and protocol checks. No project authentication cryptography is
@@ -461,9 +460,9 @@ no automatic retry.
 
 The operator-provisioned account lifecycle is now exercised through separate
 CLI processes against compiled Worker/native local D1, including the checked
-Wrangler migration path. Public signup, verified-email delivery, self-service
-recovery, MFA and production operator qualification remain outside this bounded
-profile. ID's license decision is still required before publication/delivery,
+Wrangler migration path. Self-service enrollment and email now have a separate explicit profile in
+[ENROLLMENT.md](ENROLLMENT.md). MFA and production operator qualification remain
+outside this bounded operator profile. ID's license decision is still required before publication/delivery,
 not before local R&D.
 
 ## Verification and limits
@@ -556,7 +555,8 @@ PostgreSQL test treated JWKS array order as identity; the final check compares t
 actual public-key set. Run `ID_TEST_DOCKER_TLS=1 node --experimental-strip-types
 --test --test-timeout=90000 tests/signing-keys.test.ts` after building ID.
 
-No remote Cloudflare, real email, production issuer, Oracle/MySQL/SQL Server,
+The historical local checks below do not qualify remote Cloudflare, real email,
+the production issuer, Oracle/MySQL/SQL Server,
 MFA, remote backup replacement, production upgrade,
 complete SBOM, or
 release-qualification claim follows from these checks. The refresh-token family

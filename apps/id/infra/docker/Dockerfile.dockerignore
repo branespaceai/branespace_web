@@ -5,6 +5,8 @@
 !packages/
 !packages/brand/
 !packages/brand/**
+!packages/transactional-email/
+!packages/transactional-email/**
 !apps/
 !apps/id/
 !apps/id/**

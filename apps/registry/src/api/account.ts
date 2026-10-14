@@ -12,7 +12,8 @@ export async function readAccountSession(transport: typeof fetch = fetch): Promi
     if (result.enabled === false && result.authenticated === false) return { status: 'disabled' };
     if (result.enabled === true && result.authenticated === false) return { status: 'anonymous' };
     if (result.enabled === true && result.authenticated === true && Number.isSafeInteger(result.expiresAt)) {
-      return { status: 'authenticated', expiresAt: result.expiresAt };
+      return result.expiresAt > Math.floor(Date.now() / 1000)
+        ? { status: 'authenticated', expiresAt: result.expiresAt } : { status: 'anonymous' };
     }
   } catch { /* A failed provider path is a rendered state, never a thrown Solid resource. */ }
   return { status: 'unavailable' };

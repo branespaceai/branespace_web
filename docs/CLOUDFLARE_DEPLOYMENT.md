@@ -77,7 +77,7 @@ secret must never appear in either config.
 ```bash
 node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config apps/site/wrangler.jsonc --env staging
 node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config apps/docs/wrangler.jsonc --env staging
-node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config apps/registry/dist/branespace_official_registry/wrangler.json
+env -u CLOUDFLARE_ENV node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config apps/registry/dist/branespace_official_registry/wrangler.json
 node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config apps/id/infra/cloudflareWorkers/wrangler.jsonc --env staging
 ```
 
@@ -121,11 +121,14 @@ remote-target JSON file; it does not expose an operator HTTP endpoint.
 Staging has a synthetic `.invalid` operator account owning one confidential
 Registry client. No human account was provisioned. Its exact HTTPS redirect is
 `https://branespace-registry-staging.ivansivak.workers.dev/api/account/callback`,
-with identity purpose, `openid`, authorization code, PKCE and explicit consent.
+with identity purpose, `openid email`, authorization code, PKCE and explicit consent.
 Keep that owner account: deleting it would also delete its client. Retain the
 owner password, ID secret and client credentials in protected operator custody.
-Public signup, verification email and self-service password recovery remain
-disabled; use an administrator's established operator workflow.
+The explicit staging enrollment profile enables signup, verification and password
+recovery. ID migration 0002 and Registry migration 0008 own quotas, delivery
+receipts and verified contacts. See the [email runbook](../apps/id/docs/ENROLLMENT.md).
+Both Workers use a sender-restricted native `EMAIL` binding and
+`MAIL_FROM=noreply@branespace.ai`. No email API token or SMTP secret is required.
 
 Registry `env.staging.vars` supplies `REGISTRY_ID_ISSUER` and the public
 `REGISTRY_ID_CLIENT_ID`. The generated client secret belongs only in the
@@ -153,7 +156,7 @@ Once the inspected build, resources and identity configuration agree:
 node node_modules/wrangler/bin/wrangler.js deploy --config apps/id/infra/cloudflareWorkers/wrangler.jsonc --env staging
 node node_modules/wrangler/bin/wrangler.js deploy --config apps/site/wrangler.jsonc --env staging
 node node_modules/wrangler/bin/wrangler.js deploy --config apps/docs/wrangler.jsonc --env staging
-node node_modules/wrangler/bin/wrangler.js deploy --config apps/registry/dist/branespace_official_registry/wrangler.json
+env -u CLOUDFLARE_ENV node node_modules/wrangler/bin/wrangler.js deploy --config apps/registry/dist/branespace_official_registry/wrangler.json
 ```
 
 Staging Site has `SITE_MODE=live`; the top-level production default remains
@@ -165,7 +168,7 @@ Cloudflare asset caching.
 Verify each homepage and assets, Docs deep links and runtime canonical URLs,
 and cross-app navigation staying on the staging origins. Check ID `/health`
 and `/.well-known/openid-configuration` for the exact issuer, Registry discovery
-for `ai.branespace.registry.staging`, and an empty public plugin catalog. Try a
+for `ai.branespace.registry.staging`, and the existing committed public catalog. Try a
 known source fixture's `/packages/<digest>.bspkg` URL and confirm no package
 archive is served; SPA fallback may return HTML. Site `/.DS_Store` must be 404.
 
@@ -176,8 +179,8 @@ its own session. Registry authentication identifies an account and grants no
 publishing authority or Core membership. Do not log passwords, cookies,
 authorization codes or tokens in test evidence.
 
-Discovery still advertises a prototype placeholder signing key. It is not
-release signing evidence. If an installed Core probes this host, add it only
+Staging acquisition uses its separately pinned TUF root and committed R2 packages,
+as described in the [publication runbook](../apps/registry/docs/PUBLICATION.md). If an installed Core probes this host, add it only
 through the explicit custom-source probe/confirm flow under the distinct
 staging Registry ID; never replace the official source identity or key, enable
 an automatic fallback, or infer package installation support from browsing.

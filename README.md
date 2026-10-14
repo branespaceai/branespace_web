@@ -1,13 +1,14 @@
 # branespace public monorepo
 
 Four independently buildable applications in one npm workspace. ID is currently
-a private R&D implementation; its official service has not been deployed:
+a private R&D implementation deployed to isolated staging; its production service
+has not been launched:
 
 ```text
 apps/site        →  branespace.ai      (landing + get-started)
 apps/docs        →  docs.branespace.ai  (documentation + SDK reference)
 apps/registry    →  registry.branespace.ai (plugin storefront + registry API)
-apps/id          →  id.branespace.ai   (planned account and authentication service)
+apps/id          →  id.branespace.ai   (staging account and authentication service)
 ```
 
 Shared packages live in `packages/`:
@@ -15,6 +16,7 @@ Shared packages live in `packages/`:
 ```text
 packages/brand                →  brand tokens and configuration
 packages/registry-contracts   →  protocol types, schemas, and seed catalog
+packages/transactional-email  →  shared mail contract, templates and private SMTP adapter
 ```
 
 > **Long-shot notice:** this repository was produced without the complete current branespace backend source, ADR set, plugin manifest schema, capability catalog, authentication implementation, installer, release process or package loader. It is a strong architectural starting point—not an authoritative backend integration. Expect Codex to adjust naming, routes, schemas, installation commands and source boundaries once it can inspect the real repository.

@@ -73,6 +73,10 @@
         {
           "binding": "PLUGIN_PACKAGES",
           "bucket_name": "branespace-registry-packages-staging"
+        },
+        {
+          "binding": "PLUGIN_QUARANTINE",
+          "bucket_name": "branespace-registry-quarantine-staging"
         }
       ],
       "vars": {
@@ -82,16 +86,22 @@
         "DEFAULT_LOCAL_BRANESPACE_URL": "http://127.0.0.1:47371",
         "REGISTRY_ID_ISSUER": "https://branespace-id-staging.ivansivak.workers.dev",
         "REGISTRY_ID_CLIENT_ID": "KdWyMbrvgpbFxOFfUTghfNTEYBKWPeSH",
-        "REGISTRY_TUF_ROOT_SHA256": "c6abdbd71de3a47b4f57270a2f941e88a306ef3e67e94dc3e07b72aaba5eb140"
+        "REGISTRY_TUF_ROOT_SHA256": "c6abdbd71de3a47b4f57270a2f941e88a306ef3e67e94dc3e07b72aaba5eb140",
+        "REGISTRY_CONTRIBUTORS": "enabled",
+        "MAIL_FROM": "noreply@branespace.ai",
+        "REGISTRY_EMAIL": "enabled",
+        "REGISTRY_ID_EMAIL_SCOPE": "enabled"
       },
-      "compatibility_flags": [
-        "global_fetch_strictly_public"
-      ],
+      "compatibility_flags": ["global_fetch_strictly_public"],
       "triggers": {
-        "crons": [
-          "0 */6 * * *"
-        ]
-      }
+        "crons": ["*/5 * * * *"]
+      },
+      "send_email": [
+        {
+          "name": "EMAIL",
+          "allowed_sender_addresses": ["noreply@branespace.ai"]
+        }
+      ]
     }
   }
 }

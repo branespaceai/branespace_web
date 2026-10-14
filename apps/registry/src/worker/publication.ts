@@ -68,7 +68,9 @@ export async function commitGeneration(env: RegistryEnv, current: PublicationHea
   await db.batch(statements);
 }
 
-async function publish(env: RegistryEnv, input: Candidate, candidateDigest: string): Promise<Response> {
+export interface CommunityPublication { publisherId: string; additions: D1PreparedStatementLike[] }
+// Internal composition only. The HTTP operator endpoint cannot supply this argument.
+export async function publish(env: RegistryEnv, input: Candidate, candidateDigest: string, community?: CommunityPublication): Promise<Response> {
   exact(input, 'schemaVersion generation previousGeneration registryId metadata releases');
   checked(input.schemaVersion === 1 && input.registryId === env.REGISTRY_ID && Array.isArray(input.releases)
     && input.releases.length > 0 && input.releases.length <= 64);
@@ -85,9 +87,11 @@ async function publish(env: RegistryEnv, input: Candidate, candidateDigest: stri
       'Publication may not remove or replace an immutable target.');
   }
   const newTargets = new Map<string, Target>();
-  const additions: D1PreparedStatementLike[] = [];
+  const publisherId = community?.publisherId ?? 'ai.branespace';
+  checked(!community || /^community\.p[a-f0-9]{32}$/.test(publisherId));
+  const additions: D1PreparedStatementLike[] = [...(community?.additions ?? [])];
   const now = new Date().toISOString();
-  additions.push(db.prepare(`INSERT INTO publishers(id,slug,display_name,description,verification_status,website_url,source_profile_url,created_at,updated_at)
+  if (!community) additions.push(db.prepare(`INSERT INTO publishers(id,slug,display_name,description,verification_status,website_url,source_profile_url,created_at,updated_at)
     VALUES ('ai.branespace','branespace','Branespace','Official plugins maintained by Branespace.','official','https://branespace.ai','https://github.com/branespaceai',?,?)
     ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name,description=excluded.description,
     source_profile_url=excluded.source_profile_url,updated_at=excluded.updated_at`).bind(now, now));
@@ -98,11 +102,11 @@ async function publish(env: RegistryEnv, input: Candidate, candidateDigest: stri
     const release = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(releaseRaw)) as Release;
     checked(canonical(release) === new TextDecoder().decode(releaseRaw));
     exact(release, 'schemaVersion profile registryId pluginId version name manifestSha256 package source license compatibility files');
-    checked(release.schemaVersion === 1 && release.profile === 'branespace.registry.package.v1' && release.registryId === env.REGISTRY_ID);
+    checked(release.schemaVersion === 1 && release.profile === (community ? 'branespace.registry.package.v2' : 'branespace.registry.package.v1') && release.registryId === env.REGISTRY_ID);
     coordinate(release.pluginId); coordinate(release.version);
-    checked(release.pluginId.startsWith('ai.branespace.') && !seen.has(release.pluginId)); seen.add(release.pluginId);
-    checked(release.license === 'AGPL-3.0-only' && release.source.repository === 'https://github.com/branespaceai/branespace_plugins'
-      && /^[0-9a-f]{40}$/.test(release.source.commit) && typeof release.source.subpath === 'string');
+    checked(release.pluginId.startsWith(publisherId + '.') && !seen.has(release.pluginId)); seen.add(release.pluginId);
+    checked(community || (release.license === 'AGPL-3.0-only' && release.source.repository === 'https://github.com/branespaceai/branespace_plugins'
+      && /^[0-9a-f]{40}$/.test(release.source.commit) && typeof release.source.subpath === 'string'));
     checked(typeof listing.summary === 'string' && listing.summary.length > 0 && listing.summary.length <= 2048
       && typeof listing.description === 'string' && listing.description.length <= 32768
       && typeof listing.category === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(listing.category));
@@ -124,24 +128,24 @@ async function publish(env: RegistryEnv, input: Candidate, candidateDigest: stri
       'Release coordinate already identifies different immutable bytes.');
     const publisher = await db.prepare('SELECT publisher_id, status FROM plugins WHERE id=?').bind(release.pluginId)
       .first<{ publisher_id: string; status: string }>();
-    checked(!publisher || publisher.publisher_id === 'ai.branespace' || publisher.status === 'quarantined');
+    checked(!publisher || publisher.publisher_id === publisherId || (!community && publisher.status === 'quarantined'));
     const compatibility = canonical({ kernel: release.compatibility.coreVersion, platforms: release.compatibility.platforms });
     const slug = release.pluginId.replaceAll('.', '-');
     additions.push(db.prepare(`INSERT INTO plugins(id,slug,publisher_id,display_name,summary,description,trust_mode,verification,
       current_version,release_channel,license_spdx,source_repository_url,icon_url,compatibility_json,tags_json,screenshots_json,
-      featured,official,status,search_text,created_at,updated_at) VALUES (?,?,?,?,?,?,'trusted-native','official',?,'alpha',?,?,?,?,'[]','[]',0,1,'published',?,?,?)
+      featured,official,status,search_text,created_at,updated_at) VALUES (?,?,?,?,?,?,'trusted-native',?,?,'alpha',?,?,?,?,'[]','[]',0,?,'published',?,?,?)
       ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,publisher_id=excluded.publisher_id,display_name=excluded.display_name,
       summary=excluded.summary,description=excluded.description,current_version=excluded.current_version,release_channel=excluded.release_channel,
       license_spdx=excluded.license_spdx,source_repository_url=excluded.source_repository_url,icon_url=excluded.icon_url,
       compatibility_json=excluded.compatibility_json,trust_mode=excluded.trust_mode,documentation_url=NULL,
-      tags_json='[]',screenshots_json='[]',featured=0,official=1,verification='official',status='published',
+      tags_json='[]',screenshots_json='[]',featured=0,official=excluded.official,verification=excluded.verification,status='published',
       search_text=excluded.search_text,updated_at=excluded.updated_at`)
-      .bind(release.pluginId, slug, 'ai.branespace', release.name, listing.summary, listing.description, release.version,
-        release.license, release.source.repository + '/tree/' + release.source.commit + '/' + release.source.subpath,
-        '/icons/agentic.svg', compatibility, (release.pluginId + ' ' + release.name + ' ' + listing.summary).toLowerCase(), now, now));
+      .bind(release.pluginId, slug, publisherId, release.name, listing.summary, listing.description, community ? 'community' : 'official', release.version,
+        release.license, release.source.repository + '/tree/' + release.source.commit + '/' + release.source.subpath.split('/').map(encodeURIComponent).join('/'),
+        '/icons/agentic.svg', compatibility, community ? 0 : 1, (release.pluginId + ' ' + release.name + ' ' + listing.summary).toLowerCase(), now, now));
     additions.push(db.prepare(`INSERT INTO plugin_versions(plugin_id,version,channel,published_at,changelog,manifest_json,manifest_sha256,
       artifact_r2_key,artifact_sha256,artifact_size_bytes,signature_status,compatibility_json,status)
-      VALUES (?,?,'alpha',?,'Signed first-party plugin package; enablement and activation remain local.',?,?,?,?,?,'registry-signed',?,'published')
+      VALUES (?,?,'alpha',?,'Signed immutable plugin package; enablement and activation remain local.',?,?,?,?,?,'registry-signed',?,'published')
       ON CONFLICT(plugin_id,version) DO NOTHING`).bind(release.pluginId, release.version, now, listing.manifest,
         release.manifestSha256, objectKey(release.package.sha256), release.package.sha256, release.package.sizeBytes, compatibility));
     additions.push(db.prepare('INSERT INTO categories(id,name,description) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING')
