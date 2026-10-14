@@ -34,7 +34,9 @@ test('procedural detail stays off the landing page; calls and the brochure carry
 test('a short statement of intent explains why the product around the model matters', () => {
   const vision = source.match(/<section class="bs-enterprise-vision"[\s\S]*?<\/section>/)[0];
   assert.match(vision, /<h2 id="enterprise-vision-title">[^<]+<span>[^<]+<\/span><\/h2>/);
-  assert.equal([...vision.matchAll(/<p>/g)].length, 1, 'one supporting paragraph');
+  const paragraphs = [...vision.matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]);
+  assert.equal(paragraphs.length, 2, 'the reasoning, then the modular architecture in the founder’s own announcement words');
+  assert.match(paragraphs[1], /^Everything is a plugin \(branespace itself is an invisible, abstract kernel\)\. Even the database backend is replaceable\./);
   assert.ok(source.indexOf('bs-enterprise-vision') < source.indexOf('bs-enterprise-platform'), 'follows the hero');
   assert.match(css, /\.bs-enterprise-vision h2 span\s*\{[^}]*color:\s*#c9bcff/, 'readable without background-clip support');
 });
@@ -64,10 +66,11 @@ test('the hero explains the deployment with an on-brand map; photographs support
 });
 
 test('office and city photographs return at their native, uncropped ratios', () => {
-  const start = source.match(/<section class="bs-enterprise-start"[\s\S]*?<\/section>/)[0];
-  const licensing = source.match(/<section class="bs-enterprise-licensing"[\s\S]*?<\/section>/)[0];
-  assert.match(start, /class="bs-enterprise-photo" src="\/visuals\/enterprise-office\.webp"[^>]*width="1672" height="941"/);
-  assert.match(licensing, /class="bs-enterprise-photo" src="\/visuals\/enterprise-city\.webp"[^>]*width="1000" height="666"/);
+  // The office illustration introduces the services; the skyline sits beside the contact form.
+  const services = source.match(/<section class="bs-enterprise-services"[\s\S]*?<\/section>/)[0];
+  const contact = source.match(/<section class="bs-enterprise-cta"[\s\S]*?<\/section>/)[0];
+  assert.match(services, /class="bs-enterprise-photo" src="\/visuals\/enterprise-office\.webp"[^>]*width="1672" height="941"/);
+  assert.match(contact, /class="bs-enterprise-photo" src="\/visuals\/enterprise-city\.webp"[^>]*width="1000" height="666"/);
   const photoRule = css.match(/\.bs-enterprise-photo\s*\{([^}]+)\}/)[1];
   assert.match(photoRule, /height:\s*auto/);
   assert.doesNotMatch(css, /\.bs-enterprise-photo[^{]*\{[^}]*(object-fit|aspect-ratio)/);

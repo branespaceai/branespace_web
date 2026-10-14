@@ -1,15 +1,14 @@
-import { For, Show, createSignal } from 'solid-js';
+import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import { SITE } from '../config/site';
 import { usePageMeta } from '../meta';
 import { Icon, type IconName } from '../components/Icon';
 import { createEnterpriseEnquiry } from '../lib/enterpriseEnquiry';
 import './EnterprisePage.css';
 
-// Published as visible copy: confirm the name, role and profile before release.
+// Published as visible copy: confirm the name and role before release.
 const FOUNDER = {
   name: 'Ivan Sivak',
   role: 'Founder & maintainer of branespace',
-  profileUrl: 'https://github.com/ivansivak',
 };
 
 // Current source capabilities; release support remains separately qualified.
@@ -45,26 +44,43 @@ const DEPLOYMENT_MAP: {
   },
 ];
 
+type PlatformLayer = 'data' | 'policy' | 'teams';
+
 const PLATFORM_CAPABILITIES: {
+  layer: PlatformLayer;
   icon: IconName;
   title: string;
   copy: string;
 }[] = [
   {
+    layer: 'data',
     icon: 'memory',
     title: 'Your database. Your choice.',
     copy: 'Core has SQLite, PostgreSQL, Oracle, MySQL and SQL Server adapters. SQLite stays the personal default. Platform, driver and deployment qualification are separate; SQL Server needs its native ODBC prerequisite.',
   },
   {
+    layer: 'policy',
     icon: 'shield',
     title: 'Permissions before actions',
     copy: 'Agents and plugins work through kernel-level permissions, policy gates and required approvals. You decide what reaches external models, and consequential actions leave an audit trail.',
   },
   {
+    layer: 'teams',
     icon: 'network',
     title: 'Private teams. Configurable AI.',
     copy: 'The first managed profile provides private conversations, model runs, exact-version attachments and queues through a trusted Core service. Managed tools, Memory/Relevance, channels, routing and schedules remain deferred. Teammates do not receive privileged database access.',
   },
+];
+
+// The rules diagram's outer orbit, in the hero map's arrangement: configurable AI on the right, teammates on the left.
+// Every link crosses the permission membrane; only the model link carries data outward. Delays stagger the requests.
+const RULES_ACTORS: { icon: IconName; side: 'team' | 'ai'; angle: number; delay: number; outbound?: boolean }[] = [
+  { icon: 'spark', side: 'ai', angle: -60, delay: 0, outbound: true },
+  { icon: 'bolt', side: 'ai', angle: 0, delay: -6 },
+  { icon: 'cube', side: 'ai', angle: 60, delay: -2 },
+  { icon: 'user', side: 'team', angle: 120, delay: -8 },
+  { icon: 'user', side: 'team', angle: 180, delay: -4 },
+  { icon: 'user', side: 'team', angle: 240, delay: -10 },
 ];
 
 const SERVICES: {
@@ -139,6 +155,93 @@ function DeploymentMap() {
           <span>Architecture, integration &amp; support</span>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Your rules around your data: teammates and configurable AI reach the database only through the permission membrane.
+ *  Lines share one 480-unit square and the HTML nodes sit on the same circles in percent, so both stay aligned at any width.
+ *  Decorative: the principles beside it carry the content, and hovering either one highlights the other. */
+function RulesDiagram(props: { onLayer: (layer?: PlatformLayer) => (event: PointerEvent) => void }) {
+  let diagram!: HTMLDivElement;
+  // Requests only flow while the diagram is on screen.
+  onMount(() => {
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) diagram.classList.toggle('is-running', entry.isIntersecting);
+    });
+    observer.observe(diagram);
+    onCleanup(() => observer.disconnect());
+  });
+  const onOrbit = (angle: number) => {
+    const radians = (angle * Math.PI) / 180;
+    return { left: `${(50 + 40.833 * Math.cos(radians)).toFixed(2)}%`, top: `${(50 + 40.833 * Math.sin(radians)).toFixed(2)}%` };
+  };
+  const hover = (layer: PlatformLayer) => ({ onPointerEnter: props.onLayer(layer), onPointerLeave: props.onLayer() });
+
+  return (
+    <div class="bs-enterprise-rules" ref={diagram} aria-hidden="true">
+      <svg viewBox="0 0 480 480">
+        <defs>
+          <radialGradient id="enterprise-rules-field"><stop offset="0" /><stop offset="1" /></radialGradient>
+        </defs>
+        <circle class="bs-enterprise-rules__orbit" data-layer="teams" cx="240" cy="240" r="196" />
+        <circle class="bs-enterprise-rules__field" data-layer="policy" cx="240" cy="240" r="128" fill="url(#enterprise-rules-field)" />
+        <For each={RULES_ACTORS}>
+          {(actor) => (
+            <g class={`is-${actor.side}`} transform={`rotate(${actor.angle} 240 240)`}>
+              <path class="bs-enterprise-rules__spoke" data-layer="teams" d="M368 240H436" />
+              <path class="bs-enterprise-rules__feed" data-layer="data" d="M304 240H368" />
+            </g>
+          )}
+        </For>
+        <circle class="bs-enterprise-rules__membrane" data-layer="policy" cx="240" cy="240" r="128" />
+        <For each={RULES_ACTORS}>
+          {(actor) => (
+            <g class={`is-${actor.side}${actor.outbound ? ' is-outbound' : ''}`} transform={`rotate(${actor.angle} 240 240)`} style={{ '--rules-delay': `${actor.delay}s` }}>
+              <g data-layer="policy">
+                <circle class="bs-enterprise-rules__halo" cx="368" cy="240" r="5" />
+                <circle class="bs-enterprise-rules__gate" cx="368" cy="240" r="3.5" />
+              </g>
+              <circle class="bs-enterprise-rules__packet" cx={actor.outbound ? 304 : 436} cy="240" r="3.6" />
+            </g>
+          )}
+        </For>
+        <circle class="bs-enterprise-rules__hit" cx="240" cy="240" r="128" {...hover('policy')} />
+      </svg>
+      <span class="bs-enterprise-rules__core" data-layer="data" {...hover('data')}><Icon name="memory" /></span>
+      <span class="bs-enterprise-rules__badge is-top" data-layer="policy" {...hover('policy')}><Icon name="shield" /></span>
+      <span class="bs-enterprise-rules__badge is-bottom" data-layer="policy" {...hover('policy')}><Icon name="file" /></span>
+      <For each={RULES_ACTORS}>
+        {(actor) => (
+          <span class={`bs-enterprise-rules__actor is-${actor.side}`} data-layer="teams" style={onOrbit(actor.angle)} {...hover('teams')}>
+            <Icon name={actor.icon} />
+          </span>
+        )}
+      </For>
+    </div>
+  );
+}
+
+// The licensing at a glance: branespace itself is AGPL; work done for an organization is licensed to it commercially.
+const LICENSE_TERMS: { icon: IconName; scope: string; license: string; note?: string; tone: 'open' | 'yours' }[] = [
+  { icon: 'rings', scope: 'All of branespace', license: 'AGPL-3.0-only', note: 'Open source', tone: 'open' },
+  { icon: 'blueprint', scope: 'Work we do for your organization', license: 'Commercial license', tone: 'yours' },
+];
+
+/** Decorative: the paragraphs beside it carry the same facts for assistive technology. */
+function LicenseMap() {
+  return (
+    <div class="bs-enterprise-license-map" aria-hidden="true">
+      <For each={LICENSE_TERMS}>
+        {(term) => (
+          <div class={`bs-enterprise-license-map__item is-${term.tone}`}>
+            <span class="bs-enterprise-license-map__symbol"><Icon name={term.icon} /></span>
+            <span class="bs-enterprise-license-map__scope">{term.scope}</span>
+            <strong>{term.license}</strong>
+            <Show when={term.note}>{(note) => <span class="bs-enterprise-license-map__note">{note()}</span>}</Show>
+          </div>
+        )}
+      </For>
     </div>
   );
 }
@@ -225,13 +328,18 @@ export function EnterprisePage() {
     description: 'Deploy branespace on your infrastructure, with founder-led database integration, security engineering, custom plugins and ongoing support for private AI teams.',
   }));
 
-  const licensingUrl = `${SITE.githubUrl}/blob/main/LICENSING.md`;
+  const licensingUrl = `${SITE.repositoryUrl}/blob/main/LICENSING.md`;
+  // A principle and its diagram layer highlight each other under a mouse or pen; touch keeps the plain view.
+  const [activeLayer, setActiveLayer] = createSignal<PlatformLayer>();
+  const hoverLayer = (layer?: PlatformLayer) => (event: PointerEvent) => {
+    if (event.pointerType !== 'touch') setActiveLayer(layer);
+  };
 
   return (
     <div class="bs-enterprise">
       <section class="bs-enterprise-hero" aria-labelledby="bs-enterprise-title">
         <div class="bs-enterprise-hero__copy">
-          <h1 id="bs-enterprise-title">Deploy branespace on your terms. <span>With a dedicated support.</span></h1>
+          <h1 id="bs-enterprise-title">Deploy branespace on your terms. <span>With dedicated support.</span></h1>
           <p class="bs-enterprise-lead">Bring branespace into your organization on infrastructure you control. With the founder’s technical guidance, custom engineering and ongoing support, turn your requirements into a working system.</p>
           <div class="bs-enterprise-actions">
             <a class="bs-enterprise-button" href="#contact">Discuss your project <Icon name="arrow" /></a>
@@ -246,19 +354,26 @@ export function EnterprisePage() {
 
       <section class="bs-enterprise-vision" aria-labelledby="enterprise-vision-title">
         <h2 id="enterprise-vision-title">The model matters. <span>The product around it matters more.</span></h2>
-        <p>Intelligence only pays off when it reaches the work people actually do, with the right context, data and permissions. branespace is built to be that product: independent of any single model and running on infrastructure you control, so the value stays with your organization.</p>
+        <div class="bs-enterprise-vision__copy">
+          <p>Intelligence only pays off when it reaches the work people actually do, with the right context, data and permissions. branespace is built to be that product: independent of any single model and running on infrastructure you control, so the value stays with your organization.</p>
+          <p>Everything is a plugin (branespace itself is an invisible, abstract kernel). Even the database backend is replaceable. The benefits are clear: you can install as many plugins as you want and switch between them at any time without losing data.</p>
+        </div>
       </section>
 
-      <section class="bs-enterprise-platform" aria-labelledby="enterprise-platform-title">
-        <div class="bs-enterprise-section-heading">
-          <h2 id="enterprise-platform-title">Your infrastructure. Your rules.</h2>
-          <p>Evaluate a private deployment around your organization’s databases, identity and policies. These source implementations have focused R&amp;D evidence; they are not a release-qualified enterprise service. Shared infrastructure does not make conversations collaborative.</p>
-        </div>
-        <div class="bs-enterprise-platform__grid">
+      <section class="bs-enterprise-platform" aria-labelledby="enterprise-platform-title" data-active={activeLayer()}>
+        <h2 id="enterprise-platform-title">Your infrastructure. Your rules.</h2>
+        <p class="bs-enterprise-platform__intro">Evaluate a private deployment around your organization’s databases, identity and policies. These source implementations have focused R&amp;D evidence; they are not a release-qualified enterprise service. Shared infrastructure does not make conversations collaborative.</p>
+        <RulesDiagram onLayer={hoverLayer} />
+        <div class="bs-enterprise-platform__list">
           <For each={PLATFORM_CAPABILITIES}>
             {(capability) => (
-              <article class="bs-enterprise-platform__item">
-                <Icon name={capability.icon} class="bs-enterprise-platform__icon" />
+              <article
+                class="bs-enterprise-platform__item"
+                classList={{ 'is-active': activeLayer() === capability.layer }}
+                onPointerEnter={hoverLayer(capability.layer)}
+                onPointerLeave={hoverLayer()}
+              >
+                <span class="bs-enterprise-platform__symbol" aria-hidden="true"><Icon name={capability.icon} class="bs-enterprise-platform__icon" /></span>
                 <h3>{capability.title}</h3>
                 <p>{capability.copy}</p>
               </article>
@@ -268,9 +383,12 @@ export function EnterprisePage() {
       </section>
 
       <section class="bs-enterprise-services" id="engagements" aria-labelledby="engagements-title">
-        <div class="bs-enterprise-section-heading">
-          <h2 id="engagements-title">Three ways to work together.</h2>
-          <p>Bring a new use case, a deployment question or a system that needs support.</p>
+        <div class="bs-enterprise-services__intro">
+          <div class="bs-enterprise-services__heading">
+            <h2 id="engagements-title">Three ways to work together.</h2>
+            <p>Bring a new use case, a deployment question or a system that needs support.</p>
+          </div>
+          <img class="bs-enterprise-photo" src="/visuals/enterprise-office.webp" alt="Illustration of people working together at a table in a sunlit office." width="1672" height="941" loading="lazy" />
         </div>
         <div class="bs-enterprise-service-grid">
           <For each={SERVICES}>
@@ -296,36 +414,28 @@ export function EnterprisePage() {
           <h2 id="founder-title">Let’s work on the difficult part.</h2>
           <p class="bs-enterprise-founder__byline"><strong>{FOUNDER.name}</strong> · {FOUNDER.role}</p>
           <p class="bs-enterprise-founder__lead">Work with branespace on the architecture, research and implementation your organization needs, with the founder taking a direct role in key decisions.</p>
-          <div class="bs-enterprise-actions">
-            <a class="bs-enterprise-text-link" href="#contact">Start a conversation <Icon name="arrow" /></a>
-            <a class="bs-enterprise-text-link is-quiet" href={FOUNDER.profileUrl} target="_blank" rel="noreferrer">GitHub profile <Icon name="external" /></a>
+          <div class="bs-enterprise-founder__start">
+            <h3>Start with one real use case.</h3>
+            <p>You don’t need a finished specification. Bring the problem you have, and we’ll work out together what’s useful, what’s feasible and where to begin.</p>
           </div>
         </div>
       </section>
 
-      <section class="bs-enterprise-start" aria-labelledby="start-title">
-        <div class="bs-enterprise-start__copy">
-          <h2 id="start-title">Start with one real use case.</h2>
-          <p>You don’t need a finished specification. Bring the problem you have, and we’ll work out together what’s useful, what’s feasible and where to begin.</p>
-          <p class="bs-enterprise-start__note">Sometimes the honest answer is that branespace isn’t the right fit yet. That’s a useful outcome too.</p>
-        </div>
-        <img class="bs-enterprise-photo" src="/visuals/enterprise-office.webp" alt="Illustration of people working together at a table in a sunlit office." width="1672" height="941" loading="lazy" />
-      </section>
-
       <section class="bs-enterprise-licensing" aria-labelledby="licensing-title">
-        <img class="bs-enterprise-photo" src="/visuals/enterprise-city.webp" alt="View looking upward between modern city skyscrapers at sunset." width="1000" height="666" loading="lazy" />
         <div class="bs-enterprise-licensing__copy">
           <h2 id="licensing-title">Open-source direction. <span>Clear release boundaries.</span></h2>
-          <p>The main Branespace repository declares AGPL-3.0-only unless explicitly marked otherwise. Public distribution is still being prepared. Separate applications and plugins need their own reviewed license and ownership decisions; ID’s license remains undecided.</p>
-          <p>Professional services are optional and quoted individually. Where you need different rights, separate commercial software terms can be discussed.</p>
+          <p>All of branespace is licensed under AGPL-3.0-only.</p>
+          <p>Work we do for your organization comes under separate commercial software terms. Professional services are optional and quoted individually, and we share the details after an intro call.</p>
           <a class="bs-enterprise-text-link" href={licensingUrl} target="_blank" rel="noreferrer">Read the licensing policy <Icon name="external" /></a>
         </div>
+        <LicenseMap />
       </section>
 
       <section class="bs-enterprise-cta" id="contact" aria-labelledby="enterprise-cta-title">
         <div class="bs-enterprise-cta__copy">
           <h2 id="enterprise-cta-title">What would you like to build?</h2>
           <p>Tell us what you’d like to deploy, improve or build, and the database, identity, hosting or security requirements it needs to fit. A few sentences are enough to start.</p>
+          <img class="bs-enterprise-photo" src="/visuals/enterprise-city.webp" alt="View looking upward between modern city skyscrapers at sunset." width="1000" height="666" loading="lazy" />
           <p class="bs-enterprise-cta__fit">We’ll begin with a short call to see whether there’s a good fit.</p>
           <DirectContactLink />
         </div>

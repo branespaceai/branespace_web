@@ -3,6 +3,7 @@ import { MotionControl } from './MotionPreference';
 import { SITE } from '../config/site';
 import { BrandMark } from './BrandMark';
 import { Icon } from './Icon';
+import { ThemeToggle } from './ThemeToggle';
 
 export function Footer() {
   return <footer class="site-footer page-width">
@@ -18,6 +19,7 @@ export function Footer() {
       <span>© {new Date().getFullYear()} branespace contributors</span>
       <span>Open-source project. Professional services optional.</span>
       <MotionControl />
+      <ThemeToggle class="footer-theme" />
     </div>
   </footer>;
 }

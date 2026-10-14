@@ -22,6 +22,7 @@ export const SITE = {
   docsOrigin: normalizeUrl(env.VITE_BRANESPACE_DOCS_ORIGIN, BRAND.docsOrigin),
   registryOrigin: normalizeUrl(env.VITE_BRANESPACE_REGISTRY_ORIGIN, BRAND.registryOrigin),
   githubUrl: env.VITE_BRANESPACE_GITHUB_URL?.trim() || BRAND.githubUrl,
+  repositoryUrl: env.VITE_BRANESPACE_REPOSITORY_URL?.trim() || BRAND.repositoryUrl,
   enterpriseContactUrl,
   enterpriseContactEmail: env.VITE_BRANESPACE_ENTERPRISE_CONTACT_EMAIL?.trim() || 'ivans@branespace.ai',
   heroVideoUrl: localMediaUrl(env.VITE_BRANESPACE_HERO_VIDEO_URL),

@@ -11,10 +11,10 @@ import './HomePage.css';
 
 export interface HomePageProps { heroVideoUrl?: string; heroPosterUrl?: string; }
 const BENEFITS: { icon: IconName; title: string; copy: string }[] = [
-  { icon: 'cube', title: 'Everything is a plugin', copy: 'Keep your conversations, context, databases, artifacts and data. Replace anything else anytime. Custom profiles.' },
-  { icon: 'memory', title: 'New way to experience software', copy: 'Across models, agents, memory, compute, mcps, devices, apps. Shared semantic inner-world & mini-apps.' },
+  { icon: 'cube', title: 'Everything is a plugin', copy: 'Keep your conversations, context, databases, artifacts, and data. Replace anything else anytime. Custom profiles.' },
+  { icon: 'memory', title: 'New way to experience software', copy: 'Across models, agents, memory, compute, MCPs, devices, apps. Shared semantic inner-world & mini-apps.' },
   { icon: 'bolt', title: 'Local-first foundation', copy: 'Local or remote agentic work and models. Switchable anytime. Abstract data authorities, connections, registries, etc.' },
-  { icon: 'network', title: 'Open-source & enterprise ready', copy: 'Enterprise grade privacy, safety, permissions and auditing features. A robust kernel. Everything else a plugin.' },
+  { icon: 'network', title: 'Open-source & enterprise-ready', copy: 'Enterprise-grade privacy, safety, permissions, and auditing features. A robust kernel. Everything else is a plugin.' },
 ];
 const SERVICES: { icon: IconName; title: string; copy: string; hash: string }[] = [
   { icon: 'orbit', title: 'Discovery & R&D', copy: 'Understand the problem. Test the possibilities. Find a credible path.', hash: 'discovery' },
@@ -46,7 +46,7 @@ export function HomePage(props: HomePageProps) {
               <A class="button button-primary" href="/get-started">Get Started <Icon name="arrow" /></A>
               <A class="button button-outline" href="/enterprise">Plugins Marketplace</A>
             </div>
-            <p class="hero-note">Source preview today. Public installers and platform support are being prepared.<br /><A href="/get-started">Explore the current source preview <span aria-hidden="true">↗</span></A></p>
+            <p class="hero-note"><A href="/get-started">Explore the source code <span aria-hidden="true">↗</span></A></p>
           </div>
           <div class="hero-media"><ProductFilm videoUrl={props.heroVideoUrl || SITE.heroVideoUrl} posterUrl={props.heroPosterUrl || SITE.heroPosterUrl} captionsUrl={SITE.heroCaptionsUrl} /></div>
         </div>
@@ -133,7 +133,7 @@ export function HomePage(props: HomePageProps) {
         <p class="closing-lead">Intelligence will evolve.<br />Your world should evolve with it.</p>
         <p class="closing-body">We cannot predict every model, application or way of working that comes next. We can build a foundation that leaves room for them—while preserving the identity, relationships and history of the work that matters to you.</p>
         <div class="closing-actions">
-          <A class="button button-primary" href="/get-started">Explore the source preview <Icon name="arrow" /></A>
+          <A class="button button-primary" href="/get-started">Explore the source <Icon name="arrow" /></A>
           <a class="text-link" href={SITE.githubUrl} target="_blank" rel="noreferrer">Follow the project <Icon name="arrow" /></a>
         </div>
       </div>

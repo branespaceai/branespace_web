@@ -10,7 +10,7 @@ export function GetStartedPage() {
   }));
 
   const docsUrl = `${SITE.docsOrigin}/`;
-  const readmeUrl = `${SITE.githubUrl}#readme`;
+  const readmeUrl = `${SITE.repositoryUrl}#readme`;
 
   return (
     <section class="content-page page-width narrow-page">

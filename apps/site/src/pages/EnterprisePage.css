@@ -1,7 +1,9 @@
 /* Enterprise: a deployment map in the hero, one statement of intent, one rich card row (services) and short supporting sections. */
 .bs-enterprise {
   --enterprise-space: clamp(80px, 8.5vw, 124px);
+  --enterprise-split-gap: clamp(80px, 10vw, 160px);
   --enterprise-border: #29334b;
+  --enterprise-border-soft: #29334bb3;
   --enterprise-border-strong: #3a4562;
   --enterprise-surface: linear-gradient(150deg, #111827e6, #0b111bd9);
   --enterprise-node: #0c1322;
@@ -55,23 +57,12 @@
   font-size: 14px;
   line-height: 1.6;
 }
-.bs-enterprise-text-link.is-quiet { color: var(--muted); }
 .bs-enterprise-text-link:hover { color: #fff; text-decoration: underline; text-underline-offset: 5px; }
 .bs-enterprise-button .icon, .bs-enterprise-text-link .icon { width: 18px; height: 18px; }
 .bs-enterprise :is(.bs-enterprise-button, .bs-enterprise-text-link):focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 5px;
 }
-
-/* Shared section heading: title left, short explanation right. */
-.bs-enterprise-section-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  align-items: end;
-  gap: 24px 72px;
-  margin-bottom: 44px;
-}
-.bs-enterprise-section-heading > p { margin: 0; max-width: 540px; color: var(--muted); font-size: 16px; line-height: 1.7; }
 
 /* Photographs keep their native ratio, uncropped and without overlays. */
 .bs-enterprise-photo {
@@ -91,7 +82,7 @@
   align-items: center;
   padding-block: clamp(48px, 6vw, 88px) var(--enterprise-space);
 }
-.bs-enterprise-hero__copy { min-width: 0; }
+.bs-enterprise-hero__copy { min-width: 0; container: enterprise-hero-copy / inline-size; }
 .bs-enterprise-lead { max-width: 540px; margin: 24px 0 32px; color: #bac4d9; font-size: var(--enterprise-lead); line-height: 1.7; }
 .bs-enterprise-facts {
   display: grid;
@@ -102,8 +93,12 @@
   list-style: none;
   border-top: 1px solid var(--line);
 }
-.bs-enterprise-facts li { display: flex; align-items: flex-start; gap: 10px; color: var(--enterprise-copy); font-size: 14px; line-height: 1.5; }
+.bs-enterprise-facts li { display: flex; align-items: flex-start; gap: 10px; color: var(--enterprise-copy); font-size: 14px; line-height: 1.5; text-wrap: balance; }
 .bs-enterprise-facts .icon { width: 16px; height: 16px; margin-top: 2px; color: rgb(var(--enterprise-cyan-rgb)); stroke-width: 1.8; }
+/* Each fact keeps to one line: the pairs stack once the copy column is too narrow for two. */
+@container enterprise-hero-copy (max-width: 519px) {
+  .bs-enterprise-facts { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* Deployment map: your infrastructure and your choice of AI, joined through branespace.
    Connectors are borders on the grid's own boxes, so they meet the nodes at any width. */
@@ -250,9 +245,29 @@
 .bs-enterprise-map__partner strong { color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.35; }
 .bs-enterprise-map__partner > span:last-child { color: var(--subtle); font-size: 12px; line-height: 1.4; }
 
-/* Vision: why the product around the model matters, stated once and plainly. */
-.bs-enterprise > .bs-enterprise-vision { border-top: 1px solid var(--line); text-align: center; }
-.bs-enterprise-vision h2 { max-width: 16em; margin-inline: auto; font-size: clamp(32px, 3.7vw, 52px); line-height: 1.12; }
+/* Vision: why the product around the model matters, stated once and plainly. The statement and its reasoning
+   mirror each other across the page's centre line. */
+.bs-enterprise > .bs-enterprise-vision {
+  --vision-line-top: rgba(var(--enterprise-violet-rgb), .95);
+  --vision-line-end: rgba(var(--enterprise-cyan-rgb), .75);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--enterprise-split-gap);
+  border-top: 1px solid var(--line);
+}
+.bs-enterprise > .bs-enterprise-vision::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: var(--enterprise-space);
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(var(--enterprise-violet-rgb), 0), var(--vision-line-top) 24%, var(--vision-line-end) 76%, rgba(var(--enterprise-cyan-rgb), 0));
+  pointer-events: none;
+}
+.bs-enterprise-vision h2 { justify-self: end; max-width: 11.5em; font-size: clamp(32px, 3.7vw, 52px); line-height: 1.12; text-align: right; }
 .bs-enterprise-vision h2 span { display: block; color: #c9bcff; }
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .bs-enterprise-vision h2 span {
@@ -262,32 +277,189 @@
     color: transparent;
   }
 }
-.bs-enterprise-vision p { max-width: 700px; margin: 28px auto 0; color: var(--muted); font-size: var(--enterprise-lead); line-height: 1.75; }
+.bs-enterprise-vision__copy { min-width: 0; max-width: 540px; }
+.bs-enterprise-vision p { margin: 0; color: var(--muted); font-size: var(--enterprise-lead); line-height: 1.75; }
+.bs-enterprise-vision p + p { margin-top: 20px; color: var(--enterprise-copy); }
 
-/* Platform principles: a legend for the map, deliberately not another row of cards. */
-.bs-enterprise-platform__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Platform principles: two halves of equal weight. The heading sits over the rules diagram and its intro over
+   the three principles the diagram draws; the text half starts where the vision's reasoning starts above it.
+   Deliberately not another row of cards; the services below are the page's one card row. */
+.bs-enterprise > .bs-enterprise-platform {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "heading intro" "diagram list";
+  align-items: center;
+  gap: clamp(48px, 5vw, 72px) var(--enterprise-split-gap);
+  padding-top: calc(var(--enterprise-space) * 1.3);
+}
+.bs-enterprise-platform h2 { grid-area: heading; align-self: start; max-width: 10em; font-size: clamp(32px, 3.7vw, 52px); line-height: 1.1; }
+.bs-enterprise-platform__intro { grid-area: intro; align-self: start; min-width: 0; max-width: 600px; margin: 0; color: var(--muted); font-size: 16px; line-height: 1.7; }
+.bs-enterprise-platform .bs-enterprise-rules { grid-area: diagram; }
+.bs-enterprise-platform__list { grid-area: list; min-width: 0; }
 .bs-enterprise-platform__item {
   --card-accent-rgb: var(--enterprise-violet-rgb);
-  min-width: 0;
-  padding: 4px clamp(24px, 3vw, 44px);
-  border-left: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-rows: minmax(44px, auto) auto;
+  align-items: center;
+  column-gap: 22px;
+  padding-block: 28px;
+  border-top: 1px solid var(--line);
 }
-.bs-enterprise-platform__item:first-child { --card-accent-rgb: var(--enterprise-cyan-rgb); padding-left: 0; border-left: 0; }
-.bs-enterprise-platform__icon { width: 26px; height: 26px; margin-bottom: 20px; color: rgb(var(--card-accent-rgb)); }
-.bs-enterprise-platform__item h3 { margin-bottom: 12px; text-wrap: balance; }
-.bs-enterprise-platform__item > p { margin: 0; color: var(--muted); font-size: var(--enterprise-body); line-height: 1.7; }
+.bs-enterprise-platform__item:first-child { --card-accent-rgb: var(--enterprise-cyan-rgb); padding-top: 0; border-top: 0; }
+.bs-enterprise-platform__item:last-child { padding-bottom: 0; }
+.bs-enterprise-platform__symbol {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(var(--card-accent-rgb), .16);
+  border-radius: 12px;
+  background: rgba(var(--card-accent-rgb), .055);
+  color: rgb(var(--card-accent-rgb));
+  transition: border-color .3s ease, background-color .3s ease, box-shadow .3s ease;
+}
+.bs-enterprise-platform__icon { width: 22px; height: 22px; }
+.bs-enterprise-platform__item h3 { text-wrap: balance; }
+.bs-enterprise-platform__item > p { grid-column: 2; margin: 8px 0 0; color: var(--muted); font-size: var(--enterprise-body); line-height: 1.7; }
+.bs-enterprise-platform__item.is-active .bs-enterprise-platform__symbol {
+  border-color: rgba(var(--card-accent-rgb), .55);
+  background: rgba(var(--card-accent-rgb), .12);
+  box-shadow: 0 0 28px rgba(var(--card-accent-rgb), .2);
+}
 
-/* Services: the page's one row of rich cards. */
-.bs-enterprise-service-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+/* Rules diagram: your database at the core, your rules as the membrane around it, and teammates and
+   configurable AI outside, each linked through its own gate. One 480-unit square; nodes are placed in percent. */
+.bs-enterprise-rules {
+  position: relative;
+  width: min(100%, 540px);
+  aspect-ratio: 1;
+  justify-self: center;
+  container-type: inline-size;
+}
+.bs-enterprise-rules > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.bs-enterprise-rules .is-team { --rules-accent: var(--enterprise-cyan-rgb); }
+.bs-enterprise-rules .is-ai { --rules-accent: var(--enterprise-violet-rgb); }
+.bs-enterprise-rules [data-layer] { transition: opacity .3s ease, stroke .3s ease, border-color .3s ease, box-shadow .3s ease; }
+.bs-enterprise-rules :is(.bs-enterprise-rules__orbit, .bs-enterprise-rules__spoke, .bs-enterprise-rules__feed, .bs-enterprise-rules__membrane, .bs-enterprise-rules__halo) {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.bs-enterprise-rules__orbit { stroke: var(--line); }
+#enterprise-rules-field stop { stop-color: rgb(var(--enterprise-violet-rgb)); stop-opacity: .02; }
+#enterprise-rules-field stop:first-child { stop-opacity: .11; }
+.bs-enterprise-rules__spoke { stroke: rgba(var(--rules-accent), .42); }
+.bs-enterprise-rules__feed { stroke: rgba(var(--enterprise-cyan-rgb), .3); }
+.bs-enterprise-rules__membrane { stroke: rgba(var(--enterprise-violet-rgb), .62); stroke-width: 1.25; }
+.bs-enterprise-rules__gate { fill: rgb(var(--enterprise-violet-rgb)); stroke: var(--bg); stroke-width: 2; }
+.bs-enterprise-rules__halo { stroke: rgb(var(--enterprise-violet-rgb)); opacity: 0; transform-box: fill-box; transform-origin: center; }
+.bs-enterprise-rules__packet { opacity: 0; fill: rgb(var(--rules-accent)); }
+.bs-enterprise-rules__hit { fill: none; stroke: transparent; stroke-width: 30; pointer-events: stroke; }
+.bs-enterprise-rules__core,
+.bs-enterprise-rules__badge,
+.bs-enterprise-rules__actor {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  translate: -50% -50%;
+}
+.bs-enterprise-rules__core {
+  left: 50%;
+  top: 50%;
+  width: 26.667%;
+  aspect-ratio: 1;
+  border: 1px solid rgba(var(--enterprise-cyan-rgb), .5);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #163d55, #0d1a2b 62%, #0a101b);
+  box-shadow: 0 0 64px rgba(var(--enterprise-cyan-rgb), .2);
+  color: #a6e2f6;
+}
+.bs-enterprise-rules__core .icon { width: 34%; height: 34%; stroke-width: 1.1; }
+.bs-enterprise-rules__badge {
+  left: 50%;
+  width: clamp(28px, 7cqi, 36px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(var(--enterprise-violet-rgb), .55);
+  border-radius: 50%;
+  background: var(--enterprise-node);
+  color: rgb(var(--enterprise-violet-rgb));
+}
+.bs-enterprise-rules__badge.is-top { top: 23.333%; }
+.bs-enterprise-rules__badge.is-bottom { top: 76.667%; }
+.bs-enterprise-rules__badge .icon { width: 50%; height: 50%; }
+.bs-enterprise-rules__actor {
+  width: clamp(38px, 9.6cqi, 52px);
+  aspect-ratio: 1;
+  border: 1px solid var(--enterprise-border);
+  border-radius: 30%;
+  background: var(--enterprise-node);
+  color: rgb(var(--rules-accent));
+}
+.bs-enterprise-rules__actor .icon { width: 42%; height: 42%; }
+
+/* A hovered principle keeps its layer and dims the rest. */
+.bs-enterprise-platform[data-active] .bs-enterprise-rules [data-layer] { opacity: .24; }
+.bs-enterprise-platform[data-active="data"] .bs-enterprise-rules [data-layer="data"],
+.bs-enterprise-platform[data-active="policy"] .bs-enterprise-rules [data-layer="policy"],
+.bs-enterprise-platform[data-active="teams"] .bs-enterprise-rules [data-layer="teams"] { opacity: 1; }
+.bs-enterprise-platform[data-active="data"] .bs-enterprise-rules__core { box-shadow: 0 0 90px rgba(var(--enterprise-cyan-rgb), .4); }
+.bs-enterprise-platform[data-active="data"] .bs-enterprise-rules__feed { stroke: rgba(var(--enterprise-cyan-rgb), .85); }
+.bs-enterprise-platform[data-active="policy"] .bs-enterprise-rules__membrane { stroke: rgb(var(--enterprise-violet-rgb)); }
+.bs-enterprise-platform[data-active="policy"] .bs-enterprise-rules__badge { border-color: rgb(var(--enterprise-violet-rgb)); box-shadow: 0 0 24px rgba(var(--enterprise-violet-rgb), .35); }
+.bs-enterprise-platform[data-active="teams"] .bs-enterprise-rules__actor { border-color: rgba(var(--rules-accent), .7); box-shadow: 0 0 24px rgba(var(--rules-accent), .22); }
+.bs-enterprise-platform[data-active="teams"] .bs-enterprise-rules__spoke { stroke: rgba(var(--rules-accent), .85); }
+
+/* Requests wait at their gate for approval, then continue to the core; the model link runs outward.
+   Still for reduced motion; paused with the site's motion control and while off screen. */
+@media (prefers-reduced-motion: no-preference) {
+  .bs-enterprise-rules__packet { animation: bs-rules-inbound 12s cubic-bezier(.45, 0, .3, 1) var(--rules-delay) infinite both paused; }
+  .is-outbound > .bs-enterprise-rules__packet { animation-name: bs-rules-outbound; }
+  .bs-enterprise-rules__halo { animation: bs-rules-gate 12s ease-out var(--rules-delay) infinite both paused; }
+  :root[data-motion="auto"] .bs-enterprise-rules.is-running :is(.bs-enterprise-rules__packet, .bs-enterprise-rules__halo) { animation-play-state: running; }
+}
+@keyframes bs-rules-inbound {
+  0% { opacity: 0; transform: none; fill: rgb(var(--rules-accent)); }
+  4% { opacity: 1; }
+  20%, 30% { transform: translateX(-68px); fill: rgb(var(--rules-accent)); }
+  34% { fill: rgb(var(--enterprise-cyan-rgb)); }
+  44% { opacity: 1; }
+  48%, 100% { opacity: 0; transform: translateX(-128px); fill: rgb(var(--enterprise-cyan-rgb)); }
+}
+@keyframes bs-rules-outbound {
+  0% { opacity: 0; transform: none; fill: rgb(var(--enterprise-cyan-rgb)); }
+  4% { opacity: 1; }
+  20%, 30% { transform: translateX(64px); fill: rgb(var(--enterprise-cyan-rgb)); }
+  34% { fill: rgb(var(--rules-accent)); }
+  44% { opacity: 1; }
+  48%, 100% { opacity: 0; transform: translateX(132px); fill: rgb(var(--rules-accent)); }
+}
+@keyframes bs-rules-gate {
+  0%, 19% { opacity: 0; transform: none; }
+  21% { opacity: .9; transform: none; }
+  32%, 100% { opacity: 0; transform: scale(3.2); }
+}
+
+/* Services: the page's one row of rich cards, introduced beside the office illustration. */
+.bs-enterprise-services__intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 32px var(--enterprise-split-gap);
+  margin-bottom: clamp(44px, 4.5vw, 64px);
+}
+.bs-enterprise-services__heading { min-width: 0; }
+.bs-enterprise-services__heading h2 { max-width: 9em; font-size: clamp(32px, 3.7vw, 52px); line-height: 1.1; }
+.bs-enterprise-services__heading p { max-width: 440px; margin: 24px 0 0; color: var(--muted); font-size: 20px; line-height: 1.6; }
+.bs-enterprise-service-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 2.4vw, 32px); }
 .bs-enterprise-service-card {
   --card-accent-rgb: var(--enterprise-violet-rgb);
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: clamp(24px, 2.5vw, 36px);
-  border: 1px solid var(--enterprise-border);
+  padding: clamp(28px, 3.4vw, 48px);
+  border: 1px solid var(--enterprise-border-soft);
   border-radius: var(--enterprise-radius);
-  background: var(--enterprise-surface);
+  background: linear-gradient(180deg, rgba(var(--card-accent-rgb), .06), rgba(var(--card-accent-rgb), 0) 46%);
 }
 .bs-enterprise-service-card:first-child { --card-accent-rgb: var(--enterprise-cyan-rgb); }
 .bs-enterprise-service-symbol {
@@ -296,24 +468,23 @@
   width: 44px;
   height: 44px;
   margin-bottom: 22px;
-  border: 1px solid rgba(var(--card-accent-rgb), .16);
   border-radius: 12px;
-  background: rgba(var(--card-accent-rgb), .055);
+  background: rgba(var(--card-accent-rgb), .09);
   color: rgb(var(--card-accent-rgb));
 }
 .bs-enterprise-service-icon { width: 23px; height: 23px; }
-.bs-enterprise-service-card h3 { max-width: 305px; margin-bottom: 16px; text-wrap: balance; }
-.bs-enterprise-service-card > p { margin-bottom: 26px; color: var(--muted); font-size: var(--enterprise-body); line-height: 1.7; }
-.bs-enterprise-service-card ul { margin: auto 0 0; padding: 20px 0 0; list-style: none; border-top: 1px solid var(--enterprise-border); }
-.bs-enterprise-service-card li { position: relative; padding-left: 16px; color: var(--enterprise-copy); font-size: 14px; line-height: 1.6; }
-.bs-enterprise-service-card li + li { margin-top: 9px; }
+.bs-enterprise-service-card h3 { max-width: 305px; margin-bottom: 16px; font-size: 21px; text-wrap: balance; }
+.bs-enterprise-service-card > p { margin-bottom: 28px; color: var(--muted); font-size: 15.5px; line-height: 1.75; }
+.bs-enterprise-service-card ul { margin: auto 0 0; padding: 28px 0 0; list-style: none; border-top: 1px solid var(--enterprise-border-soft); }
+.bs-enterprise-service-card li { position: relative; padding-left: 16px; color: var(--enterprise-copy); font-size: 14.5px; line-height: 1.6; }
+.bs-enterprise-service-card li + li { margin-top: 14px; }
 .bs-enterprise-service-card li::before { content: ''; position: absolute; left: 0; top: .7em; width: 4px; height: 4px; border-radius: 50%; background: rgb(var(--card-accent-rgb)); opacity: .75; }
 
 /* Services share title/body baselines; the examples stay bottom-aligned. */
 @supports (grid-template-rows: subgrid) {
   @media (min-width: 901px) {
     .bs-enterprise-service-grid { grid-template-rows: auto auto 1fr auto; }
-    .bs-enterprise-service-card { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 18px; }
+    .bs-enterprise-service-card { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 24px; }
     .bs-enterprise-service-symbol,
     .bs-enterprise-service-card h3,
     .bs-enterprise-service-card > p,
@@ -321,11 +492,13 @@
   }
 }
 
-/* Founder: the complete portrait at its native ratio, with a named, specific introduction. */
+/* Founder: the complete portrait at its native ratio, with a named, specific introduction.
+   Portrait and note sit as one centred pair, the note set large enough to hold its side. */
 .bs-enterprise > .bs-enterprise-founder {
   display: grid;
-  grid-template-columns: minmax(260px, 420px) minmax(0, 1fr);
-  gap: clamp(40px, 6vw, 96px);
+  grid-template-columns: minmax(260px, 420px) minmax(0, 560px);
+  justify-content: center;
+  gap: clamp(40px, 7vw, 112px);
   align-items: center;
 }
 .bs-enterprise-founder__image { width: 100%; max-width: 420px; justify-self: start; }
@@ -337,35 +510,61 @@
   border-radius: 20px;
   box-shadow: 0 16px 48px #0004;
 }
-.bs-enterprise-founder__copy { min-width: 0; max-width: 640px; }
-.bs-enterprise-founder__byline { margin: 18px 0 0; color: var(--muted); font-size: var(--enterprise-body); }
+.bs-enterprise-founder__copy { min-width: 0; }
+.bs-enterprise-founder h2 { max-width: 9.5em; font-size: clamp(32px, 3.7vw, 52px); line-height: 1.1; }
+.bs-enterprise-founder__byline { margin: 22px 0 0; color: var(--muted); font-size: var(--enterprise-body); }
 .bs-enterprise-founder__byline strong { color: var(--text); font-weight: 500; }
-.bs-enterprise-founder__lead { margin: 22px 0 28px; color: #bdc6d9; font-size: var(--enterprise-lead); line-height: 1.7; }
+.bs-enterprise-founder__lead { margin: 26px 0 0; color: var(--enterprise-copy); font-size: 20px; line-height: 1.6; }
+.bs-enterprise-founder__start { margin-top: 34px; padding-top: 30px; border-top: 1px solid var(--line); }
+.bs-enterprise-founder__start h3 { font-size: 22px; }
+.bs-enterprise-founder__start > p { margin: 12px 0 0; color: var(--muted); font-size: 16px; line-height: 1.7; }
 
-/* Start: a low first step, beside the office illustration. */
-.bs-enterprise > .bs-enterprise-start,
+/* Licensing: the open-source question most teams ask first, beside its boundaries at a glance.
+   Split on the same centre line as the platform principles. */
 .bs-enterprise > .bs-enterprise-licensing {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 32px 72px;
+  gap: 32px var(--enterprise-split-gap);
   align-items: center;
 }
-.bs-enterprise :is(.bs-enterprise-start__copy, .bs-enterprise-licensing__copy) { min-width: 0; }
-.bs-enterprise :is(.bs-enterprise-start__copy, .bs-enterprise-licensing__copy) > p { max-width: 540px; margin: 20px 0 0; color: var(--muted); font-size: 16px; line-height: 1.7; }
-.bs-enterprise-start__copy > .bs-enterprise-start__note {
-  margin-top: 28px;
-  padding: 14px 20px;
-  border-left: 2px solid rgba(var(--enterprise-violet-rgb), .6);
-  border-radius: 0 10px 10px 0;
-  background: rgba(var(--enterprise-violet-rgb), .05);
-  color: var(--enterprise-copy);
-  font-size: var(--enterprise-body);
-}
-
-/* Licensing: the open-source question most teams ask first, beside the city photograph. */
-.bs-enterprise > .bs-enterprise-licensing { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); }
+.bs-enterprise-licensing__copy { min-width: 0; }
+.bs-enterprise-licensing__copy > p { max-width: 540px; margin: 20px 0 0; color: var(--muted); font-size: 16px; line-height: 1.7; }
 .bs-enterprise-licensing h2 span { display: block; }
 .bs-enterprise-licensing__copy > a { margin-top: 16px; }
+/* Two terms, one per row: branespace itself, and the work done for your organization. */
+.bs-enterprise-license-map {
+  display: grid;
+  grid-auto-rows: 1fr;
+  min-width: 0;
+  border: 1px solid var(--enterprise-border-soft);
+  border-radius: var(--enterprise-radius);
+  overflow: hidden;
+}
+.bs-enterprise-license-map__item {
+  --license-rgb: var(--enterprise-cyan-rgb);
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-content: center;
+  column-gap: 22px;
+  padding: clamp(28px, 3vw, 40px);
+  background: radial-gradient(ellipse at 0% 0%, rgba(var(--license-rgb), .1), transparent 70%);
+}
+.bs-enterprise-license-map__item + .bs-enterprise-license-map__item { border-top: 1px solid var(--enterprise-border-soft); }
+.bs-enterprise-license-map__item.is-yours { --license-rgb: var(--enterprise-violet-rgb); }
+.bs-enterprise-license-map__symbol {
+  grid-row: span 3;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: rgba(var(--license-rgb), .1);
+  color: rgb(var(--license-rgb));
+}
+.bs-enterprise-license-map__symbol .icon { width: 24px; height: 24px; }
+.bs-enterprise-license-map__scope { color: var(--subtle); font-size: 14px; line-height: 1.4; }
+.bs-enterprise-license-map__item strong { margin-top: 8px; color: var(--text); font-size: clamp(22px, 2.1vw, 28px); font-weight: 450; line-height: 1.2; letter-spacing: -.03em; }
+.bs-enterprise-license-map__note { margin-top: 8px; color: rgb(var(--license-rgb)); font-size: 14px; line-height: 1.4; }
 
 /* Contact: the form, with one line about the first conversation. */
 .bs-enterprise > .bs-enterprise-cta {
@@ -381,6 +580,11 @@
 .bs-enterprise-cta__copy > p { max-width: 430px; margin: 24px 0 0; color: #bfc7d8; font-size: var(--enterprise-body); line-height: 1.75; }
 .bs-enterprise-cta__copy > .bs-enterprise-cta__fit { margin-top: 16px; color: var(--subtle); font-size: 14px; }
 .bs-enterprise-cta__copy > a { margin-top: 20px; }
+.bs-enterprise-cta__copy > .bs-enterprise-photo { max-width: 520px; margin-top: 32px; }
+@media (min-width: 901px) {
+  .bs-enterprise-cta__copy { display: flex; flex-direction: column; align-items: flex-start; }
+  .bs-enterprise-cta__copy > .bs-enterprise-cta__fit { margin-top: auto; padding-top: 32px; }
+}
 .bs-enterprise-form { min-width: 0; }
 .bs-enterprise-form__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 18px; }
 .bs-enterprise-form label { display: flex; flex-direction: column; min-width: 0; gap: 10px; }
@@ -411,8 +615,11 @@
 
 @media (max-width: 1100px) {
   .bs-enterprise-facts { gap: 12px 24px; }
-  .bs-enterprise-section-heading { gap: 24px 40px; }
-  .bs-enterprise > :is(.bs-enterprise-start, .bs-enterprise-licensing) { column-gap: 48px; }
+  /* Beside a narrower diagram the principles run long, so heading, diagram and principles stack. */
+  .bs-enterprise > .bs-enterprise-platform { grid-template-columns: minmax(0, 1fr); grid-template-areas: "heading" "intro" "diagram" "list"; row-gap: 24px; }
+  .bs-enterprise-platform .bs-enterprise-rules { margin-block: 32px 16px; }
+  .bs-enterprise-rules { width: min(100%, 440px); }
+  .bs-enterprise-platform__list { max-width: 720px; }
 }
 @media (max-width: 960px) {
   .bs-enterprise > .bs-enterprise-hero { grid-template-columns: 1fr; gap: 56px; }
@@ -420,34 +627,32 @@
   .bs-enterprise-map { justify-self: start; }
 }
 @media (max-width: 900px) {
-  .bs-enterprise-platform__grid { grid-template-columns: 1fr; }
-  .bs-enterprise-platform__item,
-  .bs-enterprise-platform__item:first-child {
-    display: grid;
-    grid-template-columns: 26px minmax(0, 1fr);
-    column-gap: 20px;
-    padding: 24px 0;
-    border-left: 0;
-    border-top: 1px solid var(--line);
+  .bs-enterprise > .bs-enterprise-vision { grid-template-columns: minmax(0, 1fr); row-gap: 28px; }
+  .bs-enterprise > .bs-enterprise-vision::before { display: none; }
+  .bs-enterprise-vision h2 { justify-self: start; max-width: none; text-align: left; }
+  .bs-enterprise-vision__copy {
+    max-width: 640px;
+    padding-left: 24px;
+    border-left: 1px solid transparent;
+    border-image: linear-gradient(180deg, var(--vision-line-top), var(--vision-line-end)) 1;
   }
-  .bs-enterprise-platform__item:first-child { padding-top: 0; border-top: 0; }
-  .bs-enterprise-platform__icon { grid-row: span 2; margin: 0; }
   .bs-enterprise-service-grid { grid-template-columns: 1fr; gap: 16px; }
   .bs-enterprise-service-card { display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; padding: 28px; }
   .bs-enterprise-service-symbol { grid-column: 1; margin-bottom: 18px; }
   .bs-enterprise-service-card h3 { grid-column: 1; max-width: none; }
   .bs-enterprise-service-card > p { grid-column: 1; margin-bottom: 0; }
-  .bs-enterprise-service-card ul { grid-column: 2; grid-row: 1 / 4; align-self: center; margin: 0; padding: 0 0 0 32px; border-top: 0; border-left: 1px solid var(--enterprise-border); }
+  .bs-enterprise-service-card ul { grid-column: 2; grid-row: 1 / 4; align-self: center; margin: 0; padding: 0 0 0 32px; border-top: 0; border-left: 1px solid var(--enterprise-border-soft); }
   .bs-enterprise > .bs-enterprise-founder { grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 36px; }
   .bs-enterprise-founder__lead { font-size: 16px; }
-  .bs-enterprise > :is(.bs-enterprise-start, .bs-enterprise-licensing) { grid-template-columns: 1fr; gap: 32px; }
-  .bs-enterprise :is(.bs-enterprise-start, .bs-enterprise-licensing) .bs-enterprise-photo { max-width: 640px; }
-  .bs-enterprise-licensing .bs-enterprise-photo { order: 2; }
+  .bs-enterprise-services__intro { grid-template-columns: 1fr; gap: 28px; }
+  .bs-enterprise-services__intro .bs-enterprise-photo { max-width: 640px; }
+  .bs-enterprise > .bs-enterprise-licensing { grid-template-columns: 1fr; gap: 32px; }
+  .bs-enterprise-license-map { max-width: 640px; }
+  .bs-enterprise-cta__copy > .bs-enterprise-photo { max-width: 640px; }
   .bs-enterprise > .bs-enterprise-cta { grid-template-columns: 1fr; }
   .bs-enterprise-cta__copy > p { max-width: 650px; }
 }
 @media (max-width: 720px) {
-  .bs-enterprise-section-heading { grid-template-columns: 1fr; gap: 18px; margin-bottom: 32px; }
   .bs-enterprise > .bs-enterprise-founder { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .bs-enterprise-founder__image { max-width: 360px; }
 }
@@ -485,16 +690,76 @@
   .bs-enterprise-facts { grid-template-columns: 1fr; margin-top: 32px; padding-top: 24px; }
   .bs-enterprise-service-card { display: flex; padding: 24px; }
   .bs-enterprise-service-card > p { margin-bottom: 24px; }
-  .bs-enterprise-service-card ul { align-self: stretch; margin: auto 0 0; padding: 20px 0 0; border-left: 0; border-top: 1px solid var(--enterprise-border); }
-  .bs-enterprise-platform__item, .bs-enterprise-platform__item:first-child { row-gap: 12px; }
-  .bs-enterprise-platform__icon { grid-row: auto; align-self: center; }
-  .bs-enterprise-platform__item h3 { margin: 0; align-self: center; }
-  .bs-enterprise-platform__item > p { grid-column: 1 / -1; }
+  .bs-enterprise-service-card ul { align-self: stretch; margin: auto 0 0; padding: 22px 0 0; border-left: 0; border-top: 1px solid var(--enterprise-border-soft); }
+  .bs-enterprise > .bs-enterprise-platform { row-gap: 20px; }
+  .bs-enterprise-platform .bs-enterprise-rules { margin-block: 20px 12px; }
+  .bs-enterprise-platform__item { grid-template-columns: 40px minmax(0, 1fr); column-gap: 16px; padding-block: 24px; }
+  .bs-enterprise-platform__symbol { width: 40px; height: 40px; border-radius: 11px; }
+  .bs-enterprise-platform__icon { width: 20px; height: 20px; }
+  .bs-enterprise-platform__item > p { grid-column: 1 / -1; margin-top: 14px; }
   .bs-enterprise-service-symbol { margin-bottom: 18px; }
-  .bs-enterprise > .bs-enterprise-vision { text-align: left; }
-  .bs-enterprise-vision p { font-size: 16px; margin-top: 22px; }
+  .bs-enterprise-services__heading p { margin-top: 18px; font-size: 17px; }
+  .bs-enterprise-license-map__item { grid-template-columns: 40px minmax(0, 1fr); column-gap: 16px; padding: 22px; }
+  .bs-enterprise-license-map__symbol { width: 40px; height: 40px; border-radius: 11px; }
+  .bs-enterprise-license-map__symbol .icon { width: 20px; height: 20px; }
+  .bs-enterprise > .bs-enterprise-vision { row-gap: 22px; }
+  .bs-enterprise-vision__copy { padding-left: 20px; }
+  .bs-enterprise-vision p { font-size: 16px; }
   .bs-enterprise > .bs-enterprise-cta { border-radius: 18px; }
   .bs-enterprise-photo { border-radius: 16px; }
   .bs-enterprise-form__grid { grid-template-columns: 1fr; }
   .bs-enterprise-form__actions .bs-enterprise-button { width: 100%; }
 }
+
+/* Light theme ---------------------------------------------------------------
+   Overrides only; the dark rules above are unchanged. Accents that are written as
+   rgba(var(--enterprise-*-rgb), …) follow the deeper light-mode violet and cyan automatically.
+   The map's core stays a dark orb in both themes so its screened logo keeps glowing. */
+:root[data-theme="light"] .bs-enterprise {
+  --enterprise-border: #e3e6f0;
+  --enterprise-border-soft: #e3e6f0b3;
+  --enterprise-border-strong: #d2d7e5;
+  --enterprise-surface: linear-gradient(150deg, #ffffff, #f8f9fd);
+  --enterprise-node: #ffffff;
+  --enterprise-violet-rgb: 108, 87, 235;
+  --enterprise-cyan-rgb: 11, 134, 173;
+  --enterprise-copy: #333c53;
+  background: radial-gradient(ellipse at 86% 1%, #6c57eb12, transparent 25%), var(--bg);
+}
+:root[data-theme="light"] .bs-enterprise h1 span { color: var(--ink-soft); }
+:root[data-theme="light"] .bs-enterprise-button { border-color: #6c57eb; box-shadow: 0 6px 18px #5c46e638; }
+:root[data-theme="light"] .bs-enterprise-button:hover { box-shadow: 0 8px 24px #5c46e652; }
+:root[data-theme="light"] .bs-enterprise-text-link { color: var(--accent-ink); }
+:root[data-theme="light"] .bs-enterprise-text-link:hover { color: var(--text); }
+:root[data-theme="light"] .bs-enterprise-photo { border-color: #0d122014; box-shadow: 0 18px 50px #10163024; }
+:root[data-theme="light"] .bs-enterprise-lead { color: var(--ink-lead); }
+:root[data-theme="light"] .bs-enterprise-map__core { box-shadow: 0 18px 50px #4c3cbe47; }
+:root[data-theme="light"] .bs-enterprise-map__core strong { color: #edf0f9; }
+:root[data-theme="light"] .bs-enterprise-map__partner { background: #ffffff; }
+:root[data-theme="light"] .bs-enterprise > .bs-enterprise-vision { --vision-line-top: rgba(var(--enterprise-violet-rgb), .7); --vision-line-end: rgba(var(--enterprise-cyan-rgb), .55); }
+:root[data-theme="light"] .bs-enterprise-vision h2 span { color: #5b45e0; }
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  :root[data-theme="light"] .bs-enterprise-vision h2 span { background: linear-gradient(90deg, #5b45e0, #0b86ad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+}
+:root[data-theme="light"] .bs-enterprise-founder__image img { box-shadow: 0 16px 44px #10163024; }
+:root[data-theme="light"] .bs-enterprise-founder__lead { color: var(--ink-lead); }
+:root[data-theme="light"] .bs-enterprise > .bs-enterprise-cta { border-color: #e0dcf7; background: radial-gradient(ellipse at 10% 0%, #6c57eb14, transparent 55%), #fbfaff; }
+:root[data-theme="light"] .bs-enterprise-cta__copy > p { color: var(--ink-lead); }
+:root[data-theme="light"] .bs-enterprise-form label > span { color: var(--ink-strong); }
+:root[data-theme="light"] .bs-enterprise-form :is(input, textarea) { background: #ffffff; }
+:root[data-theme="light"] .bs-enterprise-form :is(input, textarea)::placeholder { color: #8a93a8; }
+:root[data-theme="light"] .bs-enterprise-form :is(input, textarea):focus { outline-color: #6c57eb; border-color: #8f80e8; }
+:root[data-theme="light"] .bs-enterprise-form__status { border-color: #ddd7ff; color: #2a2268; background: #f6f4ff; }
+/* Rules diagram: unlike the map's logo core, this core carries only an icon, so it turns light too
+   (a dark orb dims to grey when another layer is highlighted). */
+:root[data-theme="light"] #enterprise-rules-field stop:first-child { stop-opacity: .085; }
+:root[data-theme="light"] .bs-enterprise-rules__core {
+  border-color: #0b86ad66;
+  background: radial-gradient(circle at 50% 30%, #ffffff, #e7f5fb 74%);
+  box-shadow: 0 16px 40px #0b86ad2e;
+  color: #087ca3;
+}
+:root[data-theme="light"] .bs-enterprise-platform[data-active="data"] .bs-enterprise-rules__core { box-shadow: 0 18px 64px #0b86ad6b; }
+:root[data-theme="light"] .bs-enterprise-platform[data-active="policy"] .bs-enterprise-rules__badge { box-shadow: 0 6px 20px rgba(var(--enterprise-violet-rgb), .28); }
+:root[data-theme="light"] .bs-enterprise-platform[data-active="teams"] .bs-enterprise-rules__actor { box-shadow: 0 6px 20px rgba(var(--rules-accent), .22); }
+:root[data-theme="light"] .bs-enterprise-platform__item.is-active .bs-enterprise-platform__symbol { box-shadow: 0 6px 18px rgba(var(--card-accent-rgb), .2); }

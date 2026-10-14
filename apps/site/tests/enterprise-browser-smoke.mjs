@@ -33,7 +33,7 @@ try {
     const servicesRow = await region.locator('.bs-enterprise-services').boundingBox();
     assert.ok(Math.abs(founderRow.x - servicesRow.x) < 1 && Math.abs(founderRow.width - servicesRow.width) < 1, `Founder grid misaligned at ${width}`);
     assert.ok(Math.abs(box.width / box.height - 1122 / 1402) < .006);
-    for (const name of ['start', 'licensing']) {
+    for (const name of ['licensing', 'cta']) {
       const row = await region.locator(`.bs-enterprise-${name}`).boundingBox();
       assert.ok(row.x >= 18 && Math.abs(row.x - servicesRow.x) < 1 && Math.abs(row.width - servicesRow.width) < 1, `${name} gutters at ${width}`);
     }
@@ -47,7 +47,7 @@ try {
     });
     assert.ok(map.inside && map.nodes === 6, `Deployment map overflows at ${width}`);
     assert.match(await region.locator('.bs-enterprise-founder__byline').innerText(), /\S+ · Founder/);
-    for (const [selector, ratio] of [['.bs-enterprise-start .bs-enterprise-photo', 1672 / 941], ['.bs-enterprise-licensing .bs-enterprise-photo', 1000 / 666]]) {
+    for (const [selector, ratio] of [['.bs-enterprise-services .bs-enterprise-photo', 1672 / 941], ['.bs-enterprise-cta .bs-enterprise-photo', 1000 / 666]]) {
       const photo = region.locator(selector);
       await photo.scrollIntoViewIfNeeded();
       await photo.evaluate(image => image.decode());

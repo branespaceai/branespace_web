@@ -21,3 +21,7 @@
 @media (hover: none), (pointer: coarse) {
   .ambient-margin { pointer-events: none; }
 }
+
+/* Light theme: the renderer draws luminous strokes for a dark page. Darkening those pixels turns
+   the same frames into ink on paper, without a second rendering path. */
+:root[data-theme="light"] .ambient-margin { filter: brightness(.5) saturate(2.4); }

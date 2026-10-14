@@ -31,17 +31,17 @@ export { AVAILABILITY } from './types';
 export const DOC_GROUPS: readonly DocGroup[] = [
   {
     title: 'Start here',
-    description: 'Personal and managed use, database setup, support boundaries, and source development.',
+    description: 'Install branespace, use it on your own or with a team, and choose a database.',
     items: [overview, statusAndSupport, sourceInstallation, managedHosts, coreStorage, pluginArchitecture],
   },
   {
-    title: 'Use Branespace',
-    description: 'Conversations, queues, scheduled tasks, profiles, tools, skills, and particles.',
+    title: 'Use branespace',
+    description: 'Conversations, scheduled tasks, profiles, routers, tools, skills and related messages.',
     items: [conversationWorkspace, scheduledTasks, agentProfilesAndTools, routingProfiles, pluginUpdates, mcpToolsAndOAuth, skillsAsPlugins, relatedMessages],
   },
   {
     title: 'Build plugins',
-    description: 'Current manifest, contract, provider, lifecycle, and sandboxed application surfaces.',
+    description: 'Manifests, contracts, providers, the plugin lifecycle and sandboxed app views.',
     items: [
       sdkToday,
       pluginAnatomy,
@@ -53,22 +53,22 @@ export const DOC_GROUPS: readonly DocGroup[] = [
   },
   {
     title: 'Relevance',
-    description: 'Semantic declarations, provider routes, paged conversation focus, feedback, and federation.',
+    description: 'How plugins find and rank relevant context, and how your feedback shapes it.',
     items: [relevanceFederation, semanticRelevance],
   },
   {
     title: 'Construction History',
-    description: 'Public-text response filters and generic plugin-authored exact-subject operators.',
+    description: 'Response filters and other plugin operators that shape a result before it’s saved.',
     items: [constructionHistory, publicTextOperator, constructionSafety, genericConstructionRoadmap],
   },
   {
     title: 'Registry',
-    description: 'Implemented catalog and private identity integration; publishing remains separate.',
+    description: 'Plugin registries: browsing, installing and publishing.',
     items: [registryStatus, registryProtocol, publishingRoadmap],
   },
   {
     title: 'Trust',
-    description: 'Security, local-first privacy, optional identity, and private managed authority.',
+    description: 'Security, privacy and identity.',
     items: [security, privacy, identity],
   },
 ];

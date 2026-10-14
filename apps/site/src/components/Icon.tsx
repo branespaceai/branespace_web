@@ -1,6 +1,6 @@
 import type { JSX } from 'solid-js';
 
-export type IconName = 'arrow' | 'external' | 'play' | 'close' | 'menu' | 'github' | 'cube' | 'memory' | 'bolt' | 'network' | 'orbit' | 'rings' | 'download' | 'check' | 'apple' | 'windows' | 'linux' | 'pause' | 'shield' | 'calendar' | 'blueprint' | 'user' | 'chevron' | 'chip' | 'spark' | 'chat' | 'file' | 'device';
+export type IconName = 'arrow' | 'external' | 'play' | 'close' | 'menu' | 'github' | 'cube' | 'memory' | 'bolt' | 'network' | 'orbit' | 'rings' | 'download' | 'check' | 'apple' | 'windows' | 'linux' | 'pause' | 'shield' | 'calendar' | 'blueprint' | 'user' | 'chevron' | 'chip' | 'spark' | 'chat' | 'file' | 'device' | 'sun' | 'moon' | 'monitor';
 
 const paths: Record<IconName, () => JSX.Element> = {
   arrow: () => <><path d="M4 12h15M13 6l6 6-6 6" /></>,
@@ -31,6 +31,9 @@ const paths: Record<IconName, () => JSX.Element> = {
   chat: () => <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />,
   file: () => <><path d="M7 3h7l4 4v14H7Z" /><path d="M14 3v4h4M9.5 12h6m-6 3.5h6" /></>,
   device: () => <><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></>,
+  sun: () => <><circle cx="12" cy="12" r="3.75" /><path d="M12 3v1.75M12 19.25V21M5.64 5.64l1.24 1.24M17.12 17.12l1.24 1.24M3 12h1.75M19.25 12H21M5.64 18.36l1.24-1.24M17.12 6.88l1.24-1.24" /></>,
+  moon: () => <path d="M20 14.2A8.25 8.25 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2Z" />,
+  monitor: () => <><rect x="3" y="4.5" width="18" height="12" rx="1.5" /><path d="M8.5 20h7M12 16.5V20" /></>,
 };
 
 export function Icon(props: { name: IconName; class?: string }) {

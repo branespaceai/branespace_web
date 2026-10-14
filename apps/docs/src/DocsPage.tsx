@@ -23,10 +23,10 @@ export function DocsPage() {
   const isIndex = () => !params.slug;
 
   usePageMeta(() => ({
-    title: page() ? `${page()!.title} — Branespace Docs` : isIndex() ? 'Branespace Docs' : 'Not found — Branespace Docs',
+    title: page() ? `${page()!.title} — branespace Docs` : isIndex() ? 'branespace Docs' : 'Not found — branespace Docs',
     description: page()?.summary ?? (isIndex()
-      ? 'Current Branespace source documentation for personal use, managed hosts, Core databases, optional identity, conversations and plugin contracts.'
-      : 'The requested Branespace documentation page was not found.'),
+      ? 'Documentation for branespace: install it, use it on your own or with your team, and build plugins.'
+      : 'This branespace documentation page doesn’t exist.'),
   }));
   useMainContentRouteFocus(() => location.pathname);
 
@@ -92,16 +92,16 @@ function DocArticle(props: { doc: DocPage }) {
 }
 
 function DocsIndex() {
-  const availabilityOrder: readonly Availability[] = ['source', 'qualified-preview', 'prototype', 'planned'];
+  const availabilityOrder: readonly Availability[] = ['source', 'prototype', 'planned'];
 
   return (
     <article class="docs-index">
       <section class="docs-hero">
-        <p class="eyebrow">Documentation · source preview</p>
+        <p class="eyebrow">Documentation</p>
         <h1>Your personal operating space.<br /><span>Understand the system you run.</span></h1>
-        <p class="page-lead">Start with local-first Personal use, choose a Core database, or join a private managed host. Explore conversations, profiles, tools and plugins with clear implementation, platform and release limits.</p>
+        <p class="page-lead">Install branespace and start on your own computer, choose a database, or join your team’s deployment. Then explore conversations, profiles, tools, and how to build your own plugins.</p>
         <div class="hero-actions">
-          <A class="primary-button" href="/overview">Start with Branespace<Icon name="arrow-right" /></A>
+          <A class="primary-button" href="/overview">Start with branespace<Icon name="arrow-right" /></A>
           <A class="secondary-button" href="/managed-hosts">Explore Managed Hosts</A>
           <A class="secondary-button" href="/storage">Choose Core storage</A>
         </div>
@@ -110,7 +110,7 @@ function DocsIndex() {
       <section class="availability-legend" aria-labelledby="availability-heading">
         <div class="availability-legend-intro">
           <p class="eyebrow">Read the labels</p>
-          <h2 id="availability-heading">Current and future stay visibly separate.</h2>
+          <h2 id="availability-heading">What’s here today, and what’s coming.</h2>
         </div>
         <div class="legend-items">
           <For each={availabilityOrder}>{(availability) => (
@@ -154,7 +154,7 @@ function DocsNotFound(props: { slug: string }) {
     <section class="docs-not-found">
       <p class="eyebrow">404 · Documentation</p>
       <h1>There is no page at /{props.slug}.</h1>
-      <p class="page-lead">The topic may have moved, or it may belong to a planned surface that has not been documented yet.</p>
+      <p class="page-lead">It may have moved, or it covers something we haven’t documented yet.</p>
       <A class="primary-button" href="/">Return to documentation home</A>
     </section>
   );

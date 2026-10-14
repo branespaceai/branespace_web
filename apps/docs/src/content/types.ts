@@ -37,19 +37,19 @@ export interface DocGroup {
 
 export const AVAILABILITY = {
   source: {
-    label: 'Available in source',
-    description: 'Implemented in the current source tree with the scope and evidence limits stated on each page. This is not an installer, native-platform support or release-qualification claim.',
+    label: 'Available',
+    description: 'Ready to use today, as described on the page.',
   },
   'qualified-preview': {
-    label: 'Historical evidence',
-    description: 'The historical private candidate is superseded. Its audit, compatibility lock and artifacts do not qualify current source.',
+    label: 'Historical',
+    description: 'Kept for reference only.',
   },
   prototype: {
     label: 'Web prototype',
-    description: 'A prototype surface or incomplete workflow. Read the page for implemented behavior and remaining limits.',
+    description: 'An early web prototype. The page explains what works today and what’s still missing.',
   },
   planned: {
     label: 'Planned',
-    description: 'Reserved direction only. No public API or delivery date is committed.',
+    description: 'A direction we’re working toward. There’s no public API or release date yet.',
   },
 } as const satisfies Record<Availability, { label: string; description: string }>;

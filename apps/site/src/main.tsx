@@ -5,10 +5,13 @@ import { EnterprisePage } from './pages/EnterprisePage';
 import { GetStartedPage } from './pages/GetStartedPage';
 import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './NotFoundPage';
+import { initTheme } from './lib/theme';
 import './styles.css';
 
 const root = document.getElementById('app');
 if (!root) throw new Error('Missing #app element.');
+
+initTheme();
 
 render(
   () => (

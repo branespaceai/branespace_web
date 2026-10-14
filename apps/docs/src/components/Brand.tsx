@@ -24,7 +24,7 @@ export function BrandMark() {
 
 export function BrandLink() {
   return (
-    <A href="/" class="brand-link" aria-label="Branespace documentation home">
+    <A href="/" class="brand-link" aria-label="branespace documentation home">
       <BrandMark />
       <span class="brand-wordmark">branespace</span>
       <span class="brand-section">docs</span>
@@ -35,7 +35,7 @@ export function BrandLink() {
 /** Links to the other Branespace websites. They navigate away, so they are plain links rather than a switcher. */
 export function SiteLinks(props: { class?: string }) {
   return (
-    <nav class={props.class ? `site-links ${props.class}` : 'site-links'} aria-label="Branespace websites">
+    <nav class={props.class ? `site-links ${props.class}` : 'site-links'} aria-label="branespace websites">
       <a href={siteOrigin}>Home<Icon name="arrow-up-right" /></a>
       <A href="/" class="is-current">Docs</A>
       <a href={registryOrigin}>Plugins<Icon name="arrow-up-right" /></a>
