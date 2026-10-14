@@ -24,7 +24,11 @@ export function useMainContentRouteFocus(pathname: Accessor<string>): void {
     if (!shouldFocus) return;
 
     const frame = window.requestAnimationFrame(() => {
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      // The router scrolls before the new page renders, so a #section target is resolved here.
+      const hash = decodeURIComponent(window.location.hash.slice(1));
+      const target = hash ? document.getElementById(hash) : null;
+      if (target) target.scrollIntoView({ block: 'start', behavior: 'instant' });
+      else window.scrollTo({ top: 0, behavior: 'instant' });
       mainContent()?.focus({ preventScroll: true });
     });
     onCleanup(() => window.cancelAnimationFrame(frame));
