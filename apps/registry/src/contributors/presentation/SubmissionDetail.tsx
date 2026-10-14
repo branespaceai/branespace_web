@@ -40,7 +40,8 @@ export function SubmissionDetail(props: { id: string; reviewer: boolean; onChang
               </button>
             </div>
             <p>
-              <strong>{value().state.replaceAll('_', ' ')}</strong> · {value().metadata.version}
+              <strong data-state={value().state}>{value().state.replaceAll('_', ' ')}</strong> ·{' '}
+              {value().metadata.version}
             </p>
             <dl class="submission-facts">
               <dt>Plugin</dt>
@@ -78,7 +79,7 @@ export function SubmissionDetail(props: { id: string; reviewer: boolean; onChang
                   {([name, result]) => (
                     <>
                       <dt>{name}</dt>
-                      <dd>{result.replaceAll('-', ' ')}</dd>
+                      <dd data-result={result}>{result.replaceAll('-', ' ')}</dd>
                     </>
                   )}
                 </For>

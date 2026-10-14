@@ -1,142 +1,216 @@
+/* Contributor portal. Rules are scoped to .publisher-console so they outrank the page-wide
+   .content-page rules in styles.css, which main.tsx loads after this file. Tokens and status
+   glyphs come from styles.css. */
+
+.content-page .field-help { margin: 0; color: var(--subtle); font-size: 13.5px; line-height: 1.6; }
+
 .publisher-console {
-  margin-top: 2.5rem;
+  --glyph-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  margin-top: 40px;
 }
-.publisher-form {
-  display: grid;
-  gap: 1rem;
-  margin: 1.5rem 0;
-}
-.publisher-form label,
-.submission-detail > label {
-  display: grid;
-  gap: 0.45rem;
-  font-weight: 600;
-}
-.publisher-form input:not([type='checkbox']),
-.publisher-form textarea,
-.publisher-form select,
-.submission-detail textarea {
-  width: 100%;
-  padding: 0.7rem 0.85rem;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  font: inherit;
-}
-.publisher-form input[type='file'] {
-  padding: 0.5rem;
-}
-.publisher-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-}
-.publisher-form fieldset {
-  padding: 1rem;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.publisher-form .check-label {
-  display: inline-flex;
+.publisher-console > * { margin-top: 0; margin-bottom: 0; }
+.publisher-console > * + * { margin-top: 16px; }
+.publisher-console > p[role="status"]:not(.notice) { color: var(--muted); font-size: 14.5px; }
+/* .content-page prefixes outrank the page-wide heading margins in styles.css. */
+.content-page .publisher-console h2 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -.024em; line-height: 1.25; }
+.publisher-console h3 { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
+.publisher-console > .notice { margin-block: 16px 0; }
+.publisher-console > .notice:first-child { margin-top: 0; }
+.publisher-console > * + .publisher-form { margin-top: 28px; }
+
+/* Email updates notice: the toggle sits under the sentence at its natural width. */
+.publisher-console > .notice > .secondary-button { justify-self: start; min-height: 36px; margin-top: 12px; padding: 6px 14px; font-size: 13px; }
+
+/* Publisher identity */
+.content-page .publisher-console > h2 { margin-top: 36px; font-size: 26px; letter-spacing: -.03em; }
+.publisher-console > h2 + p { margin-top: 6px; color: var(--muted); font-size: 15px; }
+
+/* Guides: an accordion of cards with a rotating chevron. */
+.publisher-console .publisher-guide { padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--card-bg); }
+.publisher-console > h2 + p + .publisher-guide { margin-top: 24px; }
+.publisher-console .publisher-guide + .publisher-guide { margin-top: 12px; }
+.publisher-console .publisher-guide > summary {
+  display: flex;
   align-items: center;
-  gap: 0.4rem;
-  margin-right: 1rem;
-  font-weight: 400;
-}
-.field-help {
-  font-size: 0.85rem;
-  opacity: 0.8;
-  margin: 0;
-}
-.publisher-guide {
-  padding: 1rem 0;
-  border-top: 1px solid var(--line);
-}
-.publisher-guide summary {
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  color: var(--text);
   cursor: pointer;
-  font-weight: 600;
-}
-.publisher-heading,
-.publisher-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-.publisher-heading {
-  justify-content: space-between;
-  margin: 1.5rem 0 0.75rem;
-}
-.publisher-heading h2 {
-  margin: 0;
-}
-.submission-list {
-  padding: 0;
+  font-size: 15px;
+  font-weight: 500;
   list-style: none;
+  transition: background-color .15s;
 }
-.submission-list li + li {
-  border-top: 1px solid var(--line);
+.publisher-console .publisher-guide > summary::-webkit-details-marker { display: none; }
+.publisher-console .publisher-guide > summary::after {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  background: var(--subtle);
+  content: "";
+  -webkit-mask: var(--glyph-chevron) center / contain no-repeat;
+  mask: var(--glyph-chevron) center / contain no-repeat;
+  transition: transform .2s var(--ease-out);
 }
-.submission-list button {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  text-align: left;
-  padding: 1rem;
+.publisher-console .publisher-guide > summary:hover { background: var(--surface); }
+.publisher-console .publisher-guide[open] > summary { border-bottom: 1px solid var(--line); border-radius: 14px 14px 0 0; }
+.publisher-console .publisher-guide[open] > summary::after { transform: rotate(180deg); }
+.publisher-console .publisher-guide > :not(summary) { margin: 16px 18px 0; }
+.publisher-console .publisher-guide > :last-child:not(summary) { margin-bottom: 20px; }
+.publisher-console .publisher-guide > p { font-size: 15px; }
+.publisher-console .publisher-guide > .code-block { margin-block: 14px 0; }
+
+/* Forms */
+.publisher-console .publisher-form { display: grid; gap: 18px; }
+/* The grid gap does the spacing; default paragraph margins would add to it. */
+.publisher-console .publisher-form > * { margin: 0; }
+.publisher-console .publisher-form > h2 + p { margin-top: -8px; font-size: 15px; }
+.publisher-console .publisher-form label,
+.publisher-console .submission-detail > label { display: grid; gap: 7px; color: var(--text); font-size: 13.5px; font-weight: 500; }
+.publisher-console .publisher-form input:not([type="checkbox"]),
+.publisher-console .publisher-form textarea,
+.publisher-console .publisher-form select,
+.publisher-console .submission-detail textarea {
   width: 100%;
-  color: inherit;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.45;
+  transition: border-color .15s, box-shadow .15s;
+}
+.publisher-console .publisher-form textarea,
+.publisher-console .submission-detail textarea { min-height: 96px; resize: vertical; }
+.publisher-console .publisher-form :is(input, textarea, select)::placeholder,
+.publisher-console .submission-detail textarea::placeholder { color: var(--subtle); }
+.publisher-console .publisher-form :is(input:not([type="checkbox"]), textarea, select):hover,
+.publisher-console .submission-detail textarea:hover { border-color: var(--line-hover); }
+.publisher-console .publisher-form :is(input:not([type="checkbox"]), textarea, select):focus,
+.publisher-console .submission-detail textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.publisher-console .publisher-form select { appearance: none; -webkit-appearance: none; padding-right: 38px; background: var(--surface) var(--select-chevron) right 12px center / 16px no-repeat; cursor: pointer; }
+/* The package picker reads as a drop area with a themed button. */
+.publisher-console .publisher-form input[type="file"] { padding: 8px; border-style: dashed; color: var(--muted); font-size: 14px; cursor: pointer; }
+.publisher-console .publisher-form input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 7px 14px;
+  border: 1px solid var(--button-secondary-border);
+  border-radius: 8px;
+  background: var(--button-secondary-bg);
+  color: var(--button-secondary-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color .15s, background-color .15s;
+}
+.publisher-console .publisher-form input[type="file"]:hover::file-selector-button { border-color: var(--button-secondary-border-hover); background: var(--button-secondary-bg-hover); }
+.publisher-console .publisher-form .field-help { margin-top: -10px; }
+.publisher-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.publisher-console .publisher-form fieldset { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 0; padding: 12px 16px 14px; border: 1px solid var(--line-strong); border-radius: 12px; }
+.publisher-console .publisher-form legend { padding: 0 6px; margin-left: -6px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.publisher-console .publisher-form .check-label { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--text); cursor: pointer; font-size: 14.5px; font-weight: 400; }
+.publisher-console .publisher-form input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.publisher-console .publisher-form > .primary-button { justify-self: start; }
+.publisher-console .publisher-form > .notice { margin: 0; }
+
+/* Section heading with actions */
+.publisher-heading,
+.publisher-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.publisher-heading { justify-content: space-between; }
+.publisher-console > .publisher-heading { margin-top: 48px; padding-bottom: 2px; }
+.publisher-console .publisher-heading .secondary-button { min-height: 36px; padding: 6px 14px; font-size: 13px; }
+.publisher-console > .publisher-heading + p:not([role]) { padding: 22px 18px; border: 1px dashed var(--line-strong); border-radius: 14px; color: var(--muted); font-size: 14.5px; text-align: center; }
+
+/* Submission list */
+.publisher-console .submission-list { padding: 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--card-bg); list-style: none; }
+.publisher-console .submission-list li { margin: 0; }
+.publisher-console .submission-list li + li { border-top: 1px solid var(--line); }
+.publisher-console .submission-list button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
   border: 0;
   background: transparent;
+  color: inherit;
   cursor: pointer;
   font: inherit;
+  text-align: left;
+  transition: background-color .15s, box-shadow .15s;
 }
-.submission-list button:hover,
-.submission-list button[aria-pressed='true'] {
-  background: var(--surface);
-}
-.submission-list small {
-  display: block;
-  margin-top: 0.3rem;
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
-  opacity: 0.7;
-}
-.submission-detail {
-  padding: 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.submission-facts {
-  display: grid;
-  grid-template-columns: 140px 1fr;
-  gap: 0.75rem 1rem;
-  font-size: 0.9rem;
-}
-.submission-facts dt {
-  opacity: 0.7;
-}
-.submission-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.submission-history li {
-  padding: 0.5rem 0;
-}
-.submission-history span {
-  display: block;
-  font-size: 0.8rem;
-  opacity: 0.7;
-}
+.publisher-console .submission-list button > span:first-child { min-width: 0; }
+.publisher-console .submission-list button:hover { background: var(--surface); }
+.publisher-console .submission-list button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.publisher-console .submission-list button:focus-visible { outline-offset: -2px; }
+.publisher-console .submission-list strong { color: var(--text); font-size: 15px; font-weight: 500; }
+.publisher-console .submission-list small { display: block; margin-top: 3px; color: var(--subtle); font-size: 12.5px; overflow-wrap: anywhere; }
+
+/* Submission states: a status glyph and the state text. Shape carries meaning, color reinforces it. */
+/* Baseline alignment keeps the label on the surrounding text's baseline; the glyph centers itself. */
+.publisher-console [data-state] { --state-tone: var(--tone-neutral); --state-glyph: var(--glyph-ring); display: inline-flex; align-items: baseline; gap: 7px; flex: none; color: var(--muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.publisher-console [data-state]::before { align-self: center; width: 13px; height: 13px; flex: none; background: var(--state-tone); content: ""; -webkit-mask: var(--state-glyph) center / contain no-repeat; mask: var(--state-glyph) center / contain no-repeat; }
+.publisher-console [data-state="published"] { --state-tone: var(--tone-success); --state-glyph: var(--glyph-check-disc); }
+.publisher-console :is([data-state="approved"], [data-state="publishing"]) { --state-tone: var(--tone-verified); --state-glyph: var(--glyph-check-ring); }
+.publisher-console :is([data-state="needs_review"], [data-state="changes_requested"], [data-state="outcome_unknown"]) { --state-tone: var(--tone-warning); --state-glyph: var(--glyph-half); }
+.publisher-console :is([data-state="validation_blocked"], [data-state="rejected"]) { --state-tone: var(--tone-danger); --state-glyph: var(--glyph-alert); }
+
+/* Submission detail */
+.publisher-console .submission-detail { padding: 22px 24px 24px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--card-bg); }
+.publisher-console .submission-detail > * { margin-top: 0; margin-bottom: 0; }
+.publisher-console .submission-detail > * + * { margin-top: 16px; }
+.publisher-console .submission-detail > .publisher-heading + p { margin-top: 8px; color: var(--muted); font-size: 14px; }
+.publisher-console .submission-detail > .publisher-heading + p [data-state] { color: var(--text); font-size: 14px; }
+.publisher-console .submission-detail > h3 { margin-top: 28px; }
+.publisher-console .submission-detail > p { font-size: 15px; }
+.publisher-console .submission-detail > .notice { margin-block: 16px 0; }
+.submission-facts { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px 16px; margin: 0; font-size: 13.5px; line-height: 1.55; }
+.submission-facts dt { color: var(--subtle); }
+.submission-facts dd { margin: 0; color: var(--text-body); overflow-wrap: anywhere; }
+.publisher-console .submission-facts code { font-size: 12px; }
+.publisher-console .submission-facts a { color: var(--accent-text); }
+.publisher-console .submission-facts a:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* Validation evidence: check names are identifiers; results get a status glyph. */
+.publisher-console .submission-detail > h3 + .submission-facts { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.publisher-console .submission-detail > h3 + .submission-facts dt { font-family: var(--font-mono); font-size: 12.5px; }
+.publisher-console [data-result] { display: flex; align-items: center; gap: 7px; }
+.publisher-console [data-result]::before { width: 13px; height: 13px; flex: none; background: var(--tone-neutral); content: ""; -webkit-mask: var(--glyph-ring) center / contain no-repeat; mask: var(--glyph-ring) center / contain no-repeat; }
+.publisher-console [data-result^="passed"]::before { background: var(--tone-success); -webkit-mask-image: var(--glyph-check-disc); mask-image: var(--glyph-check-disc); }
+.publisher-console [data-result*="review"]::before { background: var(--tone-warning); -webkit-mask-image: var(--glyph-half); mask-image: var(--glyph-half); }
+.publisher-console :is([data-result*="fail"], [data-result*="block"], [data-result*="missing"], [data-result*="reject"])::before { background: var(--tone-danger); -webkit-mask-image: var(--glyph-alert); mask-image: var(--glyph-alert); }
+
+/* Reviewer decision */
+.publisher-console .submission-detail > label { margin-top: 28px; }
+.publisher-console .submission-detail > .publisher-actions { margin-top: 12px; }
+.publisher-console .submission-detail > .publisher-actions + .field-help { margin-top: 10px; }
+.publisher-console .submission-detail > .publisher-actions > button:last-child:not(:disabled):hover { border-color: var(--note-danger-border); background: var(--note-danger-bg); color: var(--note-danger-text); }
+.publisher-console .submission-detail .text-button { color: var(--tone-danger); }
+
+/* History: a compact timeline. */
+.publisher-console .submission-history { margin-top: 12px; padding: 0; list-style: none; }
+.publisher-console .submission-history li { position: relative; margin: 0; padding: 0 0 16px 24px; color: var(--text-body); font-size: 14px; line-height: 1.5; }
+.publisher-console .submission-history li::before { position: absolute; top: 6px; left: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); content: ""; }
+.publisher-console .submission-history li::after { position: absolute; top: 18px; bottom: 0; left: 7px; width: 1px; background: var(--line-strong); content: ""; }
+.publisher-console .submission-history li:last-child { padding-bottom: 0; }
+.publisher-console .submission-history li:last-child::after { display: none; }
+.publisher-console .submission-history strong { color: var(--text); font-weight: 500; }
+.publisher-console .submission-history span { display: block; margin-top: 2px; color: var(--subtle); font-size: 12.5px; }
+
 @media (max-width: 640px) {
-  .publisher-fields {
-    grid-template-columns: 1fr;
-  }
-  .submission-facts {
-    grid-template-columns: 1fr;
-    gap: 0.25rem;
-  }
-  .submission-facts dd {
-    margin-bottom: 0.75rem;
-  }
+  .publisher-fields { grid-template-columns: 1fr; }
+  .submission-facts { grid-template-columns: 1fr; gap: 2px; }
+  .submission-facts dd { margin-bottom: 10px; }
+  .publisher-console .submission-detail { padding: 18px 16px 20px; }
+  .publisher-console .publisher-guide > :not(summary) { margin-inline: 14px; }
+  .publisher-console .publisher-guide > summary { padding: 14px; }
+  .publisher-console .submission-list button { padding: 14px; }
+  .content-page .publisher-console > h2 { font-size: 23px; }
 }

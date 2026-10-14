@@ -127,7 +127,7 @@ issuers and a private bucket alone do not establish enterprise readiness.
 
 ## Deployed staging revision (2026-10-14 local date)
 
-Registry Worker `dc1a480e-9b93-45aa-99cb-062555003fa8` serves this contributor
+Registry Worker `f0eda064-1040-4690-8cfe-f17dba593537` serves this contributor
 portal. Private signer version `4b04e12c-e1e1-4851-9126-6f80774fd853` has no public
 route. Migrations 0007/0008 and the separate quarantine bucket are applied in staging.
 The owner reviewer `ivans@branespace.ai` completed registration, verification and
@@ -141,14 +141,54 @@ access. The portal redirects to the configured staging braneID sign-in page.
 No live community submission was published: the complete publication and Core
 installation proof uses disposable local infrastructure, as described above.
 Production was not deployed. Automatic Cloudflare cron execution remains blocked
-as of 2026-10-14 00:18 UTC. Both triggers were recreated once and observed through
-the documented propagation window and next five-minute cycle; neither produced
+as of the 2026-10-14 09:04 UTC read-only recheck. Both triggers were recreated once
+and observed through the documented propagation window and next five-minute cycle;
+neither produced
 scheduled events, and the invitation outbox remained untouched. The dashboard and
 API show correct schedules and handlers. See the
 [enrollment runbook](../../id/docs/ENROLLMENT.md#open-staging-scheduler-observation)
 for exact evidence and the prepared Cloudflare support draft. Automatic Registry
 notifications and publication are not operationally ready until live dispatch is
 confirmed.
+
+### Registry UI refresh
+
+The 2026-10-14 staging refresh updates contributor forms, submission lists,
+validation evidence, review controls, notices and the signed-in account badge.
+It changes presentation only. The source inputs were checked against the built
+revision immediately before deployment.
+
+From the web repository root, the following build, dry run and deployment passed:
+
+```sh
+VITE_BRANESPACE_SITE_ORIGIN=https://branespace-site-staging.ivansivak.workers.dev \
+VITE_BRANESPACE_DOCS_ORIGIN=https://branespace-docs-staging.ivansivak.workers.dev \
+VITE_BRANESPACE_REGISTRY_ORIGIN=https://branespace-registry-staging.ivansivak.workers.dev \
+CLOUDFLARE_ENV=staging CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false \
+WRANGLER_SEND_METRICS=false npm run build:registry
+
+# Run first with --dry-run, then without it. The generated config is already
+# flattened to staging: unset CLOUDFLARE_ENV and do not add --env.
+env -u CLOUDFLARE_ENV CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false \
+WRANGLER_SEND_METRICS=false node node_modules/wrangler/bin/wrangler.js deploy \
+  --config apps/registry/dist/branespace_official_registry/wrangler.json
+```
+
+All ten focused catalog and identity tests passed from `apps/registry`:
+
+```sh
+node --experimental-strip-types --test --test-timeout=60000 \
+  tests/identity.test.ts tests/catalog-query.test.ts
+```
+
+At 09:09 UTC, live HTML, CSS and JavaScript exactly matched the local build.
+Health was `ok`, acquisition was available, the pinned TUF root was unchanged,
+all 48 catalog entries were returned, and anonymous contributor access returned
+401. Browser inspection passed for the live public portal and, using the same
+build with disposable synthetic local data, the signed-in badge, expanded release
+form, submission statuses and validation/review details. No real submission or
+review decision was made. The broader contributor publication suite and release
+qualification were not rerun for this presentation-only deployment.
 
 
 ## Transactional notifications

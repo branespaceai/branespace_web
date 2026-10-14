@@ -66,6 +66,13 @@
   --note-warning-title: #f6dfbd;
   --note-warning-border: rgba(241, 194, 125, 0.26);
   --note-warning-bg: linear-gradient(130deg, rgba(74, 52, 22, 0.42), rgba(10, 19, 32, 0.55));
+  --note-success-icon: #87d9f5;
+  --note-success-border: rgba(135, 217, 245, 0.26);
+  --note-success-bg: linear-gradient(130deg, rgba(20, 60, 80, 0.42), rgba(10, 19, 32, 0.55));
+  --note-danger-icon: #ff9b95;
+  --note-danger-text: #ffd2ce;
+  --note-danger-border: rgba(255, 155, 149, 0.3);
+  --note-danger-bg: linear-gradient(130deg, rgba(110, 28, 36, 0.4), rgba(10, 19, 32, 0.55));
 
   --button-primary-text: #ffffff;
   --button-primary-bg: linear-gradient(145deg, #6c57eb 0%, #5141e6 68%, #4941c8 100%);
@@ -107,6 +114,7 @@
   --glyph-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cdefs%3E%3Cmask id='m'%3E%3Crect width='16' height='16' fill='white'/%3E%3Cpath d='M8 6.1v3.3M8 11.6v.01' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/mask%3E%3C/defs%3E%3Cpath d='M7.13 1.9a1 1 0 0 1 1.74 0l6.1 10.6a1 1 0 0 1-.87 1.5H1.9a1 1 0 0 1-.87-1.5z' fill='black' mask='url(%23m)'/%3E%3C/svg%3E");
   --glyph-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='8.75' fill='none' stroke='black' stroke-width='1.75'/%3E%3Cpath d='M12 11v5.5M12 7.75v.01' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round'/%3E%3C/svg%3E");
   --glyph-warning: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10.3 4.6 3.2 17a2 2 0 0 0 1.7 3h14.2a2 2 0 0 0 1.7-3L13.7 4.6a2 2 0 0 0-3.4 0z' fill='none' stroke='black' stroke-width='1.75' stroke-linejoin='round'/%3E%3Cpath d='M12 9.5v4M12 16.75v.01' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round'/%3E%3C/svg%3E");
+  --glyph-success: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='8.75' fill='none' stroke='black' stroke-width='1.75'/%3E%3Cpath d='m8.25 12.25 2.5 2.5 5-5.25' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 :root[data-theme="light"] {
@@ -160,6 +168,13 @@
   --note-warning-title: #573800;
   --note-warning-border: #f1dcb5;
   --note-warning-bg: linear-gradient(130deg, #fff8ec, #fffcf7);
+  --note-success-icon: #0b86ad;
+  --note-success-border: #c6e8f4;
+  --note-success-bg: linear-gradient(130deg, #effafd, #f8fdff);
+  --note-danger-icon: #c4281f;
+  --note-danger-text: #7a1d16;
+  --note-danger-border: #f3c9c5;
+  --note-danger-bg: linear-gradient(130deg, #fff3f2, #fffafa);
 
   --button-primary-border: #6c57eb;
   --button-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 18px rgba(92, 70, 230, 0.22);
@@ -306,12 +321,13 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .account-link { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border: 1px solid var(--button-secondary-border); border-radius: 10px; background: var(--button-secondary-bg); color: var(--button-secondary-text); font-size: 13.5px; font-weight: 500; white-space: nowrap; transition: border-color .15s, background-color .15s; }
 .account-link:hover { border-color: var(--button-secondary-border-hover); background: var(--button-secondary-bg-hover); }
 .account-link .registry-icon { width: 18px; height: 18px; }
-.account-link.is-authenticated { border-color: var(--accent-line); background: var(--accent-soft); }
+.account-link.is-authenticated { position: relative; padding: 0 14px 0 12px; border-color: var(--accent-line); background: var(--accent-soft); }
 .account-link.is-authenticated:hover { border-color: var(--accent); }
-.account-link-copy { display: grid; gap: 1px; text-align: left; line-height: 1.15; }
-.account-link-copy strong { font-size: 12px; font-weight: 600; }
-.account-link-copy small { font-size: 10px; color: var(--tone-success); }
-.account-session-dot { width: 6px; height: 6px; margin-left: 2px; border-radius: 50%; background: var(--tone-success); }
+.account-link-copy { display: grid; gap: 1px; text-align: left; line-height: 1.2; }
+.account-link-copy strong { color: var(--text); font-size: 12.5px; font-weight: 500; }
+.account-link-copy small { color: var(--muted); font-size: 11px; }
+/* The presence dot sits on the account icon, like a status badge on an avatar. */
+.account-session-dot { position: absolute; top: 8px; left: 24px; width: 8px; height: 8px; border-radius: 50%; background: var(--tone-success); box-shadow: 0 0 0 2px var(--bg); }
 
 /* Shared type and controls ------------------------------------------------ */
 
@@ -379,6 +395,18 @@ p { text-wrap: pretty; }
 .notice.warning { border-color: var(--note-warning-border); background: var(--note-warning-bg); }
 .notice.warning::before { background: var(--note-warning-icon); -webkit-mask-image: var(--glyph-warning); mask-image: var(--glyph-warning); }
 .notice.warning strong { color: var(--note-warning-title); }
+/* A notice written as one paragraph keeps inline links in the text flow instead of a grid row. */
+p.notice { display: block; position: relative; padding-left: 48px; color: var(--text-body); font-size: 14.5px; line-height: 1.65; }
+p.notice::before { position: absolute; top: 17px; left: 16px; margin: 0; }
+.notice[role="status"] { border-color: var(--note-success-border); background: var(--note-success-bg); }
+.notice[role="status"]::before { background: var(--note-success-icon); -webkit-mask-image: var(--glyph-success); mask-image: var(--glyph-success); }
+.content-page .notice ul:not([class]) { margin: 6px 0 0; }
+.content-page .notice ul:not([class]) > li { margin: 6px 0 0; padding-left: 20px; font-size: 14.5px; line-height: 1.6; }
+.content-page .notice ul:not([class]) > li::before { top: .62em; left: 4px; }
+.content-page .notice.warning ul:not([class]) > li::before { background: var(--note-warning-icon); box-shadow: 0 0 0 3px var(--note-warning-border); }
+/* Plain alert paragraphs (sign-in or loading failures) read as a danger notice. */
+.content-page p[role="alert"]:not(.notice) { position: relative; margin: 20px 0; padding: 14px 18px 15px 48px; border: 1px solid var(--note-danger-border); border-radius: var(--radius); background: var(--note-danger-bg); color: var(--note-danger-text); font-size: 14.5px; line-height: 1.6; }
+.content-page p[role="alert"]:not(.notice)::before { content: ""; position: absolute; top: 16px; left: 16px; width: 19px; height: 19px; background: var(--note-danger-icon); -webkit-mask: var(--glyph-warning) center / contain no-repeat; mask: var(--glyph-warning) center / contain no-repeat; }
 .next-links { display: flex; gap: 12px 28px; flex-wrap: wrap; margin-top: 36px; font-size: 15px; }
 .numbered-flow { list-style: none; counter-reset: phase; padding: 0; margin: 24px 0 32px; }
 .numbered-flow li { counter-increment: phase; display: grid; grid-template-columns: 28px 200px minmax(0, 1fr); align-items: baseline; gap: 16px; border-top: 1px solid var(--line); padding: 16px 0; font-size: 15px; }

@@ -175,7 +175,7 @@ export function Dashboard() {
                             {row.metadata.version} · {row.metadata.pluginId}
                           </small>
                         </span>
-                        <span>{row.state.replaceAll('_', ' ')}</span>
+                        <span data-state={row.state}>{row.state.replaceAll('_', ' ')}</span>
                       </button>
                     </li>
                   )}
