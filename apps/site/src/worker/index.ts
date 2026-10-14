@@ -1,6 +1,7 @@
 import comingSoon from './coming-soon.html';
+import { applicationDownload, isDownloadPath, type DownloadEnvironment } from './downloads';
 
-export interface SiteEnvironment {
+export interface SiteEnvironment extends DownloadEnvironment {
   ASSETS: { fetch(request: Request): Promise<Response> };
   SITE_MODE?: string;
 }
@@ -37,6 +38,8 @@ function withoutDocumentCache(response: Response): Response {
 export default {
   async fetch(request: Request, env: SiteEnvironment): Promise<Response> {
     const url = new URL(request.url);
+    // Downloads never pass through presentation gates or the HTML fallback.
+    if (isDownloadPath(url.pathname)) return applicationDownload(request, env);
     // Operational routes are independent of the public presentation. The
     // current site hosts OAuth metadata as an asset; future API handlers belong
     // before this gate. Unknown operational paths remain real 404s.

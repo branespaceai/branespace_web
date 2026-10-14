@@ -242,6 +242,13 @@ not change the separate Docs or Registry workers. See
 [site launch modes](docs/CLOUDFLARE_DEPLOYMENT.md#site-launch-modes) for preview,
 deployment, launch, and rollback commands.
 
+Application download delivery is prepared on isolated Site staging, using its own
+private R2 bucket and exact versioned URLs. The release map is empty while macOS
+signing and notarization are being prepared. Unversioned `/install.sh` requests
+return a plain-text 404. See the
+[download staging runbook](docs/CLOUDFLARE_DEPLOYMENT.md#application-download-staging)
+for storage, publication constraints and focused checks.
+
 ## Architecture
 
 - Four apps in one npm workspace monorepo.

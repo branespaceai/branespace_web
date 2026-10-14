@@ -12,15 +12,15 @@ and have an empty `routes` array. No custom domain or DNS change is needed.
 
 | App | Staging URL | Owned resource |
 | --- | --- | --- |
-| Site | https://branespace-site-staging.ivansivak.workers.dev | Static assets and presentation Worker |
+| Site | https://branespace-site-staging.ivansivak.workers.dev | Static assets, presentation/download Worker, R2 `branespace-app-releases-staging` |
 | Docs | https://branespace-docs-staging.ivansivak.workers.dev | Static assets |
 | Registry | https://branespace-registry-staging.ivansivak.workers.dev | D1 `branespace-registry-staging`, R2 `branespace-registry-packages-staging` |
 | ID | https://branespace-id-staging.ivansivak.workers.dev | D1 `branespace-id-staging` |
 
 The staging Registry D1 ID is `311df6e2-affa-4a6c-ba1a-848b5710e182`.
 The staging ID D1 ID is `5190f168-1726-4818-b819-b2e1521315ce`.
-These databases and the bucket are independent of production and local
-Wrangler state. The R2 bucket has no public bucket access configured.
+These databases and the buckets are independent of production and local
+Wrangler state. Neither R2 bucket has public bucket access configured.
 
 Top-level configurations remain separate production targets: `branespace-site`,
 `branespace-docs`, `branespace-official-registry`, and the planned ID target.
@@ -160,10 +160,10 @@ env -u CLOUDFLARE_ENV node node_modules/wrangler/bin/wrangler.js deploy --config
 ```
 
 Staging Site has `SITE_MODE=live`; the top-level production default remains
-`coming-soon`. The Site Worker handles `/api`, `/oauth`, and `/.well-known`
-before its presentation gate. It serves public client metadata and does not
-proxy Registry or Core. Site pages recheck presentation mode; normal assets use
-Cloudflare asset caching.
+`coming-soon`. The Site Worker handles `/api`, `/oauth`, `/.well-known` and the
+reserved download paths before its presentation gate. It serves public client
+metadata and does not proxy Registry or Core. Site pages recheck presentation
+mode; normal assets use Cloudflare asset caching.
 
 Verify each homepage and assets, Docs deep links and runtime canonical URLs,
 and cross-app navigation staying on the staging origins. Check ID `/health`
@@ -190,3 +190,86 @@ Record deployment versions and read-only resource checks privately. Compare the
 existing production `branespace-site` deployment metadata with the pre-action
 baseline. Staging changes must leave that Worker and all `*.branespace.ai`
 routes unchanged. These checks are focused R&D evidence, not a release gate.
+
+## Application download staging
+
+The Site Worker has a separate `APPLICATION_RELEASES` R2 binding for application
+delivery. Registry package storage and plugin publication have no binding to it.
+The checked-in staging configuration advertises **no application release**;
+production has neither the new bucket binding nor a download map. A successful
+staging deployment is not evidence that a signed macOS app is ready to install.
+
+`APPLICATION_DOWNLOADS` is a bounded JSON deployment variable. Its current value
+is `{"schemaVersion":1,"files":[]}`. Each future entry has exactly `path`, `sha256`
+(64 lowercase hexadecimal characters), and `size` (positive byte count). Accepted
+paths are exact coordinates:
+
+```text
+/downloads/<version>/macos-<os-version>/<arm64|x86_64>/<build>/Branespace.dmg
+/downloads/<version>/macos-<os-version>/<arm64|x86_64>/<build>/install.sh
+```
+
+These coordinates project the existing Core release identity; they do not
+establish new compatibility or signing authority. The handler derives the R2 key
+`sha256/<sha256>` and only calls `get` or `head`. It serves an object only when its
+stored R2 SHA-256 and size match the map. Responses stream the complete object
+with a digest ETag, explicit length/type, attachment disposition, `nosniff`, and
+immutable caching. There is no range/resume support, latest-version redirect,
+arbitrary bucket-key lookup or HTTP upload endpoint. Only GET and HEAD are allowed.
+
+Unmapped download paths, including `/install.sh`, `/script.sh`, `/install.ps1`
+and `/downloads/latest/...`, return a plain-text 404 even for browser navigation.
+A malformed map or a mapped missing/mismatched object returns a non-cacheable
+503. No download failure falls through to the holding page or SPA HTML.
+
+Future publication must finish signing/notarization and final-byte hashing first,
+upload with R2's `sha256` verification and an absent-key condition, verify the
+stored object, then add its reviewed mapping. Refuse changed bytes at an existing
+release coordinate. The handler enforces mapped-byte consistency, not operator
+immutability: an R2 administrator can still replace/delete objects, and a Worker
+administrator can replace its map or code. Publication automation and release
+qualification remain unfinished. Do not use a plain object upload that omits the
+stored SHA-256. See [R2 checksums and conditional puts](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/).
+
+Before future deployments, compare the active mapping with the intended one.
+Do not overwrite a nonempty active release map with the initial empty default.
+Do not share application write credentials with plugin publishers or expose
+the bucket through a public R2 domain.
+
+Focused checks from the monorepo root:
+
+```bash
+node --test apps/site/tests/launch-mode.test.cjs
+./node_modules/.bin/tsc --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler --skipLibCheck apps/site/src/worker/index.ts apps/site/src/worker/downloads.ts apps/site/src/worker/html.d.ts
+node apps/site/scripts/verify-downloads.mjs
+```
+
+The last command uses disposable local R2 only. It checks conditional replacement
+refusal, rejection of a false checksum, checksum/stream roundtrip, HEAD metadata
+and a removed object's failure response. It creates no application or release.
+
+### Delivery rehearsal on 2026-10-14
+
+All 18 focused tests and the strict Worker typecheck passed. The local R2 checks
+passed, followed by a remote rehearsal with 95 bytes of explicitly inert text.
+Cloudflare refused conditional replacement of that object. GET, HEAD and a full
+response to a Range request returned the expected size, digest and headers;
+POST returned 405, while unknown/query download paths returned plain-text 404s.
+
+The final staging version is `4042b868-2cef-41c1-84eb-d9f6629d5f44`, with an empty
+download map. The fixture mapping and its owned R2 object were removed after
+the rehearsal. No application installer was published or executed. Evidence is
+retained privately at `/private/tmp/branespace-download-staging-20261014/`.
+
+This Worker-only deployment retained the already deployed site assets using
+Cloudflare's [multipart `keep_assets` option](https://developers.cloudflare.com/workers/configuration/multipart-upload-metadata/).
+Staging homepage and OAuth metadata hashes stayed identical. Production's
+deployment and homepage hash also stayed identical. Uncommitted frontend design
+work was excluded by working from a separate Git checkout. No full frontend build,
+signed application acceptance or release qualification was run for this slice.
+
+Scoped structure checks passed for Worker source (4 entries), Site tests (15)
+and scripts (2), with all source files below 1,000 lines. Existing parent layout
+violations remain unchanged: `apps/site` has 16 entries and mixes files/directories,
+and `apps/site/src` also mixes them. This slice does not establish repository-wide
+structural compliance or reorganize unrelated frontend work. Diff checks passed.

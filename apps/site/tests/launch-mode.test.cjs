@@ -8,9 +8,11 @@ const { load } = require('./load-typescript.cjs');
 const root = path.resolve(__dirname, '..');
 const comingSoon = fs.readFileSync(path.join(root, 'src/worker/coming-soon.html'), 'utf8');
 const metadata = fs.readFileSync(path.join(root, 'public/oauth/client-metadata.json'), 'utf8');
+const downloads = load('src/worker/downloads.ts', { Request, Response });
 const worker = load('src/worker/index.ts', {
   Request, Response,
   require(name) {
+    if (name === './downloads') return downloads;
     assert.equal(name, './coming-soon.html');
     return { default: comingSoon };
   },
@@ -140,4 +142,157 @@ test('deployment always runs the worker before assets and has no global SPA fall
   assert.equal(config.assets.run_worker_first, true);
   assert.equal(config.assets.not_found_handling, 'none');
   assert.equal(config.vars.SITE_MODE, 'coming-soon');
+});
+
+const imagePath = '/downloads/0.1.0rc1/macos-27.0.1/arm64/17/Branespace.dmg';
+const installerPath = '/downloads/0.1.0rc1/macos-27.0.1/arm64/17/install.sh';
+const payload = Buffer.from('Inert delivery fixture. No application code.\n');
+const digest = createHash('sha256').update(payload).digest('hex');
+
+function downloadEnvironment(route = imagePath) {
+  const env = environment('live');
+  env.storageCalls = [];
+  env.APPLICATION_DOWNLOADS = JSON.stringify({
+    schemaVersion: 1, files: [{ path: route, sha256: digest, size: payload.length }],
+  });
+  env.object = {
+    size: payload.length,
+    checksums: { sha256: Uint8Array.from(Buffer.from(digest, 'hex')).buffer },
+  };
+  env.APPLICATION_RELEASES = {
+    async head(key) { env.storageCalls.push(['head', key]); return env.object; },
+    async get(key) {
+      env.storageCalls.push(['get', key]);
+      return env.object && { ...env.object, body: new Response(payload).body };
+    },
+  };
+  return env;
+}
+
+test('unavailable installer paths never return a holding page or SPA HTML', async () => {
+  for (const mode of ['coming-soon', 'live', undefined]) {
+    const env = environment(mode);
+    for (const route of ['/install.sh', '/script.sh', '/install.ps1', '/install', '/install/missing',
+      '/downloads', '/downloads/', '/downloads/latest/install.sh', imagePath]) {
+      const response = await worker.fetch(page(route), env);
+      assert.equal(response.status, 404, route);
+      assert.equal(response.headers.get('Content-Type'), 'text/plain; charset=utf-8');
+      assert.equal(response.headers.get('Cache-Control'), 'no-store');
+      assert.doesNotMatch(await response.text(), /<html/i);
+    }
+    assert.equal(env.calls.length, 0);
+  }
+});
+
+test('mapped downloads stream exact bytes from a content-addressed key in either presentation mode', async () => {
+  for (const mode of ['coming-soon', 'live']) {
+    const env = downloadEnvironment();
+    env.SITE_MODE = mode;
+    const response = await worker.fetch(page(imagePath), env);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Content-Type'), 'application/x-apple-diskimage');
+    assert.equal(response.headers.get('Content-Length'), String(payload.length));
+    assert.equal(response.headers.get('Content-Disposition'), 'attachment; filename="Branespace.dmg"');
+    assert.equal(response.headers.get('ETag'), `"sha256:${digest}"`);
+    assert.match(response.headers.get('Cache-Control'), /immutable/);
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(response.headers.get('Accept-Ranges'), 'none');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), payload);
+    assert.deepEqual(env.storageCalls, [['get', `sha256/${digest}`]]);
+    assert.equal(env.calls.length, 0);
+  }
+});
+
+test('installer bytes are downloadable plain text and HEAD never opens a body', async () => {
+  const env = downloadEnvironment(installerPath);
+  const get = await worker.fetch(page(installerPath), env);
+  assert.equal(get.headers.get('Content-Type'), 'text/plain; charset=utf-8');
+  assert.equal(get.headers.get('Content-Disposition'), 'attachment; filename="install.sh"');
+  const head = await worker.fetch(page(installerPath, 'HEAD'), env);
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('Content-Length'), String(payload.length));
+  assert.equal(await head.text(), '');
+  assert.deepEqual(env.storageCalls.at(-1), ['head', `sha256/${digest}`]);
+});
+
+test('the download surface never admits writes or arbitrary object queries', async () => {
+  const env = downloadEnvironment();
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+    const response = await worker.fetch(page(imagePath, method), env);
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get('Allow'), 'GET, HEAD');
+  }
+  for (const route of [imagePath + '?key=private', '/downloads/sha256/' + digest,
+    imagePath.replace('Branespace.dmg', 'other.dmg')]) {
+    assert.equal((await worker.fetch(page(route), env)).status, 404);
+  }
+  assert.deepEqual(env.storageCalls, []);
+});
+
+test('missing storage or mapped objects fail closed without disclosing internal errors', async () => {
+  for (const fault of ['binding', 'object', 'throw']) {
+    const env = downloadEnvironment();
+    if (fault === 'binding') delete env.APPLICATION_RELEASES;
+    if (fault === 'object') env.object = null;
+    if (fault === 'throw') env.APPLICATION_RELEASES.get = async () => { throw new Error('private detail'); };
+    const response = await worker.fetch(page(imagePath), env);
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.doesNotMatch(await response.text(), /private detail/);
+    assert.equal(env.calls.length, 0);
+  }
+});
+
+test('changed size, missing checksum or wrong stored checksum cannot serve an advertised file', async () => {
+  for (const fault of ['size', 'missing', 'changed']) {
+    const env = downloadEnvironment();
+    if (fault === 'size') env.object.size += 1;
+    if (fault === 'missing') env.object.checksums = {};
+    if (fault === 'changed') env.object.checksums.sha256 = new Uint8Array(32).buffer;
+    let canceled = false;
+    env.APPLICATION_RELEASES.get = async () => ({
+      ...env.object, body: new ReadableStream({ cancel() { canceled = true; } }),
+    });
+    const response = await worker.fetch(page(imagePath), env);
+    assert.equal(response.status, 503);
+    assert.equal(canceled, true);
+  }
+});
+
+test('invalid, ambiguous and unversioned maps cannot expose storage', async () => {
+  const valid = { path: imagePath, sha256: digest, size: payload.length };
+  for (const files of [
+    [valid, valid], [{ ...valid, path: '/downloads/latest/Branespace.dmg' }],
+    [{ ...valid, path: imagePath.replace('/arm64/', '/../../') }],
+    [{ ...valid, key: 'arbitrary/private/key' }], [{ ...valid, sha256: 'unbound' }],
+    [{ ...valid, size: 0 }], [{ ...valid, size: 2 * 1024 ** 3 + 1 }],
+  ]) {
+    const env = downloadEnvironment();
+    env.APPLICATION_DOWNLOADS = JSON.stringify({ schemaVersion: 1, files });
+    assert.equal((await worker.fetch(page(imagePath), env)).status, 503);
+    assert.deepEqual(env.storageCalls, []);
+  }
+  const env = downloadEnvironment();
+  env.APPLICATION_DOWNLOADS = '{broken';
+  assert.equal((await worker.fetch(page(imagePath), env)).status, 503);
+  assert.deepEqual(env.storageCalls, []);
+});
+
+test('range requests get a complete response without implying resume support', async () => {
+  const request = new Request(`https://branespace.ai${imagePath}`, { headers: { Range: 'bytes=1-4' } });
+  const response = await worker.fetch(request, downloadEnvironment());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Content-Range'), null);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), payload);
+});
+
+test('application storage is staging-only and no release is advertised before signing', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'wrangler.jsonc'), 'utf8'));
+  assert.equal(config.r2_buckets, undefined);
+  assert.equal(config.vars.APPLICATION_DOWNLOADS, undefined);
+  assert.deepEqual(config.env.staging.r2_buckets, [{
+    binding: 'APPLICATION_RELEASES', bucket_name: 'branespace-app-releases-staging',
+  }]);
+  assert.deepEqual(JSON.parse(config.env.staging.vars.APPLICATION_DOWNLOADS), { schemaVersion: 1, files: [] });
+  assert.deepEqual(config.env.staging.routes, []);
 });

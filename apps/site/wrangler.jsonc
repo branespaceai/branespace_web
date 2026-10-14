@@ -29,8 +29,15 @@
       "preview_urls": false,
       "routes": [],
       "vars": {
-        "SITE_MODE": "live"
-      }
+        "SITE_MODE": "live",
+        "APPLICATION_DOWNLOADS": "{\"schemaVersion\":1,\"files\":[]}"
+      },
+      "r2_buckets": [
+        {
+          "binding": "APPLICATION_RELEASES",
+          "bucket_name": "branespace-app-releases-staging"
+        }
+      ]
     }
   }
 }
