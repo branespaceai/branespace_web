@@ -98,7 +98,7 @@ or production rollout is implied.
 
 ## Staging R&D observations — 2026-10-14
 
-ID version `b7881aa5-faa2-4b15-8857-11fa70cdc28d` and Registry version
+ID version `e34f1bd4-6a07-4f13-825d-2e0280a6ed7e` and Registry version
 `dc1a480e-9b93-45aa-99cb-062555003fa8` are deployed to their staging Workers.
 D1 migrations ID 0002 and Registry 0008 are applied. The existing confidential
 Registry client was updated explicitly to `openid email`, preserving its client
@@ -129,6 +129,34 @@ Focused checks in this implementation pass:
 - `git diff --check` passed in Core and Web; changed source stayed within the
   existing file/directory limits and contained no pasted email API token.
 
+The refreshed ID design was deployed on 2026-10-14 at approximately 00:00 UTC
+with the existing staging issuer, D1 database and native email binding. The new
+header, brand artwork and light/dark/system theme controls are live. Staging
+HTML, CSS, main JavaScript and theme initializer matched the exact local build;
+health, enrollment, anonymous session and OIDC discovery reads returned 200.
+The browser showed the new signup, sign-in and registration confirmation pages;
+light/system theme switching worked without console errors. No new live account or email was
+created by this design check.
+
+Commands for this deployment check:
+
+```sh
+VITE_BRANESPACE_SITE_ORIGIN=https://branespace-site-staging.ivansivak.workers.dev \
+VITE_BRANESPACE_REGISTRY_ORIGIN=https://branespace-registry-staging.ivansivak.workers.dev \
+npm run build:id
+# Run from apps/id; migration fixtures are relative to that directory.
+node --experimental-strip-types --test --test-timeout=60000 \
+  tests/protocol.test.ts tests/consent.test.ts
+# Run from the repository root, first with --dry-run and then without it.
+env -u CLOUDFLARE_ENV CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false \
+WRANGLER_SEND_METRICS=false node node_modules/wrangler/bin/wrangler.js deploy \
+  --config apps/id/infra/cloudflareWorkers/wrangler.jsonc --env staging
+```
+
+The build/typecheck, dry run, deployment and all eight selected tests passed.
+An initial test invocation from the repository root could not resolve a migration
+fixture; rerunning from the documented app directory passed without source edits.
+
 The broader Core project-metadata selection exposed four failures and one error
 in unchanged baseline files: ADR-133/175 section contracts and qualified
 server/developer dependency bounds. These are not fixed or qualified by this
@@ -150,4 +178,66 @@ disposable publication proof does not establish that Cloudflare is polling it.
 Inspect Cloudflare Trigger Events/platform scheduling before relying on automatic
 Registry notification or publication. Do not replay uncertain sends or publish
 through an alternate signing path to work around this observation. The owner
-has been asked to check the dashboard for a warning or disabled state.
+confirmed both dashboard cron entries with no warning or disabled state. The
+empty queue-consumer and inbound-email sections are unrelated to scheduled
+execution and outbound mail.
+
+At 2026-10-13 23:57 UTC, only the two staging cron registrations were removed and
+recreated once, with each deletion and restoration read back successfully:
+
+- `branespace-registry-staging`: `*/5 * * * *`, recreated
+  `2026-10-13T23:57:15.915272Z`.
+- `branespace-registry-signer-staging`:
+  `2,7,12,17,22,27,32,37,42,47,52,57 * * * *`, recreated
+  `2026-10-13T23:57:21.583338Z`.
+
+Worker versions, signing custody, application databases and buckets were not
+changed by this operation. Cloudflare documents
+[up to 15 minutes of trigger propagation](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
+Configuration remained stable through that window and the next five-minute
+cycle. At 2026-10-14 00:18:10 UTC, neither Worker had a scheduled-run record and
+the obsolete invitation remained `queued`, with no receipt or timestamp change.
+The nine-minute and final five-minute live tails saw four HTTP invocations and
+zero scheduled events in total. The final tail covered the 00:15 Registry tick
+and 00:17 signer tick. Three other Workers in the same account recorded
+successful 00:15 invocations. Readback confirmed both schedules and Worker code
+versions were unchanged throughout the observation.
+
+The one-time trigger recreation did not restore execution. The available APIs
+show no application invocation failure to fix; they do not expose the scheduler
+assignment itself. Automatic notification and publication remain unverified and
+not operationally ready. Retain the original schedules and escalate the dispatch
+problem to Cloudflare instead of adding an alternate publication path.
+
+
+### Cloudflare support draft (not sent)
+
+Subject: Two saved Worker cron schedules never dispatch; other account cron jobs run
+
+Account: `ac41b93d510977ab50ab06e6d28535ce`.
+
+Affected Workers:
+
+- `branespace-registry-staging`, deployed version
+  `dc1a480e-9b93-45aa-99cb-062555003fa8`, cron `*/5 * * * *`.
+- `branespace-registry-signer-staging`, deployed version
+  `4b04e12c-e1e1-4851-9126-6f80774fd853`, cron
+  `2,7,12,17,22,27,32,37,42,47,52,57 * * * *`.
+
+Both scripts expose `fetch` and `scheduled` handlers, use the account's standard
+usage model, have no custom runtime limits, and appear correctly in dashboard
+Trigger Events with no warning. Their Cloudflare default environment is named
+`production`; these are dedicated staging services with staging resources.
+
+The original schedules existed from 2026-10-13 22:15/22:18 UTC. The schedules API
+continually returned them, but `workersInvocationsScheduled` returned no records
+for either script from 22:00 UTC onward. One controlled delete/readback/recreate
+at 23:57 UTC, followed by more than 20 minutes of stable configuration, made no
+difference. Latest verification: 2026-10-14 00:18:10 UTC. Other Workers in the same
+account recorded successful 00:15 cron runs. Live tails also received no cron
+events; the public Registry Worker served successful HTTP requests during the
+observation. A pending D1 outbox row was untouched throughout.
+
+Please investigate effective scheduler registration and dispatch for these two
+Workers. The application exposes no public manual signing or mail-dispatch route.
+No credential, message body or recipient details are included in this report.

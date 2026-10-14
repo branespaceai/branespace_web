@@ -140,11 +140,15 @@ TUF root, exact deployed asset/helper bytes, and 401 for anonymous contributor
 access. The portal redirects to the configured staging braneID sign-in page.
 No live community submission was published: the complete publication and Core
 installation proof uses disposable local infrastructure, as described above.
-Production was not deployed. Automatic Cloudflare cron execution remains an
-open staging observation: schedules and handlers are configured, but no Registry
-run records or live notification receipt have been observed. See the
+Production was not deployed. Automatic Cloudflare cron execution remains blocked
+as of 2026-10-14 00:18 UTC. Both triggers were recreated once and observed through
+the documented propagation window and next five-minute cycle; neither produced
+scheduled events, and the invitation outbox remained untouched. The dashboard and
+API show correct schedules and handlers. See the
 [enrollment runbook](../../id/docs/ENROLLMENT.md#open-staging-scheduler-observation)
-for the exact evidence and remaining check.
+for exact evidence and the prepared Cloudflare support draft. Automatic Registry
+notifications and publication are not operationally ready until live dispatch is
+confirmed.
 
 
 ## Transactional notifications
