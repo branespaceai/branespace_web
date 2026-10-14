@@ -2,6 +2,8 @@ import { render } from 'solid-js/web';
 import { createResource, createSignal, For, Show } from 'solid-js';
 import { auth } from './client';
 import { EnrollmentForms } from './enrollment';
+import { IdHeader } from './Header';
+import { initTheme } from './theme';
 import { BRAND } from '@branespace/brand';
 import './style.css';
 
@@ -126,9 +128,6 @@ function App() {
   }
   return (
     <main>
-      <a class="brand" href={siteOrigin}>
-        brane<span>ID</span>
-      </a>
       <Show when={!session().isPending} fallback={<p>Loading your session…</p>}>
         <Show
           when={session().data?.user && window.location.pathname !== '/reset-password'}
@@ -165,7 +164,7 @@ function App() {
                     )}
                   </For>
                 </Show>
-                <button disabled={busy()} onClick={() => void signOut()}>
+                <button class="secondary" disabled={busy()} onClick={() => void signOut()}>
                   Sign out
                 </button>
               </>
@@ -214,4 +213,13 @@ function App() {
     </main>
   );
 }
-render(() => <App />, document.getElementById('root')!);
+initTheme();
+render(
+  () => (
+    <>
+      <IdHeader home={siteOrigin} />
+      <App />
+    </>
+  ),
+  document.getElementById('root')!,
+);
