@@ -223,3 +223,79 @@ delivery/bounce diagnostics. No user-triggered arbitrary-recipient mail API exis
 Private issuers and senders remain explicitly configured. Node ID supports a
 private TLS SMTP relay, but a non-Cloudflare Registry runtime and its mail adapter
 remain unfinished; this hosted implementation does not assert enterprise parity.
+
+## Catalog protocol repair — 2026-10-16
+
+Core's actual read client rejected the staging catalog because the publication
+writer retained underscores in 14 plugin slugs. The public grammar permits
+lowercase alphanumeric segments separated by single hyphens. Publication now
+normalizes those segments and refuses collisions before committing. Migration
+`0009_canonical_plugin_slugs.sql` repairs only the old writer's derived slugs,
+with the existing unique constraint protecting other identities; triggers reject
+future noncanonical writes. Exact legacy spellings still resolve to the same
+plugin and its canonical page. Plugin identity and signed release coordinates
+are unchanged. The unrelated draft install-intent example and its verifier now
+reflect the already implemented `local_installation_required` response.
+
+Source `255fe93` was deployed to the staging targets only:
+
+- Registry: `29f3bc93-5ce4-4d29-91f7-6158b5e5aa34`;
+- private signer: `cb049bb4-eb7f-4e08-bf89-d2fc96c554d8`;
+- D1: `311df6e2-affa-4a6c-ba1a-848b5710e182`, migration 0009 applied.
+
+The normal staging build/dry-run/deploy procedure above was used for Registry;
+the signer uses `apps/registry/workflows/release-signer.staging.jsonc`. Both
+configurations retained their staging bindings, signing-root pin and routes.
+The migration was applied with:
+
+```sh
+node node_modules/wrangler/bin/wrangler.js d1 migrations apply REGISTRY_DB --remote --config apps/registry/wrangler.jsonc --env staging
+```
+
+Focused verification passed:
+
+```sh
+npm run test:catalog --workspace @branespace/registry
+npm run typecheck:registry
+npm run verify:core-metadata --workspace @branespace/registry
+npm run test:contributors --workspace @branespace/registry
+```
+
+These are 12 catalog/publication tests, four contributor/notification tests,
+Registry typechecking and the complete existing metadata-contract verifier.
+The new tests use disposable signing keys, actual publication handlers and SQLite
+migrations; they exercise legacy links, duplicate normalized identities, occupied
+slugs and collision rollback. The first test harness lacked Wrangler's migration
+bookkeeping table; that fixture was corrected. The broader verifier initially
+failed on stale health/install-intent expectations, which were updated to the
+existing contract without relaxing parsing or signature checks.
+
+At 04:41–04:42 UTC, the isolated Core checkout at `989a9866` successfully parsed
+all 48 advertised catalog entries, refreshed the pinned TUF metadata, and verified
+every advertised release descriptor and package archive: 17,387,151 package bytes
+in 37.492 seconds. No plugin was installed, imported or activated. This verifies
+advertised-byte availability/integrity, not every plugin's runtime compatibility.
+The read-only rehearsal command was:
+
+```sh
+PYTHONPATH=/Users/ivansivak/.codex/worktrees/windows-desktop-inputs/branespace /Users/ivansivak/dev/projects/branespace/.venv/bin/python -B /private/tmp/branespace-staging-catalog-check-fixed-slugs-20261016.py
+```
+
+Private disposable report:
+`/private/tmp/branespace-staging-catalog-20261016-uv_yxy3f/report.json`, SHA-256
+`e7bb0a0cfd4f369b7ddfa5bc508580daa3c3f821ac43dbb7de3b0ad26dbb98b9`.
+The pre-repair failure remains at
+`/private/tmp/branespace-staging-catalog-20261016-6p5oitfk/report.json`.
+
+Remote readback confirmed exactly 14 slug-only changes among 54 stored plugin
+rows. All 56 release rows and 96 signed target records were identical before and
+after repair. All 14 previous API links and HTML pages resolve correctly; HTML
+advertises the corrected canonical URL. That check is retained in
+`/private/tmp/branespace-registry-alias-check-20261016.json`. Its first harness
+correctly failed when the JSON-only Core transport was used for HTML; page checks
+then used ordinary bounded HTTPS. No transport restriction was changed.
+
+Changed Worker, test, migration and script directories pass the scoped structure
+checks. This is focused R&D evidence; native plugin execution, the rest of the
+local plugin catalog, automatic cron delivery and release qualification were not
+established by this repair. No production Worker or domain was deployed.
