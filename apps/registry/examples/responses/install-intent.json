@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "local_installation_required",
+    "message": "Install this release in your local Branespace instance after confirming this registry signing root. The public website cannot authorize a local installation."
+  }
+}

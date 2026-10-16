@@ -231,13 +231,15 @@ assert.deepEqual(Object.keys(healthResult.body).sort(), [
   'acquisitionAvailable',
   'catalogMetadata',
   'registryId',
+  'rootSha256',
   'status',
   'timestamp',
 ]);
+assert.equal(healthResult.body.rootSha256, null);
 
 const installResult = await fetchJson('/api/registry/v1/plugins/com.example.simple-crm/install-intent');
 assert.equal(installResult.response.status, 501);
-assert.equal(installResult.body.error.code, 'plugin_acquisition_unavailable');
+assert.equal(installResult.body.error.code, 'local_installation_required');
 
 const originalConsoleError = console.error;
 console.error = () => {};
@@ -302,9 +304,9 @@ const schemaBuilt = await readFile(resolve(registryRoot, 'dist/client/schemas/re
 assert.equal(schemaPublic, schemaSource);
 assert.equal(schemaBuilt, schemaSource);
 JSON.parse(schemaSource);
-const disabledIntent = JSON.parse(await readFile(resolve(registryRoot, 'examples/install-intent.json'), 'utf8'));
+const disabledIntent = JSON.parse(await readFile(resolve(registryRoot, 'examples/responses/install-intent.json'), 'utf8'));
 assert.deepEqual(Object.keys(disabledIntent), ['error']);
-assert.equal(disabledIntent.error.code, 'plugin_acquisition_unavailable');
+assert.equal(disabledIntent.error.code, 'local_installation_required');
 const installIntentSchemaSource = JSON.parse(await readFile(
   resolve(repositoryRoot, 'packages/registry-contracts/schemas/install-intent.schema.json'),
   'utf8',
@@ -325,7 +327,6 @@ const getStartedSource = await readFile(resolve(registryRoot, 'src/pages/GetStar
 for (const executablePlaceholder of [/curl\s/iu, /\birm\b/iu, /\biex\b/iu, /docker\s+run/iu, /:latest\b/iu]) {
   assert.doesNotMatch(getStartedSource, executablePlaceholder);
 }
-assert.match(getStartedSource, /Installation commands are intentionally withheld/u);
 
 const seed = SEED_PLUGINS[0];
 const publishedVersion = seed.versions[0];

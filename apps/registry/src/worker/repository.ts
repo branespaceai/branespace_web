@@ -23,6 +23,7 @@ import type {
   PublisherSummary,
 } from '@branespace/registry-contracts';
 import type { D1DatabaseLike } from './env';
+import { resolveLegacyPluginSlug } from './catalog-slugs';
 
 type RegistryDataSource = 'd1' | 'static';
 
@@ -435,6 +436,7 @@ export class RegistryRepository {
 
     try {
       await this.#ensureD1Ready();
+      idOrSlug = await resolveLegacyPluginSlug(this.#db!, idOrSlug);
       const row = await this.#db!.prepare(`
         SELECT
           p.*,
@@ -630,6 +632,7 @@ export class RegistryRepository {
 
     try {
       await this.#ensureD1Ready();
+      idOrSlug = await resolveLegacyPluginSlug(this.#db!, idOrSlug);
       const row = await this.#db!.prepare(`
         SELECT
           p.id AS plugin_id,

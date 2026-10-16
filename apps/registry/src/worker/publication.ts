@@ -1,4 +1,5 @@
 import type { D1PreparedStatementLike, RegistryEnv } from './env';
+import { pluginSlug } from './catalog-slugs';
 import { bounded, canonical, checked, hash, head, MAX_OBJECT, metadataSet, objectBytes,
   objectKey, putObject, sha, type Metadata, type PublicationHead, type Role, type Target } from './publication_store';
 
@@ -96,6 +97,7 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
     ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name,description=excluded.description,
     source_profile_url=excluded.source_profile_url,updated_at=excluded.updated_at`).bind(now, now));
   const seen = new Set<string>();
+  const slugs = new Set<string>();
   for (const listing of input.releases) {
     exact(listing, 'releaseSha256 manifest summary description category');
     const releaseRaw = await objectBytes(env, sha(listing.releaseSha256), 1_048_576);
@@ -130,7 +132,12 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
       .first<{ publisher_id: string; status: string }>();
     checked(!publisher || publisher.publisher_id === publisherId || (!community && publisher.status === 'quarantined'));
     const compatibility = canonical({ kernel: release.compatibility.coreVersion, platforms: release.compatibility.platforms });
-    const slug = release.pluginId.replaceAll('.', '-');
+    const slug = pluginSlug(release.pluginId);
+    checked(!slugs.has(slug), 'Plugin identities produce a duplicate catalog slug.');
+    slugs.add(slug);
+    const occupied = await db.prepare('SELECT id FROM plugins WHERE slug=? AND id<>?')
+      .bind(slug, release.pluginId).first<{ id: string }>();
+    checked(!occupied, 'Catalog slug already belongs to another plugin.');
     additions.push(db.prepare(`INSERT INTO plugins(id,slug,publisher_id,display_name,summary,description,trust_mode,verification,
       current_version,release_channel,license_spdx,source_repository_url,icon_url,compatibility_json,tags_json,screenshots_json,
       featured,official,status,search_text,created_at,updated_at) VALUES (?,?,?,?,?,?,'trusted-native',?,?,'alpha',?,?,?,?,'[]','[]',0,?,'published',?,?,?)
