@@ -39,7 +39,7 @@ const textTransformManifest = `{
 export const sdkToday: DocPage = {
   slug: 'sdk-today',
   title: 'Plugin SDK today',
-  summary: 'The current SDK is a set of exact contracts and host protocols—not one broad framework package.',
+  summary: 'The current SDK is a set of exact contracts and host protocols, not one broad framework package.',
   availability: 'source',
   blocks: [
     {
@@ -224,7 +224,7 @@ export const pluginAnatomy: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'Pass the catalog directory—not the individual plugin directory—as --plugin-source-root. Discovery reads root/*/plugin.json as inert data and does not import Python.',
+      text: 'Pass the catalog directory—not the individual plugin directory, as --plugin-source-root. Discovery reads root/*/plugin.json as inert data and does not import Python.',
     },
     { type: 'heading', level: 2, text: 'Current manifest' },
     { type: 'code', language: 'json', code: textTransformManifest },
@@ -458,7 +458,7 @@ from branespace.plugin_api.runtime.provider_failure_v1 import (...)`,
     },
     {
       type: 'paragraph',
-      text: 'Image generation and Web search are separate high-risk capabilities. A provider registers its handler and exact contract sidecar, then declares its provider class, egress class, optional connection type, and closed provider options through the host-supplied context. Cloud credentials belong to connection secret references—not the manifest, settings, request, or provider option list.',
+      text: 'Image generation and Web search are separate high-risk capabilities. A provider registers its handler and exact contract sidecar, then declares its provider class, egress class, optional connection type, and closed provider options through the host-supplied context. Cloud credentials belong to connection secret references, not the manifest, settings, request, or provider option list.',
     },
     {
       type: 'note',

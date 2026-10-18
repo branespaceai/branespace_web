@@ -4,7 +4,7 @@ import { usePageMeta } from '../lib/meta';
 import { useAccountSession } from '../components/AccountSession';
 
 export function AccountPage() {
-  usePageMeta(() => ({ title: 'braneID — branespace', description: 'Optional braneID sign-in for the registry.' }));
+  usePageMeta(() => ({ title: 'braneID: branespace', description: 'Optional braneID sign-in for the registry.' }));
   const session = useAccountSession();
   return (
     <section class="content-page page-width narrow-page">

@@ -12,7 +12,7 @@ export function PublisherPage() {
   const [data, { refetch }] = createResource(() => params.slug, (slug: string) => registryApi.getPublisher(slug));
 
   usePageMeta(() => ({
-    title: !data.error && data() ? `${data()!.publisher.displayName} — branespace Publisher` : 'Publisher — branespace',
+    title: !data.error && data() ? `${data()!.publisher.displayName}: branespace publisher` : 'Publisher - branespace',
     description: (!data.error && data()?.publisher.description) || 'Publisher profile in the branespace Registry.',
   }));
 

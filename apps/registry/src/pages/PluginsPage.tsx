@@ -23,7 +23,7 @@ export function PluginsPage() {
   const retry = () => { refetchCategories(); refetch(); };
 
   usePageMeta(() => ({
-    title: home() ? 'branespace Registry — Discover plugins' : 'Browse plugins — branespace Registry',
+    title: home() ? 'branespace registry - discover plugins' : 'Browse plugins - branespace registry',
     description: 'Discover plugins for models, agents, memory, tools and more. Explore publishers, capabilities and release details in the branespace Registry.',
   }));
 

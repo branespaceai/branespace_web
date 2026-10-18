@@ -23,7 +23,7 @@ const SERVICES: { icon: IconName; title: string; copy: string; hash: string }[] 
 ];
 
 export function HomePage(props: HomePageProps) {
-  usePageMeta(() => ({ title: 'branespace — Modular Intelligence. Unified Experience.', description: HERO_COPY, path: '/' }));
+  usePageMeta(() => ({ title: 'branespace: modular intelligence, unified experience.', description: HERO_COPY, path: '/' }));
   let home!: HTMLDivElement;
   let contentColumn!: HTMLDivElement;
   const [category, setCategory] = createSignal<string>('');
@@ -61,7 +61,7 @@ export function HomePage(props: HomePageProps) {
       <div class="principle-grid page-width">
         <div class="section-copy">
           <h2 id="principle-title">One persistent space.<br /><span>Replaceable capabilities.</span></h2>
-          <p>Conversations, artifacts and agentic work belong to your space—not to a single model or application. The intelligence can change. Your context remains.</p>
+          <p>Conversations, artifacts and agentic work belong to your space, not to a single model or application. The intelligence can change. Your context remains.</p>
           <a class="text-link" href={`${SITE.docsOrigin}/`}>Explore the architecture <Icon name="arrow" /></a>
         </div>
         <SpaceStack />
@@ -131,7 +131,7 @@ export function HomePage(props: HomePageProps) {
       <div class="closing-content page-width">
         <h2 id="closing-title">Build your<br /><span>next chapter.</span></h2>
         <p class="closing-lead">Intelligence will evolve.<br />Your world should evolve with it.</p>
-        <p class="closing-body">We cannot predict every model, application or way of working that comes next. We can build a foundation that leaves room for them—while preserving the identity, relationships and history of the work that matters to you.</p>
+        <p class="closing-body">We cannot predict every model, application or way of working that comes next. We can build a foundation that leaves room for them, while preserving the identity, relationships and history of the work that matters to you.</p>
         <div class="closing-actions">
           <A class="button button-primary" href="/get-started">Explore the source <Icon name="arrow" /></A>
           <a class="text-link" href={SITE.githubUrl} target="_blank" rel="noreferrer">Follow the project <Icon name="arrow" /></a>

@@ -19,7 +19,7 @@ function escapeHtml(value: string): string {
 
 export function pluginSeo(origin: string, plugin: PluginDetail): SeoDescriptor {
   return {
-    title: `${plugin.displayName} — branespace Plugins`,
+    title: `${plugin.displayName}: branespace plugins`,
     description: plugin.summary,
     canonicalUrl: `${origin}/plugins/${plugin.slug}`,
     imageUrl: plugin.screenshots[0] ? `${origin}${plugin.screenshots[0]}` : undefined,
@@ -28,7 +28,7 @@ export function pluginSeo(origin: string, plugin: PluginDetail): SeoDescriptor {
 
 export function publisherSeo(origin: string, publisher: PublisherSummary): SeoDescriptor {
   return {
-    title: `${publisher.displayName} — branespace Publisher`,
+    title: `${publisher.displayName}: branespace publisher`,
     description: publisher.description,
     canonicalUrl: `${origin}/publishers/${publisher.slug}`,
   };

@@ -9,7 +9,7 @@ export function NotFoundPage() {
   const location = useLocation();
   useMainContentRouteFocus(() => location.pathname);
   usePageMeta(() => ({
-    title: 'Not found — branespace Docs',
+    title: 'Not found - branespace docs',
     description: 'This branespace documentation page doesn’t exist.',
   }));
 

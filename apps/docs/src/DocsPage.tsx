@@ -23,7 +23,7 @@ export function DocsPage() {
   const isIndex = () => !params.slug;
 
   usePageMeta(() => ({
-    title: page() ? `${page()!.title} — branespace Docs` : isIndex() ? 'branespace Docs' : 'Not found — branespace Docs',
+    title: page() ? `${page()!.title}: branespace docs` : isIndex() ? 'branespace docs' : 'Not found - branespace Docs',
     description: page()?.summary ?? (isIndex()
       ? 'Documentation for branespace: install it, use it on your own or with your team, and build plugins.'
       : 'This branespace documentation page doesn’t exist.'),

@@ -195,7 +195,7 @@ export function SemanticOperatingLayerWheel(
           <div
             class="bs-semantic-wheel__visual"
             role="img"
-            aria-label="Six modular layers—models, agents, memory, compute, software and devices—connect through shared branes, relations and capabilities into one persistent branespace world."
+            aria-label="Six modular layers, models, agents, memory, compute, software and devices, connect through shared branes, relations and capabilities into one persistent branespace world."
           >
             <svg
               class="bs-semantic-wheel__svg"

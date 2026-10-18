@@ -14,7 +14,7 @@ export function createEnterpriseEnquiry(recipient: string, values: EnterpriseEnq
     throw new Error('Invalid enterprise contact configuration.');
   }
   const singleLine = (value: string) => value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
-  const subject = `Enterprise enquiry — ${singleLine(values.company) || singleLine(values.name) || 'New contact'}`;
+  const subject = `Enterprise enquiry: ${singleLine(values.company) || singleLine(values.name) || 'New contact'}`;
   const body = [
     `Name: ${singleLine(values.name) || '-'}`,
     `Company: ${singleLine(values.company) || '-'}`,

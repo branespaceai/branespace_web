@@ -5,7 +5,7 @@ import { usePageMeta } from '../lib/meta';
 
 export function DocsBridgePage() {
   usePageMeta(() => ({
-    title: 'Documentation — branespace Registry',
+    title: 'Documentation: branespace registry',
     description: 'Open the branespace documentation or its local development server.',
   }));
 

@@ -17,7 +17,7 @@ export function PluginDetailPage() {
   const [plugin, { refetch }] = createResource(() => params.slug, (slug) => registryApi.getPlugin(slug));
   const currentPlugin = () => plugin.error || plugin.loading ? undefined : plugin();
   usePageMeta(() => ({
-    title: currentPlugin() ? `${currentPlugin()!.displayName} — branespace Registry` : 'Plugin — branespace Registry',
+    title: currentPlugin() ? `${currentPlugin()!.displayName}: branespace registry` : 'Plugin: branespace registry',
     description: currentPlugin()?.summary ?? 'Explore plugin capabilities, permissions and releases.',
   }));
 

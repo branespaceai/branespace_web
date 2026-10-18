@@ -8,7 +8,7 @@ import { SITE } from '../config/site';
 export function GetStartedPage() {
   const [acquisition] = createResource(() => registryApi.getAcquisitionStatus());
   usePageMeta(() => ({
-    title: 'Get Started — branespace',
+    title: 'Get Started - branespace',
     description: 'Review the current branespace launch and installation status.',
   }));
 

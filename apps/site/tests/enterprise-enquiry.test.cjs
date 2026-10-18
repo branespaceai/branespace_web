@@ -13,7 +13,7 @@ test('the contact action still prepares a draft addressed to the configured mail
   const url = new URL(draft.href);
   assert.equal(url.protocol, 'mailto:');
   assert.equal(url.pathname, recipient);
-  assert.equal(url.searchParams.get('subject'), 'Enterprise enquiry — Example');
+  assert.equal(url.searchParams.get('subject'), 'Enterprise enquiry - Example');
   assert.equal(url.searchParams.get('body'), draft.body);
   for (const value of Object.values(details)) assert.ok(draft.body.includes(value));
 });
@@ -37,7 +37,7 @@ test('single-line mail fields strip control characters rather than adding header
 
 test('empty optional fields are represented clearly without undefined values', () => {
   const draft = createEnterpriseEnquiry(recipient, { ...details, company: '  ', environment: ' ' });
-  assert.equal(draft.subject, 'Enterprise enquiry — Alex');
+  assert.equal(draft.subject, 'Enterprise enquiry - Alex');
   assert.ok(draft.body.includes('Company: -'));
   assert.ok(draft.body.endsWith('Current environment / constraints:\n-'));
   assert.doesNotMatch(draft.href, /undefined|null/);

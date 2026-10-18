@@ -379,7 +379,7 @@ def register(context):
     },
     {
       type: 'paragraph',
-      text: 'The typed call atomically publishes the descriptor, handler, and exact contract sidecar. Do not use provide_capability for construction.transform and do not follow the typed call with declare_provider_contract. The synchronous function receives the deeply frozen current payload Xi—not the envelope, whole history, conversation, Run, gate, sink, or earlier generations—and returns a fresh ordinary mapping for Xi+1.',
+      text: 'The typed call atomically publishes the descriptor, handler, and exact contract sidecar. Do not use provide_capability for construction.transform and do not follow the typed call with declare_provider_contract. The synchronous function receives the deeply frozen current payload Xi, not the envelope, whole history, conversation, Run, gate, sink, or earlier generations—and returns a fresh ordinary mapping for Xi+1.',
     },
     { type: 'heading', level: 2, text: 'Invoke the trusted local surface', id: 'generic-construction-cli' },
     {

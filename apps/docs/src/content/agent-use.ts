@@ -14,7 +14,7 @@ export const agentProfilesAndTools: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'Create and edit profiles in System → Settings → Profiles. A profile is durable desired composition—not proof that every provider is installed, current, configured, reachable, or authorized. The composer lists profiles that are valid for its current run family and refreshes provider-backed options from the active runtime.',
+      text: 'Create and edit profiles in System → Settings → Profiles. A profile is durable desired composition, not proof that every provider is installed, current, configured, reachable, or authorized. The composer lists profiles that are valid for its current run family and refreshes provider-backed options from the active runtime.',
     },
     { type: 'heading', level: 2, text: 'Create or edit a profile', id: 'profile-wizard' },
     {

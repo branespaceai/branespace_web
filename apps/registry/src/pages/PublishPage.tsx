@@ -5,7 +5,7 @@ import { useAccountSession } from '../components/AccountSession';
 import { Dashboard } from '../contributors/presentation/Dashboard';
 export function PublishPage() {
   usePageMeta(() => ({
-    title: 'Publish a plugin — branespace',
+    title: 'Publish a plugin - branespace',
     description: 'Publish and review immutable Branespace plugins with braneID.',
   }));
   const session = useAccountSession();

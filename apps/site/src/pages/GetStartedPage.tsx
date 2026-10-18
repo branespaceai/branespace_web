@@ -4,7 +4,7 @@ import { usePageMeta } from '../meta';
 
 export function GetStartedPage() {
   usePageMeta(() => ({
-    title: 'Source Preview — branespace',
+    title: 'Source Preview - branespace',
     path: '/get-started',
     description: 'Explore the current branespace source preview, implemented private workflows and remaining public-release work.',
   }));
