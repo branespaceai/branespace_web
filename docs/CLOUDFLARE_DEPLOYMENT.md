@@ -419,12 +419,30 @@ mutation, checksum/custody failures and private static credentials. The separate
 so the final file-identity check occurs before closing its descriptor. No existing
 locked dependency version or integrity changed; the SDK added 25 package records.
 
-**The real direct-S3 upload is still unverified pending the owner's bucket-scoped
-credential.** In particular, native R2/Workers checksum interoperability must pass
-before this transport can feed the Site map. Every result declares
+**Direct S3 and native Workers checksum interoperability passed on staging on
+2026-10-19.** The owner supplied the bucket-scoped access keys locally; they were
+placed in the private profile without printing them. Separate synthetic files
+of 1 MiB + 17 bytes and 300 MiB + 17 bytes passed acknowledged conditional PUT,
+native SHA-256/size readback, complete streamed GET comparison, and rejection of
+different bytes at an existing key. The larger upload completed in 112.6 seconds;
+the full upload/download/conditional check completed in 130.0 seconds. These are
+transport observations for those fixtures, not a throughput guarantee.
+
+The Site's native Workers R2 binding independently returned both exact stored
+SHA-256 values and correct 64 KiB ranges. An incorrect checksum received native
+`BadDigest` rejection and created no object. Reusing the small object produced
+`writeOutcome: not_attempted`; receipt inspection performed only a metadata read.
+Both uploaded fixtures were removed and absence was verified. Wrangler reported
+connection-loss messages during cleanup, so independent S3 HEAD checks also
+confirmed that all three experiment keys were absent. The synthetic local files
+were then removed while keeping reports and scripts. The staging map stayed
+empty, Site assets and production deployment were unchanged, and no application
+package was published.
+
+Every result still declares
 `publicationEligible: false`: these receipts prove transport observations only,
 not package identity, release admission, signing, publication or qualification.
 The operator must still complete the separate repository/application validation
-and publication steps. Remote experiments are retained privately under
+and publication steps. Remote experiment reports/scripts are retained privately under
 `/private/tmp/branespace-large-delivery-20261019`. No full suite, application
 rebuild, repin or qualification was run for this slice.
