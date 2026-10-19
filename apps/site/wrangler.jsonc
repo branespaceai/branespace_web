@@ -30,6 +30,7 @@
       "routes": [],
       "vars": {
         "SITE_MODE": "live",
+        "APPLICATION_RELEASE_CHANNEL": "staging",
         "APPLICATION_DOWNLOADS": "{\"schemaVersion\":1,\"files\":[]}"
       },
       "r2_buckets": [

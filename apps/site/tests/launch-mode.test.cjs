@@ -48,9 +48,11 @@ function page(pathname = '/', method = 'GET') {
   });
 }
 
-test('the holding page preserves the HTML published on 2026-09-11 exactly', () => {
+test('the holding-page source preserves the owner’s October 18 copy edit', () => {
+  // Owner commit bc65a2e intentionally changed the title/social title punctuation.
+  // Production deployment preservation is checked separately before/after staging.
   assert.equal(createHash('sha256').update(comingSoon).digest('hex'),
-    '915cccc3c2d49a0b492d86b7416ca36cb6edfe444d84b58602748a9793332215');
+    '1dbc38ddbae4304d97152f9b85b540436af3f9a1a0a259043ddffd22f05afd3d');
 });
 
 test('missing, invalid, or coming-soon mode serves only the existing holding page', async () => {
@@ -290,9 +292,114 @@ test('application storage is staging-only and no release is advertised before si
   const config = JSON.parse(fs.readFileSync(path.join(root, 'wrangler.jsonc'), 'utf8'));
   assert.equal(config.r2_buckets, undefined);
   assert.equal(config.vars.APPLICATION_DOWNLOADS, undefined);
+  assert.equal(config.vars.APPLICATION_RELEASE_CHANNEL, undefined);
+  assert.equal(config.env.staging.vars.APPLICATION_RELEASE_CHANNEL, 'staging');
   assert.deepEqual(config.env.staging.r2_buckets, [{
     binding: 'APPLICATION_RELEASES', bucket_name: 'branespace-app-releases-staging',
   }]);
   assert.deepEqual(JSON.parse(config.env.staging.vars.APPLICATION_DOWNLOADS), { schemaVersion: 1, files: [] });
   assert.deepEqual(config.env.staging.routes, []);
+});
+
+const linuxRoot = '/downloads/linux/staging';
+
+test('Linux packages, indexes and scripts have exact content types and cache semantics', async () => {
+  const cases = [
+    ['application-key.asc', 'application/pgp-keys', false],
+    ['install/0.1.0rc1/arm64/install.sh', 'text/plain; charset=utf-8', true],
+    [`apt/arm64/pool/${digest}.deb`, 'application/vnd.debian.binary-package', true],
+    ['apt/arm64/dists/staging/InRelease', 'text/plain; charset=utf-8', false],
+    ['apt/arm64/dists/staging/Release', 'text/plain; charset=utf-8', false],
+    ['apt/arm64/dists/staging/main/binary-arm64/Packages', 'text/plain; charset=utf-8', false],
+    ['apt/arm64/dists/staging/main/binary-arm64/Packages.gz', 'application/gzip', false],
+    [`apt/arm64/dists/staging/main/binary-arm64/by-hash/SHA256/${digest}`, 'application/octet-stream', true],
+    [`dnf/arm64/packages/${digest}.rpm`, 'application/x-rpm', true],
+    ['dnf/arm64/repodata/repomd.xml', 'application/xml', false],
+    ['dnf/arm64/repodata/repomd.xml.asc', 'application/pgp-signature', false],
+    [`dnf/arm64/repodata/${digest}-primary.xml.zst`, 'application/octet-stream', true],
+    [`dnf/arm64/repodata/${digest}-filelists.xml.gz`, 'application/octet-stream', true],
+    [`dnf/arm64/repodata/${digest}-other_db.sqlite.bz2`, 'application/octet-stream', true],
+  ];
+  for (const [relative, contentType, immutable] of cases) {
+    for (const architecture of ['arm64', 'x86_64']) {
+      const route = `${linuxRoot}/${relative.replaceAll('/arm64/', `/${architecture}/`)
+        .replace('binary-arm64', architecture === 'arm64' ? 'binary-arm64' : 'binary-amd64')}`;
+      const env = downloadEnvironment(route);
+      env.APPLICATION_RELEASE_CHANNEL = 'staging';
+      const response = await worker.fetch(page(route), env);
+      assert.equal(response.status, 200, route);
+      assert.equal(response.headers.get('Content-Type'), contentType, route);
+      assert.equal(response.headers.get('Content-Encoding'), null, route);
+      assert.equal(response.headers.get('Content-Disposition'), `attachment; filename="${route.split('/').at(-1)}"`);
+      assert.equal(response.headers.get('Cache-Control'), immutable ?
+        'public, max-age=31536000, immutable, no-transform' : 'no-store, no-transform');
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), payload);
+      assert.deepEqual(env.storageCalls, [['get', `sha256/${digest}`]]);
+      assert.equal(env.calls.length, 0);
+    }
+  }
+});
+
+test('Linux channel selection is explicit and cannot cross staging and production', async () => {
+  const staging = `${linuxRoot}/application-key.asc`;
+  const production = staging.replace('/staging/', '/production/');
+  for (const [route, channel, expected] of [
+    [staging, undefined, 503], [staging, 'unknown', 503], [staging, 'production', 503],
+    [production, 'staging', 503], [production, 'production', 200],
+  ]) {
+    const env = downloadEnvironment(route);
+    env.APPLICATION_RELEASE_CHANNEL = channel;
+    assert.equal((await worker.fetch(page(route), env)).status, expected);
+    if (expected !== 200) assert.deepEqual(env.storageCalls, []);
+  }
+});
+
+test('Linux content-addressed paths must bind the mapped object digest before reading storage', async () => {
+  for (const relative of [
+    `apt/arm64/pool/${'0'.repeat(64)}.deb`,
+    `apt/arm64/dists/staging/main/binary-arm64/by-hash/SHA256/${'0'.repeat(64)}`,
+    `dnf/arm64/packages/${'0'.repeat(64)}.rpm`,
+    `dnf/arm64/repodata/${'0'.repeat(64)}-primary.xml.gz`,
+  ]) {
+    const route = `${linuxRoot}/${relative}`;
+    const env = downloadEnvironment(route);
+    env.APPLICATION_RELEASE_CHANNEL = 'staging';
+    assert.equal((await worker.fetch(page(route), env)).status, 503);
+    assert.deepEqual(env.storageCalls, []);
+  }
+});
+
+test('unsupported Linux paths and mixed native architectures never address R2', async () => {
+  for (const relative of [
+    'install/latest/arm64/install.sh', 'install/0.1.0rc1/i386/install.sh',
+    'apt/arm64/dists/production/InRelease',
+    'apt/arm64/dists/staging/main/binary-amd64/Packages',
+    'apt/x86_64/dists/staging/main/binary-arm64/Packages',
+    `apt/arm64/pool/${digest}.sh`, `apt/arm64/pool/${digest.toUpperCase()}.deb`,
+    'dnf/arm64/repodata/.htaccess', `dnf/arm64/repodata/${digest}-arbitrary.xml.gz`,
+    `dnf/arm64/packages/${digest}.rpm/private`,
+  ]) {
+    const route = `${linuxRoot}/${relative}`;
+    const env = downloadEnvironment(route);
+    env.APPLICATION_RELEASE_CHANNEL = 'staging';
+    assert.equal((await worker.fetch(page(route), env)).status, 503, route);
+    assert.deepEqual(env.storageCalls, []);
+  }
+});
+
+test('Linux metadata HEAD and stale conditional requests preserve complete verification inputs', async () => {
+  const route = `${linuxRoot}/apt/arm64/dists/staging/InRelease`;
+  const env = downloadEnvironment(route);
+  env.APPLICATION_RELEASE_CHANNEL = 'staging';
+  const head = await worker.fetch(page(route, 'HEAD'), env);
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  assert.deepEqual(env.storageCalls, [['head', `sha256/${digest}`]]);
+  const request = new Request(`https://example.invalid${route}`, {
+    headers: { 'If-None-Match': `"sha256:${digest}"`, Range: 'bytes=0-5' },
+  });
+  const response = await worker.fetch(request, env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Content-Range'), null);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), payload);
 });

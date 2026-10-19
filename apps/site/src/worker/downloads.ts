@@ -13,6 +13,7 @@ interface DownloadObject {
 
 export interface DownloadEnvironment {
   APPLICATION_DOWNLOADS?: string;
+  APPLICATION_RELEASE_CHANNEL?: string;
   APPLICATION_RELEASES?: {
     get(key: string): Promise<DownloadObject | null>;
     head(key: string): Promise<DownloadObject | null>;
@@ -22,6 +23,43 @@ export interface DownloadEnvironment {
 const VERSION = '[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(?:(?:a|b|rc)[1-9][0-9]{0,3})?';
 const OS_VERSION = '[0-9]{1,3}\\.[0-9]{1,3}(?:\\.[0-9]{1,3})?';
 const RELEASE_PATH = new RegExp(`^/downloads/${VERSION}/macos-${OS_VERSION}/(?:arm64|x86_64)/[1-9][0-9]{0,3}/(?:Branespace\\.dmg|install\\.sh)$`);
+const DIGEST = '[a-f0-9]{64}';
+
+interface DeliveryFile extends DownloadFile {
+  filename: string;
+  contentType: string;
+  immutable: boolean;
+}
+
+function coordinate(path: string, channel: string | undefined) {
+  const details = (filename: string, contentType: string, immutable: boolean, digest?: string) =>
+    ({ filename, contentType, immutable, digest });
+  if (RELEASE_PATH.test(path)) {
+    return path.endsWith('/install.sh') ? details('install.sh', 'text/plain; charset=utf-8', true) :
+      details('Branespace.dmg', 'application/x-apple-diskimage', true);
+  }
+  const linux = /^\/downloads\/linux\/(staging|production)\/(.+)$/.exec(path);
+  if (!linux || linux[1] !== channel) return null;
+  const relative = linux[2];
+  if (relative === 'application-key.asc') return details('application-key.asc', 'application/pgp-keys', false);
+  if (new RegExp(`^install/${VERSION}/(?:arm64|x86_64)/install\\.sh$`).test(relative)) {
+    return details('install.sh', 'text/plain; charset=utf-8', true);
+  }
+  const apt = new RegExp(`^apt/(arm64|x86_64)/(?:pool/(${DIGEST})\\.deb|dists/${channel}/(?:(InRelease|Release)|main/binary-(arm64|amd64)/(Packages(?:\\.gz)?|by-hash/SHA256/(${DIGEST}))))$`).exec(relative);
+  if (apt) {
+    if (apt[4] && apt[4] !== (apt[1] === 'arm64' ? 'arm64' : 'amd64')) return null;
+    if (apt[2]) return details(`${apt[2]}.deb`, 'application/vnd.debian.binary-package', true, apt[2]);
+    if (apt[6]) return details(apt[6], 'application/octet-stream', true, apt[6]);
+    const filename = apt[3] || apt[5];
+    return details(filename, filename.endsWith('.gz') ? 'application/gzip' : 'text/plain; charset=utf-8', false);
+  }
+  const rpm = new RegExp(`^dnf/(?:arm64|x86_64)/packages/(${DIGEST})\\.rpm$`).exec(relative);
+  if (rpm) return details(`${rpm[1]}.rpm`, 'application/x-rpm', true, rpm[1]);
+  const dnf = new RegExp(`^dnf/(?:arm64|x86_64)/repodata/(repomd\\.xml(?:\\.asc)?|(${DIGEST})-(?:(?:primary|filelists|other)\\.xml\\.(?:gz|zst)|(?:primary|filelists|other)_db\\.sqlite\\.bz2))$`).exec(relative);
+  if (!dnf) return null;
+  return details(dnf[1], dnf[1].endsWith('.asc') ? 'application/pgp-signature' :
+    dnf[1] === 'repomd.xml' ? 'application/xml' : 'application/octet-stream', Boolean(dnf[2]), dnf[2]);
+}
 
 export function isDownloadPath(path: string): boolean {
   return path === '/downloads' || path.startsWith('/downloads/') ||
@@ -29,7 +67,7 @@ export function isDownloadPath(path: string): boolean {
     ['/install.sh', '/script.sh', '/install.ps1'].includes(path);
 }
 
-function manifest(raw: string | undefined): Map<string, DownloadFile> {
+function manifest(raw: string | undefined, channel: string | undefined): Map<string, DeliveryFile> {
   if (raw === undefined) return new Map();
   if (raw.length > 65536) throw new Error('Download manifest exceeds its bound.');
   const value = JSON.parse(raw);
@@ -37,16 +75,20 @@ function manifest(raw: string | undefined): Map<string, DownloadFile> {
       value.files.length > 256 || Object.keys(value).sort().join() !== 'files,schemaVersion') {
     throw new Error('Invalid download manifest.');
   }
-  const files = new Map<string, DownloadFile>();
+  const files = new Map<string, DeliveryFile>();
   for (const file of value.files) {
     if (!file || Object.keys(file).sort().join() !== 'path,sha256,size' ||
-        typeof file.path !== 'string' || !RELEASE_PATH.test(file.path) ||
+        typeof file.path !== 'string' ||
         typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256) ||
         !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 2 * 1024 ** 3 ||
         files.has(file.path)) {
       throw new Error('Invalid or repeated download coordinate.');
     }
-    files.set(file.path, file);
+    const delivery = coordinate(file.path, channel);
+    if (!delivery || (delivery.digest && delivery.digest !== file.sha256)) {
+      throw new Error('Download channel or content-addressed coordinate differs.');
+    }
+    files.set(file.path, { ...file, ...delivery });
   }
   return files;
 }
@@ -71,7 +113,7 @@ export async function applicationDownload(request: Request, env: DownloadEnviron
   if (url.search) return failure(request, 404);
   let object: DownloadObject | null = null;
   try {
-    const file = manifest(env.APPLICATION_DOWNLOADS).get(url.pathname);
+    const file = manifest(env.APPLICATION_DOWNLOADS, env.APPLICATION_RELEASE_CHANNEL).get(url.pathname);
     if (!file) return failure(request, 404);
     if (!env.APPLICATION_RELEASES) return failure(request, 503);
     const key = `sha256/${file.sha256}`;
@@ -84,13 +126,12 @@ export async function applicationDownload(request: Request, env: DownloadEnviron
       await object?.body?.cancel();
       return failure(request, 503);
     }
-    const installer = file.path.endsWith('/install.sh');
     return new Response(request.method === 'HEAD' ? null : object.body, {
       headers: {
-        'Content-Type': installer ? 'text/plain; charset=utf-8' : 'application/x-apple-diskimage',
-        'Content-Disposition': `attachment; filename="${installer ? 'install.sh' : 'Branespace.dmg'}"`,
+        'Content-Type': file.contentType,
+        'Content-Disposition': `attachment; filename="${file.filename}"`,
         'Content-Length': String(file.size),
-        'Cache-Control': 'public, max-age=31536000, immutable, no-transform',
+        'Cache-Control': file.immutable ? 'public, max-age=31536000, immutable, no-transform' : 'no-store, no-transform',
         'ETag': `"sha256:${file.sha256}"`,
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",

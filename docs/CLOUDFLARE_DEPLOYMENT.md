@@ -197,7 +197,7 @@ The Site Worker has a separate `APPLICATION_RELEASES` R2 binding for application
 delivery. Registry package storage and plugin publication have no binding to it.
 The checked-in staging configuration advertises **no application release**;
 production has neither the new bucket binding nor a download map. A successful
-staging deployment is not evidence that a signed macOS app is ready to install.
+staging deployment is not evidence that an application release is ready to install.
 
 `APPLICATION_DOWNLOADS` is a bounded JSON deployment variable. Its current value
 is `{"schemaVersion":1,"files":[]}`. Each future entry has exactly `path`, `sha256`
@@ -217,15 +217,44 @@ with a digest ETag, explicit length/type, attachment disposition, `nosniff`, and
 immutable caching. There is no range/resume support, latest-version redirect,
 arbitrary bucket-key lookup or HTTP upload endpoint. Only GET and HEAD are allowed.
 
+Linux delivery additionally requires an explicit `APPLICATION_RELEASE_CHANNEL`
+of `staging` or `production`; the path's channel must match. Only staging is
+configured. Its URL space is:
+
+```text
+/downloads/linux/<channel>/application-key.asc
+/downloads/linux/<channel>/install/<version>/<arm64|x86_64>/install.sh
+/downloads/linux/<channel>/apt/<arch>/pool/<sha256>.deb
+/downloads/linux/<channel>/apt/<arch>/dists/<channel>/InRelease
+/downloads/linux/<channel>/apt/<arch>/dists/<channel>/Release
+/downloads/linux/<channel>/apt/<arch>/dists/<channel>/main/binary-<native-arch>/Packages[.gz]
+/downloads/linux/<channel>/apt/<arch>/dists/<channel>/main/binary-<native-arch>/by-hash/SHA256/<sha256>
+/downloads/linux/<channel>/dnf/<arch>/packages/<sha256>.rpm
+/downloads/linux/<channel>/dnf/<arch>/repodata/repomd.xml[.asc]
+/downloads/linux/<channel>/dnf/<arch>/repodata/<sha256>-<supported-index>
+```
+
+Here `arch` is `arm64` or `x86_64`, and APT's matching native architecture is
+`arm64` or `amd64`. DNF index names are `primary`, `filelists` or `other` followed
+by `.xml.gz` or `.xml.zst`, or the corresponding `_db.sqlite.bz2` name. A digest
+in a path must equal the map's SHA-256 before the handler reads R2. Packages and
+digest-named indexes receive immutable caching. The key, signed catalogs and
+APT index aliases receive `no-store, no-transform`, so a native refresh can read
+new metadata at its stable URL. The handler returns compressed index bytes as
+files without an HTTP content encoding. Native APT/DNF clients verify signatures
+and index/package hashes; the website does not hold application signing keys.
+
 Unmapped download paths, including `/install.sh`, `/script.sh`, `/install.ps1`
 and `/downloads/latest/...`, return a plain-text 404 even for browser navigation.
 A malformed map or a mapped missing/mismatched object returns a non-cacheable
 503. No download failure falls through to the holding page or SPA HTML.
 
-Future publication must finish signing/notarization and final-byte hashing first,
+Future publication must finish platform signing (and macOS notarization) and final-byte hashing first,
 upload with R2's `sha256` verification and an absent-key condition, verify the
 stored object, then add its reviewed mapping. Refuse changed bytes at an existing
-release coordinate. The handler enforces mapped-byte consistency, not operator
+release coordinate. Linux publication uploads immutable package/index objects
+before changing the map to the signed catalogs that reference them. Reused index
+aliases share the same content-addressed object. The handler enforces mapped-byte consistency, not operator
 immutability: an R2 administrator can still replace/delete objects, and a Worker
 administrator can replace its map or code. Publication automation and release
 qualification remain unfinished. Do not use a plain object upload that omits the
@@ -246,7 +275,9 @@ node apps/site/scripts/verify-downloads.mjs
 
 The last command uses disposable local R2 only. It checks conditional replacement
 refusal, rejection of a false checksum, checksum/stream roundtrip, HEAD metadata
-and a removed object's failure response. It creates no application or release.
+and a removed object's failure response. It also checks Linux channel isolation,
+immutable package delivery, and catalog replacement without a stale conditional
+response. It creates no application or release.
 
 ### Delivery rehearsal on 2026-10-14
 
@@ -273,3 +304,43 @@ and scripts (2), with all source files below 1,000 lines. Existing parent layout
 violations remain unchanged: `apps/site` has 16 entries and mixes files/directories,
 and `apps/site/src` also mixes them. This slice does not establish repository-wide
 structural compliance or reorganize unrelated frontend work. Diff checks passed.
+
+### Linux delivery rehearsal on 2026-10-19
+
+All 23 focused tests, the strict Worker typecheck and the disposable local R2
+checks passed. A separate isolated checkout preserved the owner's source changes.
+The holding-page test's exact hash was updated for the owner's October 18 title
+copy edit (`bc65a2e`); the page itself was not changed in this slice.
+
+The staging Worker then served 14 explicit repository paths backed by 12 unique
+R2 objects, totaling under 16 KiB. These were newly generated, signed **inert test
+packages**, containing a text file and no Branespace application. Their temporary
+signing key was deleted after fixture preparation. Each upload used a verified
+SHA-256 and an absent-key condition; stored checksums and sizes were read back,
+and conditional replacement was refused. The one-use helper initially encountered
+duplicate index aliases and was corrected to reuse already verified identical
+objects. Wrangler's remote-binding proxy emitted connection-loss diagnostics;
+each resulting object was independently verified through the public HTTP path.
+
+APT 3.0.3 on Debian 13 authenticated the HTTPS catalog and downloaded the exact
+fixture DEB. DNF5 5.4.6 on Fedora 44 authenticated the HTTPS metadata, downloaded
+the exact RPM and verified its package signature using an isolated key database.
+Neither client installed a package. All 14 GET/HEAD roundtrips returned exact
+hashes and lengths. Cache headers, complete responses to conditional/range
+requests, write refusal and plain-text failure paths also passed.
+
+Final staging version: `77f0f54b-8361-447f-8c7a-fb403ea7f24c`, with an empty map
+and `APPLICATION_RELEASE_CHANNEL=staging`. All 12 owned fixture objects were
+removed and their absence checked. The Worker-only deployment kept the existing
+assets. Staging homepage/OAuth metadata hashes and production's homepage hash
+and deployment identity stayed unchanged. The temporary Fedora container was
+removed; the reused Debian fixture was disconnected and stopped again. Private
+R&D records are under `/private/tmp/branespace-linux-delivery-20261019`.
+
+This verifies the read-only delivery integration, not application publication or
+release qualification. Full-size upload transport, reusable publication tooling,
+real channel-key custody, native update integration and final application
+qualification remain separate work. No signing keys, public production route,
+new service or registry binding were added. No full frontend build or exhaustive
+product suite was run. The same scoped structure checks passed; the existing
+parent layout exceptions described above remain unchanged.

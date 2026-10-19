@@ -46,11 +46,47 @@ try {
     const body = new Uint8Array(await response.arrayBuffer());
     assert.deepEqual(body, method === 'HEAD' ? new Uint8Array() : bytes);
   }
+
+  const catalog = '/downloads/linux/staging/apt/arm64/dists/staging/InRelease';
+  const packagePath = `/downloads/linux/staging/apt/arm64/pool/${sha256}.deb`;
+  env.APPLICATION_RELEASE_CHANNEL = 'staging';
+  env.APPLICATION_DOWNLOADS = JSON.stringify({ schemaVersion: 1, files: [
+    { path: catalog, sha256, size: bytes.length },
+    { path: packagePath, sha256, size: bytes.length },
+  ] });
+  const request = value => new Request(`https://example.invalid${value}`);
+  const initial = await applicationDownload(request(catalog), env);
+  assert.equal(initial.status, 200);
+  assert.equal(initial.headers.get('Cache-Control'), 'no-store, no-transform');
+  assert.deepEqual(new Uint8Array(await initial.arrayBuffer()), bytes);
+  const packaged = await applicationDownload(request(packagePath), env);
+  assert.match(packaged.headers.get('Cache-Control'), /immutable/);
+  assert.deepEqual(new Uint8Array(await packaged.arrayBuffer()), bytes);
+
+  const nextBytes = new TextEncoder().encode('Inert replacement catalog. No application.\n');
+  const nextHash = createHash('sha256').update(nextBytes).digest('hex');
+  await bucket.put(`sha256/${nextHash}`, nextBytes, { sha256: nextHash, onlyIf: { etagDoesNotMatch: '*' } });
+  env.APPLICATION_DOWNLOADS = JSON.stringify({ schemaVersion: 1, files: [
+    { path: catalog, sha256: nextHash, size: nextBytes.length },
+    { path: packagePath, sha256, size: bytes.length },
+  ] });
+  const updated = await applicationDownload(new Request(`https://example.invalid${catalog}`, {
+    headers: { 'If-None-Match': initial.headers.get('ETag') },
+  }), env);
+  assert.equal(updated.status, 200);
+  assert.equal(updated.headers.get('Cache-Control'), 'no-store, no-transform');
+  assert.deepEqual(new Uint8Array(await updated.arrayBuffer()), nextBytes);
+  assert.equal((await applicationDownload(request(catalog.replace('/staging/', '/production/')), env)).status, 404);
+  assert.equal((await applicationDownload(request(catalog), { ...env, APPLICATION_RELEASE_CHANNEL: undefined })).status, 503);
+  await bucket.delete(`sha256/${nextHash}`);
+  assert.equal((await applicationDownload(request(catalog), env)).status, 503);
   await bucket.delete(key);
-  assert.equal((await applicationDownload(new Request(`https://example.invalid${path}`), env)).status, 503);
+  assert.equal((await applicationDownload(request(packagePath), env)).status, 503);
   console.log(JSON.stringify({ mode: 'R&D', remote: false, checks: [
     'conditional-put-refuses-replacement', 'wrong-checksum-rejected',
     'R2-checksum-and-stream-roundtrip', 'HEAD-metadata-only', 'missing-object-fails-closed',
+    'Linux-immutable-package-roundtrip', 'Linux-catalog-replacement-no-stale-response',
+    'Linux-channel-isolation',
   ] }));
 } finally {
   await proxy?.dispose();
