@@ -344,3 +344,87 @@ qualification remain separate work. No signing keys, public production route,
 new service or registry binding were added. No full frontend build or exhaustive
 product suite was run. The same scoped structure checks passed; the existing
 parent layout exceptions described above remain unchanged.
+
+### Direct application-object staging transport (R&D, 2026-10-19)
+
+The small remote-binding rehearsal above does not establish support for full-size
+application uploads. A direct `getPlatformProxy().put()` stream lost its required
+length. A local bridge supplied an explicit length and successfully uploaded a
+1 MiB object, verified it through an independent remote binding, and removed it.
+However, both RPC and authenticated loopback variants failed on generated 300 MiB
+streams after about 50 MiB had been supplied. These are observed development-proxy
+failures, not proof of an R2 object-size limit. A subsequent check confirmed all
+four remote experiment keys absent. No package or download URL was published.
+
+`apps/site/scripts/stage-application-object.mjs` therefore uses the official AWS
+S3 SDK, pinned as a **development-only** dependency, for direct R2 transport. It
+requires an exact expected SHA-256 and size, streams the selected file with a
+64 KiB read buffer, supplies S3's checksum and `If-None-Match: *`, and verifies
+the stored checksum/length before returning success. Existing exact bytes can
+be reused; mismatched or missing stored checksums fail closed. Automatic retries
+are disabled. The Site Worker and its deployment map are not changed by this tool.
+
+This operator command currently runs on macOS/Linux and only targets
+`branespace-app-releases-staging` in the owner's Cloudflare account. It takes no
+endpoint, bucket, key or credential override. It reads a private, owner-held
+`~/.aws/credentials` file with this one static profile:
+
+```ini
+[branespace-releases-staging]
+aws_access_key_id=<R2 Access Key ID>
+aws_secret_access_key=<R2 Secret Access Key>
+```
+
+Use an R2 **Object Read & Write** token scoped only to that bucket, and file mode
+`600`. Other profiles, credential processes, role assumption, session credentials
+and environment/default-account fallback cannot supply its credentials. Values
+are never written to receipts or errors. See Cloudflare's
+[R2 credential instructions](https://developers.cloudflare.com/r2/api/tokens/) and
+[official SDK example](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/).
+
+From the monorepo root, after preparing and verifying the artifact:
+
+```bash
+node apps/site/scripts/stage-application-object.mjs \
+  --file /absolute/canonical/artifact \
+  --sha256 '<expected-64-character-SHA256>' --size '<expected-bytes>' \
+  --receipt /absolute/private/output/new-upload.jsonl
+
+node apps/site/scripts/stage-application-object.mjs \
+  --inspect /absolute/private/output/new-upload.jsonl
+```
+
+The input must be a current-user-owned regular file, without links or other-user
+write permission. The receipt directory must already exist with owner custody;
+each receipt is created exclusively with mode `600`. A connection error records
+an uncertain write and stops. Inspection performs only a metadata read and
+preserves that uncertainty: absence at one observation does not prove an earlier
+request cannot still finish. It does not retry, delete objects or rewrite the
+receipt. Application-object sizes use the existing delivery profile's 2 GiB bound;
+the separate 64 KiB control-file bound applies only to credential/receipt parsing.
+Neither bound applies to instance uploads or backups.
+
+Focused verification:
+
+```bash
+node --test apps/site/scripts/verify-application-upload.mjs
+BRANESPACE_UPLOAD_TEST_MIB=300 node --test --test-name-pattern='SDK streams' \
+  apps/site/scripts/verify-application-upload.mjs
+```
+
+Eleven tests passed using the actual SDK against a loopback S3 protocol fixture,
+including interruption after storage, concurrent conditional refusal, source
+mutation, checksum/custody failures and private static credentials. The separate
+300 MiB stream passed its exact length/hash check. Review corrected stream cleanup
+so the final file-identity check occurs before closing its descriptor. No existing
+locked dependency version or integrity changed; the SDK added 25 package records.
+
+**The real direct-S3 upload is still unverified pending the owner's bucket-scoped
+credential.** In particular, native R2/Workers checksum interoperability must pass
+before this transport can feed the Site map. Every result declares
+`publicationEligible: false`: these receipts prove transport observations only,
+not package identity, release admission, signing, publication or qualification.
+The operator must still complete the separate repository/application validation
+and publication steps. Remote experiments are retained privately under
+`/private/tmp/branespace-large-delivery-20261019`. No full suite, application
+rebuild, repin or qualification was run for this slice.
