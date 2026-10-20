@@ -38,7 +38,9 @@ runs read-only typechecks, builds and disposable regression checks on pushes to
 Node 24.16.0, npm 11.13.0 and the exact dependency lock. It receives no signing,
 Cloudflare or application-storage credentials. PostgreSQL/Docker checks remain
 explicitly excluded from this job; the ID checks use disposable local D1 and
-local protocol fixtures. This is regression CI, not release qualification.
+local protocol fixtures. The restore matrix runs after the other ID tests to
+avoid competing local Worker processes; every ID test file remains selected
+exactly once. This is regression CI, not release qualification.
 
 The independent application-delivery job tests Linux plan preparation, immutable
 upload and catalog assembly, uncertain-outcome handling, and Worker downloads
@@ -600,3 +602,31 @@ All three acknowledged fixture objects were checked again, deleted once and
 independently observed absent. Receipts and cleanup outcomes remain in that
 private temporary directory. No Worker configuration/deployment, public mapping,
 application artifact, dependency lock or release qualification changed.
+
+
+## Private regression CI checkpoint — 2026-10-20
+
+Source `772df9b55608d39067867cf14d758dce62789c8b` passed hosted run
+[39468092431](https://github.com/branespaceai/branespace_web/actions/runs/39468092431):
+all four application typechecks/builds, Registry package-fixture verification,
+12 catalog checks, four identity checks, and the application-delivery job. ID
+ran 39 cases: 30 passed and nine PostgreSQL/Docker cases were explicitly skipped.
+There were no failures or cancellations. The separate delivery job exercised
+its 31 local R2/loopback S3 checks without remote credentials.
+
+The first hosted build exposed unchecked optional regex captures in Linux
+download-path parsing. Explicit capture guards now satisfy the full strict
+TypeScript configuration; filename/path checks cover APT and DNF cases. The
+initial recovery proof also conflated code retirement with a longer account and
+client failure matrix. The dedicated real restore test now reads the persisted
+code expiry, proves the code was initially redeemable, restores it, and verifies
+rejection before that expiry plus a successful fresh login. It passed in 12.285
+seconds on the hosted runner. No token lifetime was changed.
+
+Running the longer restore matrix separately from the other Worker fixtures
+completed it in 63.568 seconds, within its unchanged 90-second limit. Its
+content-free stage diagnostics show progress through preparation, reconciliation,
+client checks and cleanup. The successful log is retained locally at
+`/private/tmp/branespace-web-ci-39468092431.log`; earlier failure logs remain
+retained for comparison. This checkpoint adds no release, database migration,
+signing credential, storage upload or Worker deployment.
