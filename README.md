@@ -252,7 +252,9 @@ The staging operator can now prepare a complete candidate map from an explicit
 file plan with `apps/site/scripts/stage-application-release.mjs`; it verifies
 stored bytes and preserves existing mappings without deploying or qualifying a
 release. Its inputs, interruption handling and separate deployment checks are in
-the same runbook.
+the same runbook. For Core's R&D Linux repository output,
+`apps/site/scripts/prepare-linux-release.mjs` generates that file plan locally
+after verifying each copied artifact's exact hash and size.
 
 ## Architecture
 

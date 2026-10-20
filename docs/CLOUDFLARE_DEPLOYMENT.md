@@ -467,13 +467,36 @@ Prepare two owner-only (mode `600`) JSON files outside the checkout:
   after their independent package/signature checks. Local sources must satisfy
   the uploader's ordinary-owner, regular-file and no-alias checks.
 
-For example, a plan may select a signed APT repository's `pool/<digest>.deb`,
-by-hash indexes, `Packages` aliases and `InRelease` from the existing Core
-repository preparation output. Prefix their relative paths with
-`/downloads/linux/staging/apt/<arm64|x86_64>/`. Select the public key and bootstrap
-script explicitly when needed. Metadata references and signatures remain the
-platform preparer's responsibility; this transport does not reinterpret them or
-turn arbitrary fixture bytes into an installable release.
+For Core's R&D Linux repository output, generate the plan locally instead of
+transcribing its paths and hashes:
+
+```bash
+node apps/site/scripts/prepare-linux-release.mjs \
+  --repository /absolute/private/repository.json \
+  --public /absolute/private/copied-public-directory \
+  --output /absolute/private/new-plan.json
+```
+
+Use the exact `repository.json` produced by Core's Linux repository preparer,
+and its complete `public` tree. The tree can be copied from the Linux build host;
+`--public` selects its actual canonical location on this publishing host. The
+converter accepts only R&D staging inventories for `branespace-rd`, validates
+their download paths through the Site handler's shared rules and streams every
+selected file through exact size and SHA-256 checks. It preserves the final
+signed RPM hash, which differs from the unsigned input package hash. An existing
+output, missing/changed file, indirect path or shared-writable input is refused.
+Success creates a new mode-`600` plan. Source verification is repeated by the
+uploader before upload; the plan does not freeze local files.
+
+This command reads no cloud credentials and sends no network request. Its
+`sourceBytesVerified` result proves local bytes only; `signaturesVerified`,
+`uploaded` and `publicationEligible` remain false. Preparation flags are not
+cryptographic proof. Metadata references, catalog completeness, signatures,
+expiry and release approval remain the platform preparer's/operator's
+responsibility. The plan includes the public key recorded in the inventory.
+Select any separately prepared bootstrap script explicitly; this converter does
+not generate, sign or invent one. Do not upload historical or expired test
+repositories as current releases.
 
 ```bash
 node apps/site/scripts/stage-application-release.mjs \
@@ -516,18 +539,29 @@ separate. No production destination or credential override is accepted.
 Focused checks:
 
 ```bash
-node --test apps/site/scripts/verify-application-release.mjs \
+node --test apps/site/scripts/verify-linux-preparation.mjs \
+  apps/site/scripts/verify-application-release.mjs \
   apps/site/scripts/verify-application-upload.mjs apps/site/tests/launch-mode.test.cjs
 ./node_modules/.bin/tsc --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler --skipLibCheck apps/site/src/worker/index.ts apps/site/src/worker/downloads.ts apps/site/src/worker/html.d.ts
 ```
 
-On 2026-10-20 all 42 checks and the strict Worker typecheck passed. The batch
+On 2026-10-20 all 53 checks and the strict Worker typecheck passed. The batch
 checks use the actual SDK against a loopback S3 fixture, then serve its synthetic
 objects through the actual Worker handler. They cover preservation/deduplication,
 uncertain upload with read-only inspection and explicit retry, missing prior
 objects, changed sources, retained attempt directories, immutable/key conflicts,
 invalid/production paths and permitted catalog advancement. These are R&D
 transport/composition checks, not release qualification.
+
+The local conversion checks cover both package formats and architectures,
+relocated inputs, the CLI without cloud credentials, malformed inventories,
+changed/missing files, source and directory custody, and existing-output
+preservation. The actual CLI also converted the retained Linux preparer's DNF
+inventory and all seven real files (257,083,974 bytes, including its 257,005,050-byte
+signed RPM). Its private output is retained under
+`/private/tmp/branespace-linux-plan-20261020`. Those are historical R&D artifacts;
+the check did not revalidate signatures or freshness, upload them, deploy a
+Worker or qualify a release.
 
 The real staging CLI also passed on 2026-10-20:
 

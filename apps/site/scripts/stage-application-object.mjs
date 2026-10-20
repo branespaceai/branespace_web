@@ -82,6 +82,14 @@ async function verifyInput(handle, before, facts) {
   if (!unchanged(before, await handle.stat({ bigint: true }))) throw fail('input_changed');
 }
 
+/** Verify an explicitly selected local artifact without credentials or network. */
+export async function verifySource({ file, sha256, size }) {
+  const facts = selection(sha256, size);
+  const input = await ownedFile(file);
+  try { await verifyInput(input.handle, input.info, facts); }
+  finally { await input.handle.close(); }
+}
+
 async function journal(path, facts) {
   const parent = dirname(resolve(path));
   const info = await stat(parent);
