@@ -500,9 +500,13 @@ node apps/site/scripts/prepare-linux-release.mjs \
 Use the exact `repository.json` produced by Core's Linux repository preparer,
 and its complete `public` tree. The tree can be copied from the Linux build host;
 `--public` selects its actual canonical location on this publishing host. The
-converter accepts only R&D staging inventories for `branespace-rd`, validates
-their download paths through the Site handler's shared rules and streams every
-selected file through exact size and SHA-256 checks. It preserves the final
+converter accepts R&D staging inventories for the disposable `branespace-rd`
+identity or explicit `branespace` releases. Normal releases must carry the exact
+`package_coordinates` record derived by Core: the application release version,
+positive package revision and matching DEB/RPM labels. Conflicting or incomplete
+labels are rejected. The converter validates download paths through the Site
+handler's shared rules and streams every selected file through exact size and
+SHA-256 checks. It preserves the final
 signed RPM hash, which differs from the unsigned input package hash. An existing
 output, missing/changed file, indirect path or shared-writable input is refused.
 Success creates a new mode-`600` plan. Source verification is repeated by the
@@ -514,9 +518,27 @@ This command reads no cloud credentials and sends no network request. Its
 cryptographic proof. Metadata references, catalog completeness, signatures,
 expiry and release approval remain the platform preparer's/operator's
 responsibility. The plan includes the public key recorded in the inventory.
-Select any separately prepared bootstrap script explicitly; this converter does
-not generate, sign or invent one. Do not upload historical or expired test
-repositories as current releases.
+To include a bootstrap, render it with Core's `linux_installer.py` using the
+same release version, native package labels, architecture and public-key
+fingerprint from this repository record. Its base URL must be
+`https://branespace-site-staging.ivansivak.workers.dev/downloads/linux` and its
+channel must be `staging`. Create the script under `umask 077`, then add these
+options to the converter command (using the selected version and architecture):
+
+```bash
+  --installer /absolute/private/install.sh \
+  --installer-url https://branespace-site-staging.ivansivak.workers.dev/downloads/linux/staging/install/0.1.0rc1/arm64/install.sh
+```
+
+Both options are required together. The converter checks every literal pin,
+adds the exact script bytes to the plan and reports `installerPinsVerified`.
+It does not execute or generate the script, inspect arbitrary shell behavior,
+or treat matching pins as a signature. The script path is immutable: an
+existing mapping with different bytes is rejected by the batch planner.
+Prepare and verify the APT and DNF repositories for the advertised architecture
+before making its shared bootstrap available; converting one repository does
+not prove that the other manager's feed is present. Do not upload historical
+or expired test repositories as current releases.
 
 For macOS, use the final `result.json` and `Branespace.dmg` from Core's
 `macos_notarization.py finish`, then render the installer against that final
@@ -695,3 +717,19 @@ explicitly skipped. Logs are retained at
 `/private/tmp/branespace-web-delivery-ci-39471391686.log` and
 `/private/tmp/branespace-web-ci-39471391686.log`. No deployment workflow or
 credential policy changed.
+
+
+### Linux package preparation handoff, 2026-10-20 (R&D)
+
+The converter now consumes Core's explicit normal-package labels and can include
+an operator-selected Linux bootstrap. All 18 focused converter cases passed,
+including conflicting versions, wrong channels/hosts/architectures, changed or
+repeated pins, missing files and custody failures. A composition rehearsal used
+actual DEB and RPM archives, catalogs signed with disposable test keys, Core's
+actual bootstrap renderer and this converter's CLI. Both plans passed local byte
+and pin verification. The result is retained at
+`/private/tmp/brane-linux-real-plan-composition-w_p2x_jc/composition-result.json`.
+
+Application admission in those archives was an inert fixture. The scripts were
+not executed, and neither plan was uploaded. These checks do not qualify a full
+application, grant publication authority or exercise production credentials.

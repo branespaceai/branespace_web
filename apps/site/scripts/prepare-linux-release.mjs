@@ -1,6 +1,7 @@
 /** Translate Core's R&D Linux repository inventory into explicit staging inputs.
  * Local byte verification only: no signing, release admission, credentials or network.
  */
+import { createHash } from 'node:crypto';
 import { open, realpath, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,12 +9,32 @@ import { parseArgs } from 'node:util';
 import { publicationPlan } from './stage-application-release.mjs';
 import { readPrivateControl, verifySource } from './stage-application-object.mjs';
 
+const ORIGIN = 'https://branespace-site-staging.ivansivak.workers.dev';
 const fail = code => Object.assign(new Error(code), { code });
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
+function selectedPackage(report) {
+  const record = report.package_coordinates;
+  let expected;
+  if (report.package === 'branespace-rd') {
+    expected = { name: 'branespace-rd', release_version: null, revision: null,
+      deb_version: '0.0.0~rd1', rpm_version: '0.0.0', rpm_release: '0.rd1' };
+    // Older disposable inventories did not carry the native-label record.
+    if (record === undefined) return true;
+  } else if (report.package === 'branespace' && record && typeof record.release_version === 'string') {
+    const version = /^((?:0|[1-9][0-9]{0,3})\.(?:0|[1-9][0-9]{0,3})\.(?:0|[1-9][0-9]{0,3}))((?:a|b|rc)[1-9][0-9]{0,3})?$/.exec(record.release_version);
+    if (!version || !Number.isInteger(record.revision) || record.revision < 1 || record.revision > 9999) return false;
+    const native = version[1] + (version[2] ? '~' + version[2] : '');
+    expected = { name: 'branespace', release_version: record.release_version, revision: record.revision,
+      deb_version: `${native}-${record.revision}`, rpm_version: native, rpm_release: String(record.revision) };
+  }
+  return Boolean(expected && record && Object.keys(record).sort().join() === Object.keys(expected).sort().join() &&
+    Object.entries(expected).every(([key, value]) => record[key] === value));
+}
+
 export function linuxPlan(report, publicRoot) {
   if (!report || report.mode !== 'R&D' || report.channel !== 'staging' ||
-      report.package !== 'branespace-rd' || !['deb', 'rpm'].includes(report.package_format) ||
+      !selectedPackage(report) || !['deb', 'rpm'].includes(report.package_format) ||
       !['arm64', 'x86_64'].includes(report.architecture) || report.archive_payload_verified !== true ||
       report.release_admission_executed !== true || report.release_qualified !== false ||
       report.publication_eligible !== false || report.uploaded !== false ||
@@ -50,6 +71,33 @@ export function linuxPlan(report, publicRoot) {
   return plan;
 }
 
+function linuxInstallerPlan(report, script, { installer, 'installer-url': installerUrl }, plan) {
+  if (!selectedPackage(report) || report.package !== 'branespace' || typeof script !== 'string') {
+    throw fail('explicit_linux_release_required_for_installer');
+  }
+  const labels = report.package_coordinates;
+  const url = new URL(installerUrl);
+  const path = `/downloads/linux/staging/install/${labels.release_version}/${report.architecture}/install.sh`;
+  if (url.href !== installerUrl || url.href !== ORIGIN + path) throw fail('explicit_staging_installer_url_required');
+  const pins = { CHANNEL: 'staging', BASE_URL: ORIGIN + '/downloads/linux/staging',
+    REPOSITORY_HOST: new URL(ORIGIN).hostname, KEY_FINGERPRINT: report.fingerprint,
+    ARCHITECTURE: report.architecture, RELEASE_VERSION: labels.release_version,
+    DEB_VERSION: labels.deb_version, RPM_VERSION: labels.rpm_version,
+    RPM_RELEASE: labels.rpm_release, PACKAGE: labels.name };
+  for (const [name, value] of Object.entries(pins)) {
+    // Core uses shlex.quote for these closed, literal values. Tildes in native
+    // prerelease versions require single quotes; never evaluate shell input.
+    const literal = /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value}'`;
+    const matches = [...script.matchAll(new RegExp(`^ *readonly ${name}=([^\\r\\n]+)$`, 'gm'))];
+    if (matches.length !== 1 || matches[0][1] !== literal) throw fail('installer_pin_differs_from_selected_repository');
+  }
+  const files = [...plan.files, { path, file: installer, sha256: createHash('sha256').update(script).digest('hex'),
+    size: Buffer.byteLength(script, 'utf8') }];
+  const result = { ...plan, files };
+  publicationPlan(JSON.stringify(result), JSON.stringify({ schemaVersion: 1, files: [] }));
+  return result;
+}
+
 async function ownedDirectory(path) {
   const absolute = resolve(path);
   const facts = await stat(absolute);
@@ -58,10 +106,18 @@ async function ownedDirectory(path) {
   return absolute;
 }
 
-export async function prepareLinuxPlan({ repository, public: directory, output }) {
+export async function prepareLinuxPlan(options) {
+  const { repository, public: directory, output } = options;
+  const hasInstaller = options.installer !== undefined;
+  if (hasInstaller !== (options['installer-url'] !== undefined)) throw fail('require_installer_and_url_together');
   const report = JSON.parse(await readPrivateControl(repository));
   const root = await ownedDirectory(directory);
-  const plan = linuxPlan(report, root);
+  let plan = linuxPlan(report, root);
+  if (hasInstaller) {
+    const installer = resolve(options.installer);
+    const script = await readPrivateControl(installer);
+    plan = linuxInstallerPlan(report, script, { ...options, installer }, plan);
+  }
   const bytes = JSON.stringify(plan, null, 2) + '\n';
   if (Buffer.byteLength(bytes, 'utf8') > 65536) throw fail('upload_plan_control_file_too_large');
   for (const file of plan.files) await verifySource(file);
@@ -72,17 +128,18 @@ export async function prepareLinuxPlan({ repository, public: directory, output }
   const namespace = await open(parent, 'r');
   try { await namespace.sync(); } finally { await namespace.close(); }
   return { schemaVersion: 1, channel: 'staging', paths: plan.files.length,
-    sourceBytesVerified: true, signaturesVerified: false, uploaded: false, publicationEligible: false };
+    sourceBytesVerified: true, ...(hasInstaller ? { installerPinsVerified: true } : {}),
+    signaturesVerified: false, uploaded: false, publicationEligible: false };
 }
 
 async function main() {
   const { values } = parseArgs({ options: { repository: { type: 'string' }, public: { type: 'string' },
-    output: { type: 'string' }, help: { type: 'boolean' } } });
+    output: { type: 'string' }, installer: { type: 'string' }, 'installer-url': { type: 'string' }, help: { type: 'boolean' } } });
   if (values.help) {
-    console.log('Prepare local staging inputs: --repository PRIVATE_REPOSITORY_JSON --public CANONICAL_PUBLIC_DIRECTORY --output NEW_PRIVATE_PLAN_JSON\nConsumes Core R&D Linux preparation output, verifies every selected file, and never uploads or signs. Requires Node 24.');
+    console.log('Prepare local staging inputs: --repository PRIVATE_REPOSITORY_JSON --public CANONICAL_PUBLIC_DIRECTORY --output NEW_PRIVATE_PLAN_JSON [--installer PRIVATE_INSTALL_SH --installer-url EXACT_STAGING_INSTALLER_URL]\nConsumes Core R&D Linux preparation output, verifies every selected file, and never uploads or signs. Requires Node 24.');
     return;
   }
-  if (Object.keys(values).sort().join() !== 'output,public,repository') throw fail('require_repository_public_output');
+  if (!['output,public,repository', 'installer,installer-url,output,public,repository'].includes(Object.keys(values).sort().join())) throw fail('require_repository_public_output_and_optional_installer_pair');
   console.log(JSON.stringify(await prepareLinuxPlan(values)));
 }
 

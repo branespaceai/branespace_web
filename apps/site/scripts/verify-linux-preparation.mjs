@@ -77,6 +77,116 @@ for (const format of ['deb', 'rpm']) for (const architecture of ['arm64', 'x86_6
   });
 }
 
+for (const format of ['deb', 'rpm']) {
+  test(`${format} accepts explicit normal release labels without claiming qualification`, async () => {
+    const f = await fixture(format);
+    try {
+      f.report.package = 'branespace';
+      f.report.package_coordinates = { name: 'branespace', release_version: '0.1.0rc1', revision: 2,
+        deb_version: '0.1.0~rc1-2', rpm_version: '0.1.0~rc1', rpm_release: '2' };
+      await f.save();
+      const result = await f.run();
+      assert.equal(result.sourceBytesVerified, true);
+      assert.equal(result.signaturesVerified, false);
+      assert.equal(result.publicationEligible, false);
+      assert.equal(publicationPlan(await readFile(f.paths.output, 'utf8'), empty).candidate.files.length, f.report.objects.length);
+    } finally { await f.close(); }
+  });
+}
+
+test('normal release identity must contain only the exact derived native labels', async () => {
+  const f = await fixture();
+  try {
+    const record = { name: 'branespace', release_version: '1.2.3', revision: 1,
+      deb_version: '1.2.3-1', rpm_version: '1.2.3', rpm_release: '1' };
+    const report = { ...f.report, package: 'branespace', package_coordinates: record };
+    assert.doesNotThrow(() => linuxPlan(report, f.paths.public));
+    for (const change of [
+      { name: 'branespace-rd' }, { release_version: '01.2.3' }, { release_version: '1.2.3;id' },
+      { release_version: '1.2.3rc0' }, { release_version: '1.2.3rc1' },
+      { revision: '1' }, { revision: true }, { revision: 0 }, { revision: 10000 },
+      { deb_version: '1.2.3-2' }, { rpm_version: '1.2.4' }, { rpm_release: '2' },
+      { target: '/opt/other' },
+    ]) assert.throws(() => linuxPlan({ ...report, package_coordinates: { ...record, ...change } }, f.paths.public));
+    for (const field of Object.keys(record)) {
+      const incomplete = { ...record }; delete incomplete[field];
+      assert.throws(() => linuxPlan({ ...report, package_coordinates: incomplete }, f.paths.public));
+    }
+    for (const value of [undefined, null, [], {}, 'branespace']) {
+      assert.throws(() => linuxPlan({ ...report, package_coordinates: value }, f.paths.public));
+    }
+    assert.throws(() => linuxPlan({ ...report, package: 'branespace-rd' }, f.paths.public));
+    await absent(f.paths.output);
+  } finally { await f.close(); }
+});
+
+async function installerFixture(format = 'deb') {
+  const f = await fixture(format);
+  f.report.package = 'branespace';
+  f.report.package_coordinates = { name: 'branespace', release_version: '0.1.0rc1', revision: 2,
+    deb_version: '0.1.0~rc1-2', rpm_version: '0.1.0~rc1', rpm_release: '2' };
+  await f.save();
+  const origin = 'https://branespace-site-staging.ivansivak.workers.dev';
+  const pins = { CHANNEL: 'staging', BASE_URL: origin + '/downloads/linux/staging',
+    REPOSITORY_HOST: new URL(origin).hostname, KEY_FINGERPRINT: f.report.fingerprint,
+    ARCHITECTURE: 'arm64', RELEASE_VERSION: '0.1.0rc1', DEB_VERSION: "'0.1.0~rc1-2'",
+    RPM_VERSION: "'0.1.0~rc1'", RPM_RELEASE: '2', PACKAGE: 'branespace' };
+  // Deliberately inert bytes. No fixture script is executed by these tests.
+  const script = '#!/bin/bash\nexit 99\n' + Object.entries(pins).map(([name, value]) => `    readonly ${name}=${value}\n`).join('');
+  f.paths.installer = join(f.root, 'install.sh');
+  f.paths['installer-url'] = origin + '/downloads/linux/staging/install/0.1.0rc1/arm64/install.sh';
+  await writeFile(f.paths.installer, script, { mode: 0o600 });
+  return { ...f, pins, script };
+}
+
+for (const format of ['deb', 'rpm']) test(`${format} includes only a matching explicitly selected installer`, async () => {
+  const f = await installerFixture(format);
+  try {
+    const result = await f.run();
+    assert.equal(result.installerPinsVerified, true);
+    assert.equal(result.paths, f.report.objects.length + 1);
+    const plan = JSON.parse(await readFile(f.paths.output, 'utf8'));
+    const script = plan.files.at(-1);
+    assert.equal(script.path, new URL(f.paths['installer-url']).pathname);
+    assert.equal(script.sha256, sha(f.script));
+    assert.equal(script.size, Buffer.byteLength(f.script));
+    assert.equal(publicationPlan(JSON.stringify(plan), empty).candidate.files.length, result.paths);
+  } finally { await f.close(); }
+});
+
+test('installer pin changes, omissions and duplicates cannot prepare an upload plan', async () => {
+  const f = await installerFixture();
+  try {
+    for (const [name, value] of Object.entries(f.pins)) {
+      const line = `    readonly ${name}=${value}\n`;
+      for (const script of [f.script.replace(line, ''), f.script + line, f.script.replace(line, `    readonly ${name}=other\n`)]) {
+        await writeFile(f.paths.installer, script);
+        await assert.rejects(f.run(), { code: 'installer_pin_differs_from_selected_repository' });
+        await absent(f.paths.output);
+      }
+    }
+  } finally { await f.close(); }
+});
+
+test('installer URLs and options cannot change channel, release, host or architecture', async () => {
+  const f = await installerFixture();
+  try {
+    for (const url of [f.paths['installer-url'].replace('/staging/', '/production/'),
+      f.paths['installer-url'].replace('0.1.0rc1', '0.1.0'), f.paths['installer-url'].replace('arm64', 'x86_64'),
+      f.paths['installer-url'].replace('ivansivak.workers.dev', 'other.invalid'),
+      f.paths['installer-url'].replace('.workers.dev/', '.workers.dev:443/'), f.paths['installer-url'] + '?preview=1']) {
+      await assert.rejects(prepareLinuxPlan({ ...f.paths, 'installer-url': url }), { code: 'explicit_staging_installer_url_required' });
+    }
+    for (const field of ['installer', 'installer-url']) {
+      const options = { ...f.paths }; delete options[field];
+      await assert.rejects(prepareLinuxPlan(options), { code: 'require_installer_and_url_together' });
+    }
+    await chmod(f.paths.installer, 0o644);
+    await assert.rejects(f.run());
+    await absent(f.paths.output);
+  } finally { await f.close(); }
+});
+
 test('the actual CLI works with an empty home and no cloud credentials', async () => {
   const f = await fixture();
   try {
