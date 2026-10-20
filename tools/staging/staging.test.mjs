@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { writeFileSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +8,7 @@ import { APPS, configuration, origin, target, validateSource } from './targets.m
 import { ROOT, environment, inventory, json, verify } from './bundle.mjs';
 import { deploy, validateSettings } from './deploy.mjs';
 import { successfulRun } from './ci.mjs';
+import { uploadAndDeploy, uploadedVersion } from './versions.mjs';
 
 const revision = 'a'.repeat(40);
 const nonemptyMap = JSON.stringify({ schemaVersion: 1, files: [{
@@ -47,6 +49,27 @@ function remoteSettings(config, map = nonemptyMap) {
     ...(config.send_email ? [{ name: 'EMAIL', type: 'send_email' }] : []),
     ...(config.name === 'branespace-site-staging' ? [{ name: 'APPLICATION_DOWNLOADS', text: map, type: 'plain_text' }] : []),
   ] };
+}
+
+const versionId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const oldDeployment = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const newDeployment = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+function remoteMetadata(config, url, { active = false, catalog = nonemptyMap, candidateCatalog = nonemptyMap,
+  deployment = active ? newDeployment : oldDeployment, preview = false, schedules = config.triggers?.crons ?? [],
+  selectedVersion = versionId, sourceTag = revision } = {}) {
+  const base = `https://api.cloudflare.com/client/v4/accounts/${config.account_id}/workers/scripts/${config.name}/`;
+  assert.ok(url.startsWith(base), 'Only the selected Worker API may receive credentials.');
+  const path = url.slice(base.length);
+  let result;
+  if (path === 'settings') result = remoteSettings(config, catalog);
+  else if (path === 'subdomain') result = { enabled: true, previews_enabled: preview };
+  else if (path === 'schedules') result = { schedules: schedules.map(cron => ({ cron })) };
+  else if (path === 'deployments') result = { deployments: [{ id: deployment,
+    versions: [{ version_id: selectedVersion, percentage: 100 }] }] };
+  else if (path === `versions/${versionId}`) result = { id: versionId,
+    annotations: { 'workers/tag': sourceTag }, resources: remoteSettings(config, candidateCatalog) };
+  else assert.fail(`Unexpected Worker metadata path: ${path}`);
+  return Response.json({ success: true, result });
 }
 
 for (const app of APPS) {
@@ -112,48 +135,86 @@ test('dirty development bundles are inspectable but not deployable', async t => 
     fetcher: () => assert.fail('must not contact Cloudflare'), execute: () => assert.fail('must not deploy') }), /dirty source/);
 });
 
-test('one deployment preserves a nonempty catalog and sends credentials only to Cloudflare', async t => {
+test('one exact version preserves a nonempty catalog and sends credentials only to its Worker API', async t => {
   const { directory, config, outcome } = await fixture(t);
-  let calls = 0, settingsReads = 0;
+  let calls = 0, active = false;
   const fetcher = async (url, options) => {
     assert.equal(options.redirect, 'error');
     if (url.startsWith('https://api.cloudflare.com/')) {
-      settingsReads++; assert.equal(options.method, 'GET');
+      assert.equal(options.method, 'GET');
       assert.equal(options.headers.Authorization, 'Bearer inert-test-only');
-      return Response.json({ success: true, result: remoteSettings(config) });
+      return remoteMetadata(config, url, { active });
     }
     assert.equal(url, `${origin('site')}/`); assert.equal(options.headers, undefined);
     return new Response('<html></html>', { headers: { 'content-type': 'text/html' } });
   };
   const result = await deploy(directory, revision, outcome, { token: 'inert-test-only', fetcher,
-    execute: async path => { calls++; const sent = await json(path);
+    execute: async (path, worker, source, output, beforeActivate) => {
+      calls++; const sent = await json(path);
+      assert.equal(worker, config.name); assert.equal(source, revision);
+      assert.equal(output, `${outcome}.wrangler.jsonl`);
       assert.equal(sent.keep_vars, true); assert.equal(Object.hasOwn(sent.vars, 'APPLICATION_DOWNLOADS'), false);
       assert.equal((await json(outcome)).state, 'outcome_unknown');
+      await beforeActivate(versionId); active = true; return versionId;
     } });
-  assert.equal(calls, 1); assert.equal(settingsReads, 2);
+  assert.equal(calls, 1);
   assert.equal(result.applicationDownloadsPreserved, true); assert.equal(result.state, 'deployed');
+  assert.equal(result.uploadedVersion, versionId); assert.equal(result.deployment, newDeployment);
+  assert.equal(result.previousDeployment, oldDeployment); assert.match(result.applicationDownloadsSha256, /^[0-9a-f]{64}$/);
   assert.equal(result.qualified, false); assert.ok(!(await readFile(outcome, 'utf8')).includes('inert-test-only'));
   await verify(directory, revision, true);
 });
 
-for (const mode of ['transport', 'map-drift', 'health']) {
+for (const mode of ['upload-response', 'activation-response', 'map-drift', 'health', 'wrong-active-version']) {
   test(`${mode} failure preserves the outcome without retry or rollback`, async t => {
     const { directory, config, outcome } = await fixture(t);
-    let calls = 0, reads = 0;
+    let calls = 0, active = false;
     const fetcher = async url => {
-      if (url.startsWith('https://api.cloudflare.com/')) {
-        reads++;
-        return Response.json({ success: true, result: remoteSettings(config,
-          mode === 'map-drift' && reads > 1 ? '{"schemaVersion":1,"files":[]}' : nonemptyMap) });
-      }
+      if (url.startsWith('https://api.cloudflare.com/')) return remoteMetadata(config, url, { active,
+        catalog: mode === 'map-drift' && active ? '{"schemaVersion":1,"files":[]}' : nonemptyMap,
+        selectedVersion: mode === 'wrong-active-version' && active ? oldDeployment : versionId });
       return new Response('unavailable', { status: 503 });
     };
     await assert.rejects(deploy(directory, revision, outcome, { token: 'inert-test-only', fetcher,
-      execute: () => { calls++; if (mode === 'transport') throw new Error('simulated lost upload response'); } }), /Inspect the receipt/);
+      execute: async (_path, _worker, _source, _output, beforeActivate) => {
+        calls++;
+        if (mode === 'upload-response') throw new Error('simulated lost upload response');
+        await beforeActivate(versionId); active = true;
+        if (mode === 'activation-response') throw new Error('simulated lost activation response');
+        return versionId;
+      } }), /Inspect the receipt/);
     assert.equal(calls, 1);
-    assert.equal((await json(outcome)).state, mode === 'transport' ? 'outcome_unknown' : 'deployed_checks_pending');
+    assert.equal((await json(outcome)).state, mode.endsWith('-response') ? 'outcome_unknown' : 'deployed_checks_pending');
     await assert.rejects(deploy(directory, revision, outcome, { token: 'inert-test-only', fetcher,
       execute: () => assert.fail('an existing attempt cannot be retried') }), /EEXIST/);
+  });
+}
+
+for (const mode of ['candidate-catalog', 'source-tag', 'concurrent-deployment']) {
+  test(`${mode} drift after upload prevents activation`, async t => {
+    const { directory, config, outcome } = await fixture(t);
+    let uploaded = false, activated = false;
+    const fetcher = async url => remoteMetadata(config, url, {
+      candidateCatalog: mode === 'candidate-catalog' ? '{"schemaVersion":1,"files":[]}' : nonemptyMap,
+      sourceTag: mode === 'source-tag' ? 'b'.repeat(40) : revision,
+      deployment: uploaded && mode === 'concurrent-deployment' ? newDeployment : oldDeployment,
+    });
+    await assert.rejects(deploy(directory, revision, outcome, { token: 'inert-test-only', fetcher,
+      execute: async (_path, _worker, _source, _output, beforeActivate) => {
+        uploaded = true; await beforeActivate(versionId); activated = true; return versionId;
+      } }), /Inspect the receipt/);
+    assert.equal(activated, false); assert.equal((await json(outcome)).state, 'uploaded');
+    assert.equal((await json(outcome)).uploadedVersion, versionId);
+  });
+}
+
+for (const mode of ['preview', 'schedule']) {
+  test(`existing ${mode} drift prevents uploading or changing a trigger`, async t => {
+    const { directory, config, outcome } = await fixture(t);
+    await assert.rejects(deploy(directory, revision, outcome, { token: 'inert-test-only',
+      fetcher: async url => remoteMetadata(config, url, { preview: mode === 'preview', schedules: ['0 * * * *'] }),
+      execute: () => assert.fail('must not upload') }));
+    await assert.rejects(readFile(outcome), { code: 'ENOENT' });
   });
 }
 
@@ -216,4 +277,38 @@ test('configuration failures do not print a misplaced credential value', () => {
   settings.bindings.find(b => b.name === 'SITE_MODE').text = 'INERT_MISPLACED_SECRET_SENTINEL';
   try { validateSettings(config, settings); assert.fail('changed variable must be refused'); }
   catch (error) { assert.match(error.message, /configuration drift/); assert.ok(!String(error).includes('INERT_MISPLACED_SECRET_SENTINEL')); }
+});
+
+test('Wrangler uploads once, selects the returned UUID at 100%, and never deploys triggers', async t => {
+  const { config, directory, outcome } = await fixture(t);
+  const output = `${outcome}.wrangler.jsonl`, calls = [];
+  const result = await uploadAndDeploy(join(directory, 'wrangler.json'), config.name, revision, output,
+    async id => { assert.equal(id, versionId); assert.equal(calls.length, 1); },
+    (_program, args, options) => {
+      calls.push(args); assert.equal(options.env.WRANGLER_OUTPUT_FILE_PATH, output);
+      if (args[2] === 'upload') writeFileSync(output, JSON.stringify({ type: 'version-upload', version: 1,
+        worker_name: config.name, version_id: versionId }) + '\n');
+    });
+  assert.equal(result, versionId); assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].slice(1, 3), ['versions', 'upload']);
+  assert.ok(calls[0].includes('--keep-vars')); assert.ok(calls[0].includes('--experimental-auto-create=false'));
+  assert.deepEqual(calls[1].slice(1, 4), ['versions', 'deploy', `${versionId}@100%`]);
+  assert.ok(calls[1].includes('--yes')); assert.ok(!calls.flat().includes('triggers'));
+});
+
+test('invalid upload metadata cannot select an arbitrary or previous version', () => {
+  const receipt = { type: 'version-upload', version: 1, worker_name: 'branespace-site-staging', version_id: versionId };
+  assert.equal(uploadedVersion(JSON.stringify(receipt), receipt.worker_name), versionId);
+  for (const text of ['{}', 'invalid', JSON.stringify({ ...receipt, version_id: '--unsafe' }),
+    JSON.stringify({ ...receipt, worker_name: 'production' }), JSON.stringify(receipt) + '\n' + JSON.stringify(receipt)]) {
+    assert.throws(() => uploadedVersion(text, receipt.worker_name));
+  }
+});
+
+test('an unconfirmed upload stops before activation without retrying', async t => {
+  const { directory, config, outcome } = await fixture(t);
+  let calls = 0;
+  await assert.rejects(uploadAndDeploy(join(directory, 'wrangler.json'), config.name, revision,
+    `${outcome}.wrangler.jsonl`, () => assert.fail('must not activate'), () => { calls++; throw new Error('lost response'); }));
+  assert.equal(calls, 1);
 });

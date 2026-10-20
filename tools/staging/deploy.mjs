@@ -6,16 +6,32 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseDownloadManifest } from '../../apps/site/src/worker/downloads.ts';
 import { ACCOUNT, origin } from './targets.mjs';
-import { command, environment, verify, WRANGLER } from './bundle.mjs';
+import { verify } from './bundle.mjs';
+import { uploadAndDeploy, VERSION_ID } from './versions.mjs';
 
-async function settings(config, token, fetcher) {
-  const response = await fetcher(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/${config.name}/settings`, {
+async function metadata(config, path, token, fetcher) {
+  const response = await fetcher(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/${config.name}/${path}`, {
     method: 'GET', headers: { Authorization: `Bearer ${token}` }, redirect: 'error', signal: AbortSignal.timeout(30_000),
   });
   assert.ok(response.ok, `Cannot inspect existing staging Worker (HTTP ${response.status}).`);
   const value = await response.json();
   assert.equal(value.success, true, 'Staging settings inspection failed.');
-  return validateSettings(config, value.result);
+  return value.result;
+}
+
+async function inspect(config, token, fetcher) {
+  const catalog = validateSettings(config, await metadata(config, 'settings', token, fetcher));
+  const subdomain = await metadata(config, 'subdomain', token, fetcher);
+  assert.equal(subdomain.enabled, true, 'The staging workers.dev endpoint must already be enabled.');
+  assert.equal(subdomain.previews_enabled, false, 'Version preview URLs must already be disabled.');
+  const { schedules } = await metadata(config, 'schedules', token, fetcher);
+  assert.ok(Array.isArray(schedules), 'Worker schedules are missing.');
+  assert.deepEqual(schedules.map(item => item.cron).sort(), [...(config.triggers?.crons ?? [])].sort(),
+    'Existing schedules differ; this operator does not change triggers.');
+  const { deployments } = await metadata(config, 'deployments', token, fetcher);
+  assert.ok(Array.isArray(deployments) && deployments.length > 0, 'An existing deployment is required.');
+  assert.match(deployments[0].id ?? '', VERSION_ID);
+  return { catalog, deployment: deployments[0] };
 }
 
 export function validateSettings(config, value) {
@@ -65,24 +81,41 @@ export async function health(app, fetcher) {
 
 export async function deploy(output, revision, receiptPath, {
   token = process.env.CLOUDFLARE_API_TOKEN, fetcher = fetch,
-  execute = (configPath) => command(process.execPath, [WRANGLER, 'deploy', '--config', configPath,
-    '--keep-vars', '--experimental-auto-create=false'], { env: environment(true) }),
+  execute = uploadAndDeploy,
 } = {}) {
   assert.ok(typeof token === 'string' && token.length > 0, 'A dedicated staging deployment token is required.');
   const { receipt, config, directory } = await verify(output, revision, true);
-  const before = await settings(config, token, fetcher);
-  const result = { app: receipt.app, revision, qualified: false, deploymentAttempted: false, state: 'prepared' };
+  const before = await inspect(config, token, fetcher);
+  const result = { app: receipt.app, revision, qualified: false, deploymentAttempted: false, state: 'prepared',
+    previousDeployment: before.deployment.id, applicationDownloadsSha256: before.catalog };
   // External receipt: modifying a prepared bundle would invalidate its byte inventory.
   assert.ok(!resolve(receiptPath).startsWith(`${directory}/`), 'Keep deployment receipts outside the immutable bundle.');
   await writeFile(receiptPath, JSON.stringify(result, null, 2), { flag: 'wx', mode: 0o600 });
   try {
     result.deploymentAttempted = true; result.state = 'outcome_unknown';
     await writeFile(receiptPath, JSON.stringify(result, null, 2));
-    await execute(join(directory, 'wrangler.json'));
+    const version = await execute(join(directory, 'wrangler.json'), config.name, revision,
+      `${receiptPath}.wrangler.jsonl`, async versionId => {
+        assert.match(versionId, VERSION_ID);
+        result.uploadedVersion = versionId; result.state = 'uploaded';
+        await writeFile(receiptPath, JSON.stringify(result, null, 2));
+        const candidate = await metadata(config, `versions/${versionId}`, token, fetcher);
+        assert.equal(candidate.id, versionId);
+        assert.equal(candidate.annotations?.['workers/tag'], revision, 'Uploaded version has a different source tag.');
+        assert.equal(validateSettings(config, candidate.resources), before.catalog, 'Uploaded catalog differs from the live catalog.');
+        const current = await inspect(config, token, fetcher);
+        assert.equal(current.deployment.id, before.deployment.id, 'Live deployment changed during upload; inspect before activation.');
+        assert.equal(current.catalog, before.catalog, 'Live catalog changed during upload; inspect before activation.');
+        result.state = 'outcome_unknown';
+        await writeFile(receiptPath, JSON.stringify(result, null, 2));
+      });
     result.state = 'deployed_checks_pending';
     await writeFile(receiptPath, JSON.stringify(result, null, 2));
-    const after = await settings(config, token, fetcher);
-    assert.equal(after, before, 'Application download map changed; inspect concurrent publication. Do not roll it back automatically.');
+    const after = await inspect(config, token, fetcher);
+    assert.deepEqual(after.deployment.versions, [{ version_id: version, percentage: 100 }],
+      'The current deployment does not select the uploaded version exclusively.');
+    result.deployment = after.deployment.id;
+    assert.equal(after.catalog, before.catalog, 'Application download map changed; inspect concurrent publication. Do not roll it back automatically.');
     await health(receipt.app, fetcher);
     result.state = 'deployed'; result.homepageVerified = true;
     if (receipt.app === 'site') result.applicationDownloadsPreserved = true;

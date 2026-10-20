@@ -112,7 +112,7 @@ export async function prepare(app, output) {
     qualified: false, files: await inventory(directory),
   }, null, 2), { flag: 'wx' });
   const verified = await verify(directory, revision);
-  command(process.execPath, [WRANGLER, 'deploy', '--dry-run', '--config', join(directory, 'wrangler.json')], { env: environment() });
+  command(process.execPath, [WRANGLER, 'versions', 'upload', '--dry-run', '--config', join(directory, 'wrangler.json')], { env: environment() });
   return { app, revision, dirty: verified.receipt.dirty, qualified: false, directory };
 }
 

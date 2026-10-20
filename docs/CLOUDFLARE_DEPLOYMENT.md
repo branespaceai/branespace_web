@@ -81,7 +81,9 @@ gh workflow run deploy-site.yml --repo branespaceai/branespace_web --ref codex/l
 `deploy=false` compiles, checks and retains the portable bundle without cloud
 credentials. The later deploy job is selected with `-F deploy=true`. It uses the
 same run's immutable artifact on a separate runner, checks its revision, bytes,
-fixed account/Worker/bindings and asset exclusions, then invokes Wrangler once.
+fixed account/Worker/bindings and asset exclusions, uploads one version with
+`wrangler versions upload`, and activates that returned UUID at 100% with
+`wrangler versions deploy`. Both commands stay within the selected Worker.
 The deployment job installs its tools without npm lifecycle scripts and receives
 its Cloudflare credential only in the final deployment step. It does not rebuild
 the app. Neither job receives application-signing or Registry-signer keys.
@@ -111,7 +113,10 @@ regression run is not a security review or release qualification.
 
 `APPLICATION_DOWNLOADS` is deliberately absent from the prepared Site config.
 `keep_vars` retains the live catalog, and before/after checks compare its digest.
-Source configuration cannot publish a release through this workflow. Both stale
+Source configuration cannot publish a release through this workflow. The existing
+workers.dev endpoint must already be enabled, version previews disabled, and
+schedules must match the checked configuration. This workflow preserves those
+triggers rather than recreating them. Both stale
 bindings and unsupported new bindings stop deployment for inspection. Database
 migrations, account/client provisioning, signer deployment, package uploads and
 release-map promotion remain separate operator work.
@@ -119,12 +124,25 @@ release-map promotion remain separate operator work.
 The private artifacts are retained for seven days; deployment outcome receipts
 for fourteen. An interrupted command records `outcome_unknown`; a successful
 Wrangler command followed by a failed check records `deployed_checks_pending`.
-Neither state triggers a repeat deployment or automatic rollback. Inspect the
+A known upload records `uploaded` and its version UUID before checking the
+candidate bindings, source tag and unchanged live deployment. If those checks
+fail, that version is not activated. The receipt also retains the previous
+deployment UUID and download-catalog digest. No failure state triggers a repeat
+upload, activation or automatic rollback. Inspect the
 current Cloudflare version and the retained receipt before making a new attempt.
 The same receipt path cannot be reused. Concurrent publishing can legitimately
 change the catalog digest: investigate that result without restoring an older
 map. Same-Worker workflow runs are serialized, but that does not lock manual
 Cloudflare or publication operations.
+
+The first hosted run with a per-Worker token uploaded Site successfully, then
+Wrangler 4.125.0's combined `deploy` command failed while reading the account-wide
+`workers/subdomain` endpoint. Read-only reconciliation confirmed the new HTML was
+live and both old/new version catalog digests matched. The version commands avoid
+that account-level trigger operation; do not expand token access or treat a
+combined-command failure as proof that no upload occurred. Cloudflare documents
+these [per-Worker commands](https://developers.cloudflare.com/workers/authorization/workers/#wrangler)
+and [version deployment](https://developers.cloudflare.com/workers/wrangler/commands/workers/#versions).
 
 Focused local checks: `npm run test:staging`. These use inert files and simulated
 remote responses. Real app builds and both compilation/portable Wrangler dry-runs
