@@ -11,6 +11,7 @@
     "deploy": "wrangler deploy --config ./wrangler.jsonc",
     "check:source": "node scripts/check-source.cjs",
     "test": "node --test tests/*.test.cjs",
+    "test:delivery": "node --experimental-strip-types --test --test-concurrency=2 --test-timeout=30000 scripts/verify-application-upload.mjs scripts/verify-application-release.mjs scripts/verify-linux-preparation.mjs scripts/verify-downloads.mjs",
     "preview:worker": "wrangler dev --config ./wrangler.jsonc --local --port 4177 --inspector-port 0",
     "deploy:coming-soon": "wrangler deploy --config ./wrangler.jsonc --var SITE_MODE:coming-soon",
     "deploy:live": "wrangler deploy --config ./wrangler.jsonc --var SITE_MODE:live"
