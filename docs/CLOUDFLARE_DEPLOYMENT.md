@@ -733,3 +733,15 @@ and pin verification. The result is retained at
 Application admission in those archives was an inert fixture. The scripts were
 not executed, and neither plan was uploaded. These checks do not qualify a full
 application, grant publication authority or exercise production credentials.
+
+
+Hosted verification: source `02dee1cf9439e8935dc841531bd397ce6e926c4b` passed
+[private Web CI run 39477121034](https://github.com/branespaceai/branespace_web/actions/runs/39477121034),
+including all four application checks and all 50 delivery cases (4.127 seconds).
+The delivery log is retained at
+`/private/tmp/brane-linux-delivery-web-ci-39477121034.log`. Core's corresponding
+versioned native-package and two-user lifecycle checks passed in
+[run 39477864836](https://github.com/branespaceai/branespace/actions/runs/39477864836)
+on `f1c1b9d8ada13ad647141004c8427333cca7709e`. These results are regression
+evidence; signing/deployment credentials and canonical release qualification
+remain outside these jobs. Nothing was uploaded or deployed by this change.
