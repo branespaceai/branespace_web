@@ -1,0 +1,205 @@
+/** Real SDK + Worker handler; synthetic bytes, no Cloudflare or application release. */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import { access, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { S3Client } from '@aws-sdk/client-s3';
+import { applicationDownload } from '../src/worker/downloads.ts';
+import { inspectReceipt, STAGING_BUCKET } from './stage-application-object.mjs';
+import { publicationPlan, stageRelease } from './stage-application-release.mjs';
+
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const empty = () => ({ schemaVersion: 1, files: [] });
+const missing = path => assert.rejects(access(path), { code: 'ENOENT' });
+
+async function fixture() {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-publication-test-'));
+  const state = { requests: [], objects: new Map(), dropNext: false };
+  const server = createServer(async (request, response) => {
+    const key = request.url.split('?')[0].slice(`/${STAGING_BUCKET}/`.length);
+    assert.match(request.url, new RegExp(`^/${STAGING_BUCKET}/sha256/[a-f0-9]{64}(?:\\?|$)`));
+    assert.match(request.headers.authorization, /^AWS4-HMAC-SHA256 /);
+    state.requests.push([request.method, key]);
+    if (request.method === 'HEAD') {
+      const bytes = state.objects.get(key);
+      if (!bytes) { response.writeHead(404).end(); return; }
+      response.writeHead(200, { 'Content-Length': bytes.length,
+        'x-amz-checksum-sha256': Buffer.from(sha(bytes), 'hex').toString('base64') }).end();
+      return;
+    }
+    assert.equal(request.method, 'PUT');
+    assert.equal(request.headers['if-none-match'], '*');
+    assert.equal(state.objects.has(key), false);
+    const parts = [];
+    for await (const part of request) parts.push(part);
+    const bytes = Buffer.concat(parts);
+    assert.equal(String(bytes.length), request.headers['content-length']);
+    assert.equal(key, `sha256/${sha(bytes)}`);
+    assert.equal(request.headers['x-amz-checksum-sha256'], Buffer.from(sha(bytes), 'hex').toString('base64'));
+    state.objects.set(key, bytes);
+    if (state.dropNext) { state.dropNext = false; request.socket.destroy(); return; }
+    response.writeHead(200, { 'x-amz-checksum-sha256': request.headers['x-amz-checksum-sha256'] }).end();
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const client = new S3Client({ endpoint: `http://127.0.0.1:${server.address().port}`, region: 'auto',
+    forcePathStyle: true, credentials: { accessKeyId: 'fixture-access', secretAccessKey: 'fixture-secret' },
+    maxAttempts: 1, requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED' });
+  const files = [];
+  for (const [name, bytes] of [['package', Buffer.from('inert package')], ['index', Buffer.from('inert index')],
+    ['catalog', Buffer.from('inert catalog; not a signature')]]) {
+    const file = join(root, name);
+    await writeFile(file, bytes, { mode: 0o600 });
+    files.push({ file, sha256: sha(bytes), size: bytes.length });
+  }
+  const prefix = '/downloads/linux/staging/apt/arm64';
+  const plan = { schemaVersion: 1, channel: 'staging', files: [
+    { ...files[2], path: `${prefix}/dists/staging/InRelease` },
+    { ...files[1], path: `${prefix}/dists/staging/main/binary-arm64/Packages` },
+    { ...files[0], path: `${prefix}/pool/${files[0].sha256}.deb` },
+    { ...files[1], path: `${prefix}/dists/staging/main/binary-arm64/by-hash/SHA256/${files[1].sha256}` },
+  ] };
+  const original = Buffer.from('previous unrelated macOS installer fixture');
+  const base = { schemaVersion: 1, files: [{ path: '/downloads/0.0.0rc1/macos-27.0.1/arm64/1/install.sh',
+    sha256: sha(original), size: original.length }] };
+  state.objects.set(`sha256/${sha(original)}`, original);
+  const paths = { plan: join(root, 'plan.json'), base: join(root, 'base.json'), workspace: join(root, 'attempt') };
+  const controls = async () => {
+    await writeFile(paths.plan, JSON.stringify(plan), { mode: 0o600 });
+    await writeFile(paths.base, JSON.stringify(base), { mode: 0o600 });
+  };
+  await controls();
+  return { root, plan, base, paths, files, state, client, controls,
+    puts: () => state.requests.filter(([method]) => method === 'PUT'),
+    run: () => stageRelease(paths, client),
+    async close() { client.destroy(); await new Promise(resolve => server.close(resolve)); await rm(root, { recursive: true, force: true }); } };
+}
+
+test('a verified batch preserves old paths, deduplicates aliases and feeds the actual Worker handler', async () => {
+  const f = await fixture();
+  try {
+    const result = await f.run();
+    assert.equal(result.objectsPresentVerified, true);
+    assert.equal(result.deployed, false); assert.equal(result.publicationEligible, false);
+    assert.equal(result.paths, 5); assert.equal(f.puts().length, 3);
+    assert.equal(f.puts().at(-1)[1], `sha256/${f.files[2].sha256}`, 'The catalog follows immutable objects.');
+    const mapFile = join(f.paths.workspace, 'APPLICATION_DOWNLOADS.json');
+    const map = await readFile(mapFile, 'utf8');
+    assert.equal(result.candidateSha256, sha(map));
+    assert.equal(result.baseSha256, sha(await readFile(f.paths.base)));
+    assert.equal((await stat(mapFile)).mode & 0o777, 0o600);
+    assert.deepEqual(JSON.parse(map).files.find(item => item.path === f.base.files[0].path), f.base.files[0]);
+    const env = { APPLICATION_DOWNLOADS: map, APPLICATION_RELEASE_CHANNEL: 'staging', APPLICATION_RELEASES: {
+      async get(key) {
+        const bytes = f.state.objects.get(key);
+        return bytes ? { size: bytes.length, checksums: { sha256: Uint8Array.from(Buffer.from(sha(bytes), 'hex')).buffer },
+          body: new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close(); } }) } : null;
+      },
+    } };
+    for (const file of JSON.parse(map).files) {
+      const response = await applicationDownload(new Request(`https://fixture.invalid${file.path}`), env);
+      assert.equal(response.status, 200);
+      assert.equal(sha(Buffer.from(await response.arrayBuffer())), file.sha256);
+    }
+  } finally { await f.close(); }
+});
+
+test('a lost upload acknowledgement stops the batch without a map or automatic retry', async () => {
+  const f = await fixture();
+  try {
+    f.state.dropNext = true;
+    await assert.rejects(f.run(), { code: 'staging_batch_stopped_inspect_receipts' });
+    assert.equal(f.puts().length, 1);
+    await missing(join(f.paths.workspace, 'APPLICATION_DOWNLOADS.json'));
+    await missing(join(f.paths.workspace, 'result.json'));
+    const receipt = join(f.paths.workspace, 'receipts', f.puts()[0][1].slice(7) + '.jsonl');
+    const observation = await inspectReceipt(receipt, f.client);
+    assert.equal(observation.lastRecordedPhase, 'put_outcome_unknown');
+    assert.equal(observation.observation, 'present_verified');
+    assert.equal(f.puts().length, 1);
+    const stopped = await readFile(join(f.paths.workspace, 'stopped.json'), 'utf8');
+    assert.equal(JSON.parse(stopped).deploymentAttempted, false);
+    assert.ok(!stopped.includes('fixture-secret') && !stopped.includes('http'));
+    const retained = await readFile(receipt, 'utf8');
+    // The operator explicitly starts a separate attempt after inspection. The
+    // already stored bytes are observed, not uploaded for a second time.
+    const next = await stageRelease({ ...f.paths, workspace: join(f.root, 'explicit-retry') }, f.client);
+    assert.equal(next.objectsPresentVerified, true);
+    assert.equal(f.puts().length, 3);
+    assert.equal(await readFile(receipt, 'utf8'), retained);
+  } finally { await f.close(); }
+});
+
+test('a missing retained object cannot produce a ready map even when all new uploads succeed', async () => {
+  const f = await fixture();
+  try {
+    f.state.objects.clear();
+    await assert.rejects(f.run(), { code: 'staging_batch_stopped_inspect_receipts' });
+    assert.equal(f.puts().length, 3);
+    await missing(join(f.paths.workspace, 'APPLICATION_DOWNLOADS.json'));
+    assert.deepEqual(JSON.parse(await readFile(f.paths.base, 'utf8')), f.base);
+  } finally { await f.close(); }
+});
+
+test('a changed source stops without exposing a partially prepared map', async () => {
+  const f = await fixture();
+  try {
+    await writeFile(f.files[2].file, 'changed after preparation');
+    await assert.rejects(f.run(), { code: 'staging_batch_stopped_inspect_receipts' });
+    assert.equal(f.puts().length, 2);
+    await missing(join(f.paths.workspace, 'APPLICATION_DOWNLOADS.json'));
+  } finally { await f.close(); }
+});
+
+test('an existing attempt is never reused or overwritten', async () => {
+  const f = await fixture();
+  try {
+    await mkdir(f.paths.workspace);
+    const evidence = join(f.paths.workspace, 'keep');
+    await writeFile(evidence, 'previous uncertain attempt');
+    await assert.rejects(f.run(), { code: 'EEXIST' });
+    assert.equal(f.state.requests.length, 0);
+    assert.equal(await readFile(evidence, 'utf8'), 'previous uncertain attempt');
+  } finally { await f.close(); }
+});
+
+test('changed immutable coordinates and trust keys refuse before network or workspace effects', async () => {
+  const f = await fixture();
+  try {
+    const file = f.plan.files[0];
+    for (const path of [f.base.files[0].path, '/downloads/linux/staging/application-key.asc']) {
+      f.base.files[0].path = path;
+      f.plan.files = [{ ...file, path }];
+      await f.controls();
+      await assert.rejects(f.run(), { code: 'immutable_download_coordinate_changed' });
+      assert.equal(f.state.requests.length, 0);
+      await missing(f.paths.workspace);
+    }
+  } finally { await f.close(); }
+});
+
+test('production, arbitrary keys, duplicate paths and digest mismatch cannot form a staging plan', () => {
+  const source = { file: '/private/tmp/inert', sha256: 'a'.repeat(64), size: 1 };
+  const path = '/downloads/linux/staging/apt/arm64/pool/' + source.sha256 + '.deb';
+  const valid = { schemaVersion: 1, channel: 'staging', files: [{ ...source, path }] };
+  for (const plan of [
+    { ...valid, channel: 'production' },
+    { ...valid, endpoint: 'https://unselected.invalid' },
+    { ...valid, files: [{ ...source, path: '/private/arbitrary' }] },
+    { ...valid, files: [{ ...source, path: path.replace('staging', 'production') }] },
+    { ...valid, files: [{ ...source, sha256: 'b'.repeat(64), path }] },
+    { ...valid, files: [...valid.files, ...valid.files] },
+    { ...valid, files: [{ ...source, file: '../relative', path }] },
+  ]) assert.throws(() => publicationPlan(JSON.stringify(plan), JSON.stringify(empty())), { code: 'invalid_staging_plan' });
+});
+
+test('only mutable staging catalogs may change; unrelated versions remain mapped', () => {
+  const path = '/downloads/linux/staging/apt/arm64/dists/staging/InRelease';
+  const before = { path, sha256: 'a'.repeat(64), size: 1 };
+  const after = { ...before, file: '/private/tmp/inert', sha256: 'b'.repeat(64), size: 2 };
+  const result = publicationPlan(JSON.stringify({ schemaVersion: 1, channel: 'staging', files: [after] }),
+    JSON.stringify({ schemaVersion: 1, files: [before] }));
+  assert.deepEqual(result.candidate.files, [{ path, sha256: after.sha256, size: 2 }]);
+});

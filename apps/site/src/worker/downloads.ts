@@ -67,7 +67,7 @@ export function isDownloadPath(path: string): boolean {
     ['/install.sh', '/script.sh', '/install.ps1'].includes(path);
 }
 
-function manifest(raw: string | undefined, channel: string | undefined): Map<string, DeliveryFile> {
+export function parseDownloadManifest(raw: string | undefined, channel: string | undefined): Map<string, DeliveryFile> {
   if (raw === undefined) return new Map();
   if (raw.length > 65536) throw new Error('Download manifest exceeds its bound.');
   const value = JSON.parse(raw);
@@ -113,7 +113,7 @@ export async function applicationDownload(request: Request, env: DownloadEnviron
   if (url.search) return failure(request, 404);
   let object: DownloadObject | null = null;
   try {
-    const file = manifest(env.APPLICATION_DOWNLOADS, env.APPLICATION_RELEASE_CHANNEL).get(url.pathname);
+    const file = parseDownloadManifest(env.APPLICATION_DOWNLOADS, env.APPLICATION_RELEASE_CHANNEL).get(url.pathname);
     if (!file) return failure(request, 404);
     if (!env.APPLICATION_RELEASES) return failure(request, 503);
     const key = `sha256/${file.sha256}`;

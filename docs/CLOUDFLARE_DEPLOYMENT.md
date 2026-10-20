@@ -446,3 +446,105 @@ The operator must still complete the separate repository/application validation
 and publication steps. Remote experiment reports/scripts are retained privately under
 `/private/tmp/branespace-large-delivery-20261019`. No full suite, application
 rebuild, repin or qualification was run for this slice.
+
+### Prepare a complete staging download map
+
+`apps/site/scripts/stage-application-release.mjs` composes the direct uploader for
+an explicitly reviewed set of files. It uses the Site handler's exact path/map
+validator and the same fixed staging bucket and private credential profile. It
+does not sign artifacts, evaluate release qualification, deploy a Worker or
+alter the active download map. Run it with the repository's Node 24 runtime.
+
+Prepare two owner-only (mode `600`) JSON files outside the checkout:
+
+- `base.json`: an exact snapshot of the **current staging**
+  `APPLICATION_DOWNLOADS` value, including every existing mapped release. Use
+  `{"schemaVersion":1,"files":[]}` only if the active staging map is empty.
+- `plan.json`: `schemaVersion: 1`, `channel: "staging"`, and a nonempty `files`
+  array. Each file has exactly `path`, `file`, `sha256` and `size`: an admitted
+  download URL path, a canonical absolute local filename, the final-byte
+  SHA-256 and its exact positive length. Use the platform preparation outputs
+  after their independent package/signature checks. Local sources must satisfy
+  the uploader's ordinary-owner, regular-file and no-alias checks.
+
+For example, a plan may select a signed APT repository's `pool/<digest>.deb`,
+by-hash indexes, `Packages` aliases and `InRelease` from the existing Core
+repository preparation output. Prefix their relative paths with
+`/downloads/linux/staging/apt/<arm64|x86_64>/`. Select the public key and bootstrap
+script explicitly when needed. Metadata references and signatures remain the
+platform preparer's responsibility; this transport does not reinterpret them or
+turn arbitrary fixture bytes into an installable release.
+
+```bash
+node apps/site/scripts/stage-application-release.mjs \
+  --plan /absolute/private/plan.json \
+  --base /absolute/private/base.json \
+  --workspace /absolute/private/new-attempt
+```
+
+The workspace is created exclusively under an existing owner-held parent.
+Immutable package/index objects are staged first, aliases share exact objects,
+and all mappings from the base are preserved. A changed immutable URL or public
+key is refused before uploading. Supported mutable staging catalog/index aliases
+may advance. Key rotation needs its separate owner-controlled bootstrap change.
+The final map retains the handler's existing 256-path/64 KiB bounds.
+
+Each upload retains its private receipt. After staging, the command checks remote
+checksum and length for **every resulting mapping**, including old entries. Only
+then does it prepare `APPLICATION_DOWNLOADS.json`, together with a private
+`result.json` containing the exact base/candidate hashes. Results still declare
+`publicationEligible: false` and `deployed: false`: object presence is not release
+approval or publication. The receipt's directory entry is flushed before a PUT
+can be dispatched, alongside the existing per-phase file flushes.
+
+On error, inspect `stopped.json` and `receipts/*.jsonl`. A lost acknowledgement
+stops the batch, produces no candidate map and is never retried automatically.
+Use the single-object uploader's `--inspect` command for read-only reconciliation.
+After reviewing that state, an explicit new attempt must use a **new** workspace;
+it can reuse verified stored bytes without another PUT. A missing old object or
+changed local source also prevents a candidate map. Never deploy output from a
+failed attempt, even if interruption left local output files.
+
+Before any separately authorized deployment, compare the still-active staging
+map with the retained base and verify the candidate hash from the successful
+attempt. Regenerate from a fresh base if the active map changed. This command
+provides no atomic Cloudflare deployment or configuration compare-and-set; it
+does not fetch or overwrite active Worker configuration. Signing, reviewed
+catalog completeness, real release-key custody and publication approval remain
+separate. No production destination or credential override is accepted.
+
+Focused checks:
+
+```bash
+node --test apps/site/scripts/verify-application-release.mjs \
+  apps/site/scripts/verify-application-upload.mjs apps/site/tests/launch-mode.test.cjs
+./node_modules/.bin/tsc --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler --skipLibCheck apps/site/src/worker/index.ts apps/site/src/worker/downloads.ts apps/site/src/worker/html.d.ts
+```
+
+On 2026-10-20 all 42 checks and the strict Worker typecheck passed. The batch
+checks use the actual SDK against a loopback S3 fixture, then serve its synthetic
+objects through the actual Worker handler. They cover preservation/deduplication,
+uncertain upload with read-only inspection and explicit retry, missing prior
+objects, changed sources, retained attempt directories, immutable/key conflicts,
+invalid/production paths and permitted catalog advancement. These are R&D
+transport/composition checks, not release qualification.
+
+The real staging CLI also passed on 2026-10-20:
+
+```bash
+node apps/site/scripts/stage-application-release.mjs \
+  --plan /private/tmp/branespace-batch-publication-20261020/plan.json \
+  --base /private/tmp/branespace-batch-publication-20261020/base.json \
+  --workspace /private/tmp/branespace-batch-publication-20261020/attempt
+```
+
+Three tiny, uniquely named synthetic payloads (not installable packages or signed
+metadata) received acknowledged PUTs and exact remote checksum/length readback.
+The local candidate contained four paths, sharing one index object between its
+alias and by-hash URL. Its SHA-256 was
+`6615e6f43c3f6a53e92367a5d86d84df23071cb5ad3a61088a3a15a665366b7f`.
+The rehearsal used an empty **fixture** base, not a fetched deployment snapshot.
+All three acknowledged fixture objects were checked again, deleted once and
+independently observed absent. Receipts and cleanup outcomes remain in that
+private temporary directory. No Worker configuration/deployment, public mapping,
+application artifact, dependency lock or release qualification changed.

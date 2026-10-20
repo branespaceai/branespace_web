@@ -60,6 +60,13 @@ async function readControl(handle, before) {
   return buffer.subarray(0, offset).toString('utf8');
 }
 
+/** Local owner-held publication controls; never loads ambient configuration. */
+export async function readPrivateControl(path) {
+  const input = await ownedFile(path, true);
+  try { return await readControl(input.handle, input.info); }
+  finally { await input.handle.close(); }
+}
+
 async function verifyInput(handle, before, facts) {
   if (before.size !== BigInt(facts.size)) throw fail('input_size_mismatch');
   const hash = createHash('sha256');
@@ -82,11 +89,17 @@ async function journal(path, facts) {
     throw fail('receipt_directory_custody_invalid');
   }
   const handle = await open(resolve(path), 'wx', 0o600);
+  let namespaceFlushed = false;
   return {
     async note(phase, detail = {}) {
       await handle.writeFile(JSON.stringify({ schemaVersion: 1, scope: SCOPE, ...facts,
         at: new Date().toISOString(), phase, ...detail }) + '\n');
       await handle.sync();
+      if (!namespaceFlushed) {
+        const directory = await open(parent, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+        try { await directory.sync(); } finally { await directory.close(); }
+        namespaceFlushed = true;
+      }
     },
     close: () => handle.close(),
   };
@@ -146,6 +159,17 @@ function verifyStored(object, facts) {
       object.ChecksumSHA256 !== Buffer.from(facts.sha256, 'hex').toString('base64')) {
     throw fail('stored_object_not_verified');
   }
+}
+
+/** Read-only presence evidence, not release or publication authority. */
+export async function inspectObject({ sha256, size }, suppliedClient) {
+  const facts = selection(sha256, size);
+  const client = suppliedClient ?? await createStagingClient();
+  try {
+    const object = await head(client, facts);
+    if (object) verifyStored(object, facts);
+    return { ...facts, observation: object ? 'present_verified' : 'absent_at_observation', publicationEligible: false };
+  } finally { if (!suppliedClient) client.destroy(); }
 }
 
 /** A supplied client is a test seam. The CLI always uses the fixed staging client. */

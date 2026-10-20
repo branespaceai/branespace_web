@@ -248,6 +248,11 @@ signing and notarization are being prepared. Unversioned `/install.sh` requests
 return a plain-text 404. See the
 [download staging runbook](docs/CLOUDFLARE_DEPLOYMENT.md#application-download-staging)
 for storage, publication constraints and focused checks.
+The staging operator can now prepare a complete candidate map from an explicit
+file plan with `apps/site/scripts/stage-application-release.mjs`; it verifies
+stored bytes and preserves existing mappings without deploying or qualifying a
+release. Its inputs, interruption handling and separate deployment checks are in
+the same runbook.
 
 ## Architecture
 
