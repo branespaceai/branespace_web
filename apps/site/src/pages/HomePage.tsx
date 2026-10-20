@@ -13,7 +13,7 @@ export interface HomePageProps { heroVideoUrl?: string; heroPosterUrl?: string; 
 const BENEFITS: { icon: IconName; title: string; copy: string }[] = [
   { icon: 'cube', title: 'Everything is a plugin', copy: 'Keep your conversations, context, databases, artifacts, and data. Replace anything else anytime. Custom profiles.' },
   { icon: 'memory', title: 'New way to experience software', copy: 'Across models, agents, memory, compute, MCPs, devices, apps. Shared semantic inner-world & mini-apps.' },
-  { icon: 'bolt', title: 'Local-first foundation', copy: 'Local or remote agentic work and models. Switchable anytime. Abstract data authorities, connections, registries, etc.' },
+  { icon: 'bolt', title: 'Local or remote & custom DBs', copy: 'Local or remote agentic work and models. Switchable anytime. Run against custom databases, connections, registries, etc.' },
   { icon: 'network', title: 'Open-source & enterprise-ready', copy: 'Enterprise-grade privacy, safety, permissions, and auditing features. A robust kernel. Everything else is a plugin.' },
 ];
 const SERVICES: { icon: IconName; title: string; copy: string; hash: string }[] = [
@@ -93,7 +93,7 @@ export function HomePage(props: HomePageProps) {
               <button class="icon-button" type="button" aria-label="Close category details" onClick={closeCategory}><Icon name="close" /></button>
             </>}</Show>
           </div>
-          <p class="category-note">These are architectural possibilities, not an installed catalog. Availability depends on the release and selected providers.</p>
+          <p class="category-note">These are architectural possibilities. Availability depends on the release and selected plugins.</p>
         </div>
       </div>
     </section>
