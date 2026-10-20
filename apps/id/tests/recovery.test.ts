@@ -12,7 +12,9 @@ import { recoveryAdapter, snapshot } from '../src/recovery/evidence.ts';
 
 for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} ID recovery preserves only reconciled passwords and separately approved clients`, {
   timeout: 90_000, skip: kind === 'postgres' && process.env.ID_TEST_DOCKER_TLS !== '1',
-}, async () => {
+}, async (t) => {
+  const started = Date.now();
+  const milestone = (phase: string) => t.diagnostic(`Recovery fixture: ${phase} (${Date.now() - started}ms)`);
   const fixture = await recoveryFixture(kind);
   try {
     const { userId, clientId } = await provision(fixture.config());
@@ -43,6 +45,7 @@ for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} ID recove
     const code = await authorization(browser, clientId);
     const previousCookie = browser.cookie;
     await fixture.backup();
+    milestone('original accounts and backup prepared');
     await fixture.start();
     assert.equal((await exchange(browser, code)).status, 200);
     assert.equal((await exchange(browser, code)).status, 400);
@@ -71,6 +74,7 @@ for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} ID recove
     for (const secret of [account.password, changed.password, newPassword, beforeToken, previousCookie]) assert(!content.includes(secret));
     await assert.rejects(fixture.operator('recovery-capture', { recoveryId }), 'capture cannot overwrite independent evidence');
     await fixture.restore();
+    milestone('post-backup changes captured and backup restored');
     await fixture.start('closed');
     const approve = { recoveryId, reapproveClientIds: [clientId] };
     await assert.rejects(fixture.operator('recovery-reconcile', { ...approve, recoveryId: randomUUID() }));
@@ -92,6 +96,7 @@ for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} ID recove
     assert.deepEqual(await fixture.operator('recovery-reconcile', approve), { recoveryReconciled: true });
     const complete = await fixture.evidence();
     assert.equal(complete.state, 'reconciled');
+    milestone('failure and resumption of reconciliation checked');
     assert.deepEqual(complete.result, { preservedPasswords: 1, closedPasswords: 3, approvedClients: 1, closedClients: 7 });
     adapter = await recoveryAdapter(fixture.config());
     for (const model of ['session', 'verification', 'oauthConsent', 'oauthAccessToken', 'oauthRefreshToken', 'oauthClientAssertion', 'jwks']) {
@@ -125,6 +130,7 @@ for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} ID recove
     await adapter.update({ model: 'oauthClient', where: [{ field: 'clientId', value: clientId }], update: { redirectUris: primary.redirectUris } });
     assert.deepEqual(await fixture.operator('recovery-finish', { recoveryId }), { recoveryComplete: true });
     assert.equal((await fixture.evidence()).state, 'complete');
+    milestone('client admission and completion checks passed');
     await fixture.start();
     const oldSession = new Browser(fixture.issuer, fixture.transport); oldSession.cookie = previousCookie;
     assert.equal(await (await oldSession.request('/api/auth/get-session')).json(), null);
@@ -139,6 +145,7 @@ for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} ID recove
       const target = denied.status === 302 ? denied.headers.get('location') : (await denied.json()).url;
       assert(target && new URL(target, fixture.issuer).searchParams.get('error') === 'client_disabled');
     }
+    milestone('restored sessions, accounts and unapproved clients rejected');
     const fresh = new Browser(fixture.issuer, fixture.transport);
     const after = await verifyLogin(fresh, clientId, userId);
     const apiCode = await authorization(fresh, clientId, { resource: fixture.config().coreResource, scope: 'openid branespace:connect' });
@@ -157,7 +164,11 @@ for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} ID recove
     assert.equal((await (await recovered.request('/api/auth/get-session')).json()).user.id, changedUser.accountId);
     await assert.rejects(fixture.operator('recovery-reconcile', approve), 'completed evidence cannot authorize another rollback');
     assert.equal((await (await recovered.request('/api/auth/get-session')).json()).user.id, changedUser.accountId, 'rejected reuse cannot retire a new session');
-  } finally { await fixture.cleanup(); }
+  } finally {
+    milestone('cleaning up disposable resources');
+    await fixture.cleanup();
+    milestone('disposable resources removed');
+  }
 });
 
 // Keep the live-code proof separate from the longer account/client failure matrix.

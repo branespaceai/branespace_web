@@ -62,9 +62,20 @@ jobs:
       - name: Test Registry identity with disposable local HTTPS and D1
         run: npm run test:identity --workspace @branespace/registry
 
-      - name: Test ID with disposable local state
+      - name: Test ID protocols and operators with disposable local state
         working-directory: apps/id
-        run: node --experimental-strip-types --test --test-concurrency=2 --test-timeout=120000 tests/*.test.ts
+        run: |
+          protocols=()
+          for test in tests/*.test.ts; do
+            if [[ "$test" != tests/recovery.test.ts ]]; then protocols+=("$test"); fi
+          done
+          node --experimental-strip-types --test --test-concurrency=2 --test-timeout=120000 "${protocols[@]}"
+
+      - name: Test ID restoration without competing local Worker processes
+        working-directory: apps/id
+        # This matrix starts many short-lived compiled operators. Run it after
+        # the other ID fixtures so their workerd processes do not share its CPU.
+        run: node --experimental-strip-types --test --test-concurrency=1 --test-timeout=120000 tests/recovery.test.ts
 
   application-delivery:
     name: Application delivery / local R2 and S3
