@@ -684,3 +684,14 @@ The complete affected delivery command, `npm run test:delivery --workspace
 @branespace/site`, passed all 43 cases in 1.458 seconds with no skips. The local
 log is `/private/tmp/branespace-web-delivery-macos-plan-20261020.log`. This
 command now includes the macOS preparation checks in private regression CI.
+
+
+The same source, `3d1cc2d7310c72d4060950902785e679acd0de27`, passed private
+[run 39471391686](https://github.com/branespaceai/branespace_web/actions/runs/39471391686).
+The delivery job passed all 43 checks in 4.563 seconds. The full Web job passed
+all four application builds/typechecks, Registry package fixtures, 12 catalog
+and four identity checks, plus 30 ID cases with nine PostgreSQL/Docker cases
+explicitly skipped. Logs are retained at
+`/private/tmp/branespace-web-delivery-ci-39471391686.log` and
+`/private/tmp/branespace-web-ci-39471391686.log`. No deployment workflow or
+credential policy changed.
