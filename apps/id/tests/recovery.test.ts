@@ -42,7 +42,6 @@ for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} ID recove
     const beforeToken = before.tokens.id_token; assert(beforeToken);
     const code = await authorization(browser, clientId);
     const previousCookie = browser.cookie;
-    const backupTime = Date.now();
     await fixture.backup();
     await fixture.start();
     assert.equal((await exchange(browser, code)).status, 200);
@@ -129,8 +128,6 @@ for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} ID recove
     await fixture.start();
     const oldSession = new Browser(fixture.issuer, fixture.transport); oldSession.cookie = previousCookie;
     assert.equal(await (await oldSession.request('/api/auth/get-session')).json(), null);
-    assert(Date.now() - backupTime < 60_000, 'code-retirement proof must run before original expiry');
-    assert.equal((await exchange(browser, code)).status, 400);
     for (const credentials of [changed, { email: changed.email, password: newPassword }, deleted, rebound]) {
       assert.equal((await new Browser(fixture.issuer, fixture.transport).request('/api/auth/sign-in/email', credentials)).status, 401);
     }
@@ -160,6 +157,45 @@ for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} ID recove
     assert.equal((await (await recovered.request('/api/auth/get-session')).json()).user.id, changedUser.accountId);
     await assert.rejects(fixture.operator('recovery-reconcile', approve), 'completed evidence cannot authorize another rollback');
     assert.equal((await (await recovered.request('/api/auth/get-session')).json()).user.id, changedUser.accountId, 'rejected reuse cannot retire a new session');
+  } finally { await fixture.cleanup(); }
+});
+
+// Keep the live-code proof separate from the longer account/client failure matrix.
+// No token lifetime or clock is changed: inspect the actual persisted expiry.
+for (const kind of ['postgres', 'd1'] as const) test(`compiled ${kind} recovery retires a restored code before its original expiry`, {
+  timeout: 90_000, skip: kind === 'postgres' && process.env.ID_TEST_DOCKER_TLS !== '1',
+}, async () => {
+  const fixture = await recoveryFixture(kind);
+  try {
+    const { userId, clientId } = await provision(fixture.config());
+    await fixture.start();
+    const browser = new Browser(fixture.issuer, fixture.transport);
+    const code = await authorization(browser, clientId);
+    const adapter = await recoveryAdapter(fixture.config());
+    const rows = await adapter.findMany<{ expiresAt: Date }>({ model: 'verification', limit: 2 });
+    assert.equal(rows.length, 1, 'fixture has exactly one unconsumed authorization code');
+    const expiresAt = new Date(rows[0]!.expiresAt).getTime();
+    assert(Number.isFinite(expiresAt) && Date.now() < expiresAt);
+    await fixture.backup();
+    await fixture.start();
+    assert.equal((await exchange(browser, code)).status, 200, 'original code was redeemable');
+    assert.equal((await exchange(browser, code)).status, 400, 'original code was consumed once');
+    await fixture.start('closed');
+    const recoveryId = randomUUID();
+    await fixture.operator('recovery-capture', { recoveryId });
+    await fixture.restore();
+    await fixture.start('closed');
+    assert.equal(await (await recoveryAdapter(fixture.config())).count({ model: 'verification' }), 1,
+      'restoration actually brings the unconsumed code back');
+    await fixture.operator('recovery-reconcile', { recoveryId, reapproveClientIds: [clientId] });
+    await fixture.operator('recovery-finish', { recoveryId });
+    await fixture.start();
+    const rejected = await exchange(browser, code);
+    assert(Date.now() < expiresAt, 'code-retirement proof must finish before the recorded expiry');
+    assert.equal(rejected.status, 400);
+    assert.equal((await rejected.json()).error, 'invalid_grant');
+    assert.equal(await (await recoveryAdapter(fixture.config())).count({ model: 'verification' }), 0);
+    await verifyLogin(new Browser(fixture.issuer, fixture.transport), clientId, userId);
   } finally { await fixture.cleanup(); }
 });
 

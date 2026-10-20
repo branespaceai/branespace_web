@@ -32,9 +32,27 @@ Deployment to any `*.branespace.ai` domain needs a separate launch decision.
 
 The three legacy deployment workflows are inert manual entries with disabled
 jobs. Source pushes do not deploy, migrate databases, or publish packages.
-`ci.yml` defines credentialless typecheck, build and disposable regression
-checks; GitHub Actions is disabled for the initial private repository upload.
-Enabling regression CI later does not authorize deployment or qualification.
+GitHub Actions was enabled for the private repository on 2026-10-20. `ci.yml`
+runs read-only typechecks, builds and disposable regression checks on pushes to
+`main`/`codex/**`, pull requests and manual dispatch. It uses pinned Actions,
+Node 24.16.0, npm 11.13.0 and the exact dependency lock. It receives no signing,
+Cloudflare or application-storage credentials. PostgreSQL/Docker checks remain
+explicitly excluded from this job; the ID checks use disposable local D1 and
+local protocol fixtures. This is regression CI, not release qualification.
+
+The independent application-delivery job tests Linux plan preparation, immutable
+upload and catalog assembly, uncertain-outcome handling, and Worker downloads
+against loopback S3 and disposable local R2. Run the same bounded checks locally:
+
+```bash
+npm run test:delivery --workspace @branespace/site
+```
+
+The initial hosted delivery job passed all 31 checks; it did not upload to a real
+bucket or create a deployable release. Source typechecking is a separate required
+job: transpiled Worker tests alone cannot establish that the full strict build
+passes. All three deployment workflows still have disabled jobs, and no signing
+or deployment authority was enabled with regression CI.
 
 Keep Registry and ID database, client, migration and signing authority separate.
 Site/Docs need no database or identity secrets. Core consumes OIDC metadata and
