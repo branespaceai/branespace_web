@@ -21,7 +21,7 @@ try {
   await writeFile(join(directory, 'downloads.mjs'), ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText);
-  const { applicationDownload } = await import(pathToFileURL(join(directory, 'downloads.mjs')));
+  const { applicationDownload, parseDownloadManifest } = await import(pathToFileURL(join(directory, 'downloads.mjs')));
   proxy = await getPlatformProxy({ configPath, envFiles: [], persist: false, remoteBindings: false });
   const bucket = proxy.env.APPLICATION_RELEASES;
   const bytes = new TextEncoder().encode('Inert local R2 delivery rehearsal. No application.\n');
@@ -33,6 +33,31 @@ try {
   assert.equal(replacement, null, 'Conditional publication must not overwrite an existing key.');
   await assert.rejects(bucket.put('wrong-checksum', bytes, { sha256: '0'.repeat(64) }));
   assert.equal(await bucket.head('wrong-checksum'), null);
+
+  // Cover package filenames extracted from optional regex captures.
+  const coordinates = [
+    ['apt/arm64/dists/staging/Release', 'Release', false],
+    ['apt/x86_64/dists/staging/main/binary-amd64/Packages.gz', 'Packages.gz', false],
+    [`apt/arm64/dists/staging/main/binary-arm64/by-hash/SHA256/${sha256}`, sha256, true],
+    [`dnf/x86_64/packages/${sha256}.rpm`, `${sha256}.rpm`, true],
+    ['dnf/arm64/repodata/repomd.xml', 'repomd.xml', false],
+    ['dnf/arm64/repodata/repomd.xml.asc', 'repomd.xml.asc', false],
+    [`dnf/x86_64/repodata/${sha256}-primary.xml.gz`, `${sha256}-primary.xml.gz`, true],
+  ];
+  for (const [relative, filename, immutable] of coordinates) {
+    const path = `/downloads/linux/staging/${relative}`;
+    const manifest = JSON.stringify({ schemaVersion: 1, files: [{ path, sha256, size: bytes.length }] });
+    const file = parseDownloadManifest(manifest, 'staging').get(path);
+    assert.equal(file.filename, filename);
+    assert.equal(file.immutable, immutable);
+  }
+  for (const relative of ['apt/arm64/dists/staging/main/binary-amd64/Packages',
+    'apt/arm64/dists/staging/main/binary-arm64/', 'dnf/arm64/repodata/']) {
+    const path = `/downloads/linux/staging/${relative}`;
+    assert.throws(() => parseDownloadManifest(JSON.stringify({
+      schemaVersion: 1, files: [{ path, sha256, size: bytes.length }],
+    }), 'staging'));
+  }
 
   const path = '/downloads/0.0.0rc1/macos-27.0.1/arm64/1/install.sh';
   const env = {

@@ -39,7 +39,7 @@ function coordinate(path: string, channel: string | undefined) {
       details('Branespace.dmg', 'application/x-apple-diskimage', true);
   }
   const linux = /^\/downloads\/linux\/(staging|production)\/(.+)$/.exec(path);
-  if (!linux || linux[1] !== channel) return null;
+  if (!linux || linux[1] !== channel || !linux[2]) return null;
   const relative = linux[2];
   if (relative === 'application-key.asc') return details('application-key.asc', 'application/pgp-keys', false);
   if (new RegExp(`^install/${VERSION}/(?:arm64|x86_64)/install\\.sh$`).test(relative)) {
@@ -51,14 +51,16 @@ function coordinate(path: string, channel: string | undefined) {
     if (apt[2]) return details(`${apt[2]}.deb`, 'application/vnd.debian.binary-package', true, apt[2]);
     if (apt[6]) return details(apt[6], 'application/octet-stream', true, apt[6]);
     const filename = apt[3] || apt[5];
+    if (!filename) return null;
     return details(filename, filename.endsWith('.gz') ? 'application/gzip' : 'text/plain; charset=utf-8', false);
   }
   const rpm = new RegExp(`^dnf/(?:arm64|x86_64)/packages/(${DIGEST})\\.rpm$`).exec(relative);
-  if (rpm) return details(`${rpm[1]}.rpm`, 'application/x-rpm', true, rpm[1]);
+  if (rpm?.[1]) return details(`${rpm[1]}.rpm`, 'application/x-rpm', true, rpm[1]);
   const dnf = new RegExp(`^dnf/(?:arm64|x86_64)/repodata/(repomd\\.xml(?:\\.asc)?|(${DIGEST})-(?:(?:primary|filelists|other)\\.xml\\.(?:gz|zst)|(?:primary|filelists|other)_db\\.sqlite\\.bz2))$`).exec(relative);
-  if (!dnf) return null;
-  return details(dnf[1], dnf[1].endsWith('.asc') ? 'application/pgp-signature' :
-    dnf[1] === 'repomd.xml' ? 'application/xml' : 'application/octet-stream', Boolean(dnf[2]), dnf[2]);
+  const filename = dnf?.[1];
+  if (!filename) return null;
+  return details(filename, filename.endsWith('.asc') ? 'application/pgp-signature' :
+    filename === 'repomd.xml' ? 'application/xml' : 'application/octet-stream', Boolean(dnf[2]), dnf[2]);
 }
 
 export function isDownloadPath(path: string): boolean {
