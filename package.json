@@ -39,7 +39,8 @@
       "dev:id": "npm run dev --workspace @branespace/id",
       "typecheck:id": "npm run typecheck --workspace @branespace/id",
       "build:id": "npm run build --workspace @branespace/id",
-      "test:id": "npm run test --workspace @branespace/id"
+      "test:id": "npm run test --workspace @branespace/id",
+      "test:staging": "node --experimental-strip-types --test tools/staging/staging.test.mjs"
    },
    "devDependencies": {
       "@aws-sdk/client-s3": "3.1152.0",

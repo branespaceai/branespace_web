@@ -225,15 +225,19 @@ qualification.
 
 ## Deploy
 
-The existing public apps deploy as independent Cloudflare projects. ID remains
-a private R&D application with a separate deployment runbook:
+The apps have separate existing Cloudflare staging Workers. The manual
+**Deploy staging web application** workflow selects one app and one exact commit
+with successful regression CI. Its default builds and dry-runs without deploying:
 
 ```bash
-npm run --workspace @branespace/site deploy
-npm run --workspace @branespace/docs deploy
-npm run --workspace @branespace/registry db:migrate:remote
-npm run --workspace @branespace/registry deploy
+gh workflow run deploy-site.yml --repo branespaceai/branespace_web --ref codex/linux-application-staging -f app=site -F deploy=false
 ```
+
+Choose `site`, `docs`, `registry` or `id`; see the
+[staging workflow runbook](docs/CLOUDFLARE_DEPLOYMENT.md#manual-staging-workflow)
+for deployment credentials, `deploy=true`, outcome inspection and local operation.
+This workflow preserves the existing download catalog. It does not migrate
+databases, publish application packages, or enable production deployments.
 
 The site defaults to `SITE_MODE=coming-soon`: the current holding page remains
 public while `/oauth/client-metadata.json` stays available for MCP OAuth.

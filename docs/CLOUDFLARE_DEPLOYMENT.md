@@ -30,8 +30,11 @@ Deployment to any `*.branespace.ai` domain needs a separate launch decision.
 
 ## CI and authority
 
-The three legacy deployment workflows are inert manual entries with disabled
-jobs. Source pushes do not deploy, migrate databases, or publish packages.
+The legacy `deploy-docs.yml` and `deploy-registry.yml` entries remain disabled.
+`deploy-site.yml` now provides the manual **Deploy staging web application**
+workflow for any one of the four existing staging apps. It defaults to a build
+and dry-run; a deployment must be selected explicitly. Source pushes do not
+deploy, migrate databases, or publish packages.
 GitHub Actions was enabled for the private repository on 2026-10-20. `ci.yml`
 runs read-only typechecks, builds and disposable regression checks on pushes to
 `main`/`codex/**`, pull requests and manual dispatch. It uses pinned Actions,
@@ -53,14 +56,79 @@ npm run test:delivery --workspace @branespace/site
 The initial hosted delivery job passed all 31 checks; it did not upload to a real
 bucket or create a deployable release. Source typechecking is a separate required
 job: transpiled Worker tests alone cannot establish that the full strict build
-passes. All three deployment workflows still have disabled jobs, and no signing
-or deployment authority was enabled with regression CI.
+passes. Regression CI carries no signing or deployment credentials. The separate
+manual staging workflow described below is not application release publication.
 
 Keep Registry and ID database, client, migration and signing authority separate.
 Site/Docs need no database or identity secrets. Core consumes OIDC metadata and
 must not receive ID database credentials. No production secrets are copied to
 staging. Staging operator files must stay outside the repository and build
 outputs, in an owner-only directory with owner-only files (0700/0600 on POSIX).
+
+## Manual staging workflow
+
+The workflow retains its existing filename, `deploy-site.yml`, but its `app`
+choice covers `site`, `docs`, `registry` and `id`. It builds only the selected
+app, with staging navigation origins, after the latest ordinary regression run
+for that exact commit succeeds. Pull-request or fork runs do not satisfy this
+check. A documentation-only commit skipped by CI needs an explicit `ci.yml` run
+before deployment; an older green commit is not substituted.
+
+```bash
+gh workflow run deploy-site.yml --repo branespaceai/branespace_web --ref codex/linux-application-staging -f app=site -F deploy=false
+```
+
+`deploy=false` compiles, checks and retains the portable bundle without cloud
+credentials. The later deploy job is selected with `-F deploy=true`. It uses the
+same run's immutable artifact on a separate runner, checks its revision, bytes,
+fixed account/Worker/bindings and asset exclusions, then invokes Wrangler once.
+The deployment job installs its tools without npm lifecycle scripts and receives
+its Cloudflare credential only in the final deployment step. It does not rebuild
+the app. Neither job receives application-signing or Registry-signer keys.
+
+The `staging` GitHub environment must contain `CLOUDFLARE_STAGING_API_TOKEN`.
+Use Cloudflare's **Editor role scoped to individual existing Workers**, selecting
+only `branespace-site-staging`, `branespace-docs-staging`,
+`branespace-registry-staging` and `branespace-id-staging`. Do not grant the signer
+Worker, production Workers, account-wide Worker administration, zone routes,
+R2 object access or D1 administration. Cloudflare documents the
+[individual Worker scope](https://developers.cloudflare.com/workers/authorization/workers/).
+The token can deploy code that uses the selected Workers' existing bindings; it
+is deployment authority for those staging applications, not a read-only token.
+Store it through GitHub's encrypted environment secret input, never in this
+repository, a workflow input, build artifact or chat. For example, the owner can
+enter it at the local prompt from:
+
+```bash
+gh secret set CLOUDFLARE_STAGING_API_TOKEN --repo branespaceai/branespace_web --env staging
+```
+
+Restrict that environment to the reviewed staging implementation branch and
+`main`. Environment reviewer support depends on the GitHub plan; this workflow
+does not claim that a manual approval rule exists merely because an environment
+is named. Repository maintainers and admitted source remain trusted. A green
+regression run is not a security review or release qualification.
+
+`APPLICATION_DOWNLOADS` is deliberately absent from the prepared Site config.
+`keep_vars` retains the live catalog, and before/after checks compare its digest.
+Source configuration cannot publish a release through this workflow. Both stale
+bindings and unsupported new bindings stop deployment for inspection. Database
+migrations, account/client provisioning, signer deployment, package uploads and
+release-map promotion remain separate operator work.
+
+The private artifacts are retained for seven days; deployment outcome receipts
+for fourteen. An interrupted command records `outcome_unknown`; a successful
+Wrangler command followed by a failed check records `deployed_checks_pending`.
+Neither state triggers a repeat deployment or automatic rollback. Inspect the
+current Cloudflare version and the retained receipt before making a new attempt.
+The same receipt path cannot be reused. Concurrent publishing can legitimately
+change the catalog digest: investigate that result without restoring an older
+map. Same-Worker workflow runs are serialized, but that does not lock manual
+Cloudflare or publication operations.
+
+Focused local checks: `npm run test:staging`. These use inert files and simulated
+remote responses. Real app builds and both compilation/portable Wrangler dry-runs
+are separate checks; successful dry-runs do not establish live authentication.
 
 ## Build and inspect before deployment
 
@@ -170,14 +238,20 @@ authorization token after operator work; it is not durable application custody.
 
 ## Manual staging deployment and checks
 
-Once the inspected build, resources and identity configuration agree:
+Prefer the workflow above. A local operator can use the same implementation with
+an explicitly supplied staging token. Commit the reviewed source first and choose
+a fresh output directory outside the checkout (shown here as an example):
 
 ```bash
-node node_modules/wrangler/bin/wrangler.js deploy --config apps/id/infra/cloudflareWorkers/wrangler.jsonc --env staging
-node node_modules/wrangler/bin/wrangler.js deploy --config apps/site/wrangler.jsonc --env staging
-node node_modules/wrangler/bin/wrangler.js deploy --config apps/docs/wrangler.jsonc --env staging
-env -u CLOUDFLARE_ENV node node_modules/wrangler/bin/wrangler.js deploy --config apps/registry/dist/branespace_official_registry/wrangler.json
+node tools/staging/bundle.mjs prepare site /private/tmp/brane-site-staging-bundle
+node tools/staging/deploy.mjs /private/tmp/brane-site-staging-bundle "$(git rev-parse HEAD)" /private/tmp/brane-site-staging-outcome.json
 ```
+
+Use `docs`, `registry` or `id` in the preparation command for those applications.
+A dirty source bundle can be inspected but cannot deploy. The script requires
+existing staging resources and unchanged configured identities, preserves the
+live Site download map, and records the outcome outside the immutable bundle.
+Do not deploy the Site's empty source map with a raw Wrangler command.
 
 Staging Site has `SITE_MODE=live`; the top-level production default remains
 `coming-soon`. The Site Worker handles `/api`, `/oauth`, `/.well-known` and the
@@ -745,3 +819,29 @@ versioned native-package and two-user lifecycle checks passed in
 on `f1c1b9d8ada13ad647141004c8427333cca7709e`. These results are regression
 evidence; signing/deployment credentials and canonical release qualification
 remain outside these jobs. Nothing was uploaded or deployed by this change.
+
+
+## Staging automation R&D checkpoint — 2026-10-20
+
+The new operator passed 22 focused checks (`npm run test:staging`, 0.133 seconds)
+with inert bundle files and simulated Cloudflare responses. They cover changed
+bytes/revisions, production targets, unexpected resources, dirty source, links,
+asset exclusions, preservation of a nonempty catalog, redacted errors, and
+interrupted deployment handling. The workflow YAML parsed and pinned artifact
+Action inputs were checked against their official source.
+
+Real local builds plus both compilation and portable-bundle Wrangler dry-runs
+passed for Site, Docs, Registry and ID. The first Docs probe correctly refused an
+asset binding without a Worker script; preparation now honors its complete
+staging assets-only configuration. That failed output remains at
+`/private/tmp/brane-staging-docs-prepare-20261020.log`. Successful local logs are
+`/private/tmp/brane-staging-site-prepare-20261020.log` and
+`/private/tmp/brane-staging-{docs,registry,id}-prepare-r2-20261020.log`.
+These are development bundles from a dirty checkout and cannot deploy.
+
+The private GitHub `staging` environment has explicit branch policies for
+`codex/linux-application-staging` and `main`; no required-reviewer rule or cloud
+credential was installed by this preparation. The owner is provisioning the
+separately scoped deployment token. Hosted workflow execution and a live
+credentialed deployment remain to be verified. No Worker, application download
+map, production route, database or package was changed by these rehearsals.

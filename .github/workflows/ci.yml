@@ -47,6 +47,9 @@ jobs:
       - name: Install the exact dependency lock
         run: npm ci --no-audit --no-fund
 
+      - name: Check staging deployment boundaries without cloud credentials
+        run: npm run test:staging
+
       - name: Typecheck all four applications
         run: npm run typecheck
 
