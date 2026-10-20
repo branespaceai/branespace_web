@@ -42,9 +42,9 @@ local protocol fixtures. The restore matrix runs after the other ID tests to
 avoid competing local Worker processes; every ID test file remains selected
 exactly once. This is regression CI, not release qualification.
 
-The independent application-delivery job tests Linux plan preparation, immutable
-upload and catalog assembly, uncertain-outcome handling, and Worker downloads
-against loopback S3 and disposable local R2. Run the same bounded checks locally:
+The independent application-delivery job tests Linux and macOS plan preparation,
+immutable upload and catalog assembly, uncertain-outcome handling, and Worker
+downloads against loopback S3 and disposable local R2. Run the same bounded checks locally:
 
 ```bash
 npm run test:delivery --workspace @branespace/site
@@ -518,6 +518,38 @@ Select any separately prepared bootstrap script explicitly; this converter does
 not generate, sign or invent one. Do not upload historical or expired test
 repositories as current releases.
 
+For macOS, use the final `result.json` and `Branespace.dmg` from Core's
+`macos_notarization.py finish`, then render the installer against that final
+image. Run the renderer under `umask 077` so the local installer is also an
+owner-only publication input. Choose its exact staging download URL before
+rendering; the converter does not rewrite the script:
+
+```bash
+node apps/site/scripts/prepare-macos-release.mjs \
+  --notarization /absolute/private/finished/result.json \
+  --image /absolute/private/finished/Branespace.dmg \
+  --installer /absolute/private/install.sh \
+  --image-url https://branespace-site-staging.ivansivak.workers.dev/downloads/VERSION/macos-OS/ARCH/BUILD/Branespace.dmg \
+  --output /absolute/private/new-plan.json
+```
+
+Replace the URL placeholders with the selected explicit release coordinates.
+The converter verifies the final image bytes against the finishing result, and
+checks the installer's literal image hash/length, URL, version, OS, architecture,
+build and team pins. It accepts either Core renderer: the shared-package
+installer repeats its pins in the elevated scope, where they must also agree.
+The final hash may differ from the originally submitted image after stapling;
+only the final hash is selected. The new mode-`600` plan contains that image and
+its sibling `install.sh` path. URL admission is shared with the Site handler.
+
+This is local preparation only. It does not verify Apple signatures again,
+execute or prove the behavior of a shell script, upload files, or grant release
+approval. The finishing record is operator-controlled metadata, not independent
+cryptographic proof. Exact signed app/helper provenance and complete release
+verification remain required before staging. Pending/rejected or qualified
+records, mismatched pins, changed files, unsafe file custody and an existing
+output are refused. The uploader rechecks selected file bytes before transfer.
+
 ```bash
 node apps/site/scripts/stage-application-release.mjs \
   --plan /absolute/private/plan.json \
@@ -630,3 +662,25 @@ client checks and cleanup. The successful log is retained locally at
 `/private/tmp/branespace-web-ci-39468092431.log`; earlier failure logs remain
 retained for comparison. This checkpoint adds no release, database migration,
 signing credential, storage upload or Worker deployment.
+
+
+### macOS staging preparation checkpoint — 2026-10-20
+
+The macOS converter passed 12 focused checks for both supported architectures
+and both installer forms. They cover final versus submitted hashes, UTF-8 byte
+length, private output, the real CLI with an empty home and no credentials,
+metadata/pin mismatches, URL admission, changed/missing files, aliases,
+shared-writable inputs and preservation of existing output. These use unsigned,
+inert fixtures; they do not assert Apple acceptance or execute an installer.
+
+A separate local composition used both real Core rendering functions and the
+actual Web converter CLI. Each resulting plan was accepted by the batch
+planner, and both generated scripts passed `bash -n`. Its synthetic image,
+helper and finishing record are deliberately unsigned. Results remain at
+`/private/tmp/brane-macos-plan-composition-bdlll0q3/composition-result.json`.
+No signing, upload, Worker deployment or release qualification was performed.
+
+The complete affected delivery command, `npm run test:delivery --workspace
+@branespace/site`, passed all 43 cases in 1.458 seconds with no skips. The local
+log is `/private/tmp/branespace-web-delivery-macos-plan-20261020.log`. This
+command now includes the macOS preparation checks in private regression CI.
