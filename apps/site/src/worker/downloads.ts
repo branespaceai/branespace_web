@@ -148,7 +148,8 @@ function macProfile(value: unknown, architecture: string) {
     throw new Error('Unsupported update profile.');
   }
   bounds(browser.versions);
-  return bounds(os.versions);
+  bounds(os.versions);
+  return fields(os.versions, 'maximum_exclusive,minimum').minimum;
 }
 
 /** Validate public advisory data and every exact image mapping; grants no signing authority. */
@@ -177,14 +178,15 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
     const coordinate = `${entry.version}/${entry.revision}`;
     if (seen.has(coordinate)) throw new Error('Ambiguous update coordinate.');
     seen.add(coordinate);
-    const os = macProfile(entry.support_profile, route[2]!);
+    const minimum = macProfile(entry.support_profile, route[2]!);
     const delivery = fields(entry.delivery, 'bytes,path,sha256');
     if (typeof delivery.path !== 'string') throw new Error('Missing update image path.');
     const parts = delivery.path.split('/');
     if (!RELEASE_PATH.test(delivery.path) || parts[2] !== entry.version || parts[4] !== route[2] ||
         parts[5] !== String(entry.revision) || parts[6] !== 'Branespace.dmg') throw new Error('Wrong update image coordinate.');
-    const observed = dotted(parts[3]!.slice('macos-'.length));
-    if (compare(observed, os.minimum) < 0 || compare(observed, os.maximum) >= 0) throw new Error('Image OS outside support bounds.');
+    // Native MacOSRelease labels use the supported minimum, not the build
+    // machine's observed patch version. Keep the two coordinates identical.
+    if (parts[3] !== `macos-${minimum}`) throw new Error('Image OS label differs from support minimum.');
     const file = downloads.get(delivery.path);
     if (!file || delivery.sha256 !== `sha256:${file.sha256}` || delivery.bytes !== file.size) {
       throw new Error('Update image is not mapped with its exact bytes.');

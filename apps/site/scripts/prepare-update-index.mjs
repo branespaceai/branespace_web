@@ -20,7 +20,7 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
       os.architecture !== profile?.architecture || !['stable', 'preview'].includes(options.track) ||
       !/^[1-9][0-9]{0,3}$/.test(options.revision)) throw stop('release_records_differ');
   const version = lock.release?.version, revision = Number(options.revision);
-  const expectedPath = `/downloads/${version}/macos-${os.version}/${os.architecture}/${revision}/Branespace.dmg`;
+  const expectedPath = `/downloads/${version}/macos-${profile.operating_system?.versions?.minimum}/${os.architecture}/${revision}/Branespace.dmg`;
   const downloads = parseDownloadManifest(mapText, 'staging'), image = downloads.get(options.image);
   if (!image || options.image !== expectedPath) throw stop('exact_release_image_mapping_required');
   const path = `/downloads/updates/v1/${options.track}/macos/${os.architecture}.json`;

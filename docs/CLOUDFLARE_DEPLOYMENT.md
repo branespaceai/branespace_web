@@ -890,7 +890,7 @@ node apps/site/scripts/prepare-update-index.mjs \
   --compatibility /private/path/shell-compatibility.json \
   --lock /private/path/compatibility-lock.json \
   --map /private/path/APPLICATION_DOWNLOADS.json \
-  --image /downloads/0.1.0rc1/macos-26.0.1/arm64/1/Branespace.dmg \
+  --image /downloads/0.1.0rc1/macos-26.0/arm64/1/Branespace.dmg \
   --track preview --revision 1 \
   --workspace /private/path/new-update-index
 ```
@@ -943,3 +943,17 @@ Verification commands for this checkpoint:
 The scoped structure reports for `apps/site/src/worker`, `apps/site/scripts`
 and `apps/site/tests` are retained as
 `/private/tmp/brane-update-index-{worker,scripts,tests}-structure-20261021.json`.
+
+The native packaging-coordinate follow-up uses the support profile minimum OS
+version in the DMG path, matching Core’s `MacOSRelease` projection; the build
+host’s observed patch version is evidence, not the path label. The producer and
+Worker reject a substituted observed-host label even if it falls within the
+support interval. The focused cross-boundary fixture observes 26.0.1 while its
+actual release coordinate is `macos-26.0`.
+
+A second composition rehearsal uses Core's actual `release_coordinates`, this
+Node producer, and Core's actual selector for both arm64 and x86_64. Both preserve
+`macos-27.0` when the observed host is 27.0.1. Its inert inputs and result are at
+`/private/tmp/brane-update-native-coordinate-t5mvavfk/result.json`. Nothing was
+uploaded or installed. The corrected producer/publication checks passed all 20
+cases, and the Site typecheck passed.

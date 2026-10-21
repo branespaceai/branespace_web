@@ -25,7 +25,7 @@ function fixture(architecture = 'arm64', version = '1.1.0', revision = 2) {
   const record = encode({ schema_id: 'branespace.web_shell_compatibility.v2', schema_version: 2,
     core: { compatibility_lock_sha256: `sha256:${sha(lock)}` }, envelope: { support_profile: profile,
       operating_system: { name: 'macos', version: '26.0.1', architecture } } });
-  const image = { path: `/downloads/${version}/macos-26.0.1/${architecture}/${revision}/Branespace.dmg`,
+  const image = { path: `/downloads/${version}/macos-26.0/${architecture}/${revision}/Branespace.dmg`,
     sha256: sha(bytes), size: bytes.length };
   const map = encode({ schemaVersion: 1, files: [image] });
   const options = { image: image.path, revision: String(revision), track: version.includes('rc') ? 'preview' : 'stable' };
@@ -41,6 +41,8 @@ for (const arch of ['arm64', 'x86_64']) for (const version of ['1.1.0', '1.1.0rc
     assert.equal(release.version, version); assert.equal(release.revision, 2);
     assert.equal(release.compatibility_sha256, `sha256:${sha(f.record)}`);
     assert.deepEqual(release.support_profile, f.profile);
+    assert.equal(release.delivery.path.split('/')[3], 'macos-26.0');
+    assert.equal(JSON.parse(f.record).envelope.operating_system.version, '26.0.1');
     assert.deepEqual(f.parse(f.prepared.text).map(({ path, sha256, size }) => ({ path, sha256, size })), [f.image]);
     assert.equal(prepareIndex(f.record, f.lock, f.map, f.options, f.prepared.text).text, f.prepared.text);
     const changed = JSON.parse(f.record); changed.envelope.support_profile.python.version = '3.14.1';
@@ -95,6 +97,7 @@ test('malformed, ambiguous, unsupported-owner and unmapped offers are rejected',
     value => { value.releases[0].revision = true; }, value => { value.releases[0].revision = 0; },
     value => { value.releases[0].delivery.path = 'https://example.invalid/app.dmg'; },
     value => { value.releases[0].delivery.path = value.releases[0].delivery.path.replace('/2/', '/3/'); },
+    value => { value.releases[0].delivery.path = value.releases[0].delivery.path.replace('/macos-26.0/', '/macos-26.0.1/'); },
     value => { value.releases[0].delivery.bytes += 1; },
     value => { value.releases[0].delivery.sha256 = 'sha256:' + 'a'.repeat(64); },
     value => { value.releases[0].support_profile.operating_system.versions.maximum_exclusive = '26.0'; },

@@ -225,7 +225,7 @@ test('advisory publication verifies new and retained indexes against exact avail
     const record = JSON.stringify({ schema_id: 'branespace.web_shell_compatibility.v2', schema_version: 2,
       core: { compatibility_lock_sha256: `sha256:${sha(lock)}` }, envelope: { support_profile: profile,
         operating_system: { name: 'macos', version: '26.0.1', architecture: 'arm64' } } });
-    const image = { ...f.files[0], path: '/downloads/1.2.0/macos-26.0.1/arm64/1/Branespace.dmg' };
+    const image = { ...f.files[0], path: '/downloads/1.2.0/macos-26.0/arm64/1/Branespace.dmg' };
     const map = JSON.stringify({ schemaVersion: 1, files: [{ path: image.path, sha256: image.sha256, size: image.size }] });
     const index = prepareIndex(record, lock, map, { track: 'stable', revision: '1', image: image.path });
     const file = join(f.root, 'advisory.json'); await writeFile(file, index.text, { mode: 0o600 });
