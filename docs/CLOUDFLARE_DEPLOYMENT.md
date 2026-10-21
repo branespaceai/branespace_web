@@ -863,3 +863,83 @@ credential was installed by this preparation. The owner is provisioning the
 separately scoped deployment token. Hosted workflow execution and a live
 credentialed deployment remain to be verified. No Worker, application download
 map, production route, database or package was changed by these rehearsals.
+
+
+## Application update index — R&D, 2026-10-21
+
+The Site can now serve a bounded advisory index through its existing application
+R2 bucket and `APPLICATION_DOWNLOADS` map. The implemented publisher currently
+admits **direct macOS downloads only**, separately for arm64/x86_64 and
+stable/preview tracks. Homebrew, APT, DNF and Chocolatey offers remain rejected
+until their actual recipe/feed availability checks are integrated. This is an
+implementation checkpoint; no update index has been deployed or advertised.
+
+The producer derives the version and compatibility digest from the exact release
+lock and Web Shell compatibility record, and copies that record's support
+profile. It requires a matching immutable DMG coordinate, revision, length and
+hash in the selected download map. It does not authenticate Apple signatures;
+the existing signed-image preparation and native installer remain responsible
+for release admission and authentication. An advisory index cannot change the
+native signing policy or authorize replacement by itself.
+
+For already prepared staging images, use private copies of the release controls
+and a new private output directory:
+
+```bash
+node apps/site/scripts/prepare-update-index.mjs \
+  --compatibility /private/path/shell-compatibility.json \
+  --lock /private/path/compatibility-lock.json \
+  --map /private/path/APPLICATION_DOWNLOADS.json \
+  --image /downloads/0.1.0rc1/macos-26.0.1/arm64/1/Branespace.dmg \
+  --track preview --revision 1 \
+  --workspace /private/path/new-update-index
+```
+
+The exact image coordinate must match the supplied records. To retain offers
+for other supported OS ranges, also pass `--previous` with the prior index. An
+existing version/revision cannot acquire changed contents through this producer.
+It creates compact JSON plus LF in `index.json` and an ordinary staging
+`plan.json`. Pass that plan and the current download map to
+`stage-application-release.mjs` using its existing separate upload workspace.
+Neither command deploys. The normal Site deployment preserves the live map;
+publication remains an explicit application-download operation.
+
+Publication validates new advisory bytes before any upload or credential use.
+After uploading, it verifies every mapped object and reads back all new and
+retained indexes. An index whose exact image mapping is missing cannot produce
+a ready map. At request time the Worker again validates index bytes/schema and
+checks each referenced image's R2 checksum and size. GET and HEAD enforce the
+same availability requirement. Only the index is buffered, at most 64 KiB;
+images remain streamed downloads. Failed checks return 503, absent routes 404,
+and index responses are `no-store, no-transform`. No account or instance data
+is involved.
+
+Focused evidence: the new producer, validation, publication and local R2 checks
+passed, including both architectures/tracks, unknown fields and owners, duplicate
+keys, missing/changed image mappings, bounded reads, retention checks and refused
+workspace reuse. The actual compiled Site Worker also served the index before
+its holding-page gate. Its unsupported Windows index returned a plain 404. The
+Node producer's output passed Core's actual `select_candidate` implementation;
+that disposable result is retained at
+`/private/tmp/brane-update-producer-core-k_ma6xi5/result.json`.
+The existing 23 Site routing/download cases and local R2 delivery rehearsal
+passed, as did Site typechecking and scoped structure checks without exclusions.
+The 64 KiB bound concerns advisory JSON, not application files or user artifacts.
+
+Distribution-record installation and selection-bound native Update remain open.
+Nothing was signed, uploaded, deployed, repinned or release-qualified here.
+
+Verification commands for this checkpoint:
+
+- `node --experimental-strip-types --test --test-timeout=30000 apps/site/scripts/verify-application-updates.mjs apps/site/scripts/verify-application-release.mjs`:
+  18 passed in the initial run; the subsequently added actual-Worker and
+  pre-upload-refusal cases each passed by exact name (20 covered cases total).
+- `node --test apps/site/tests/launch-mode.test.cjs`: 23 passed.
+- `node --experimental-strip-types --test --test-timeout=30000 apps/site/scripts/verify-downloads.mjs`:
+  the existing local R2 rehearsal passed.
+- `npm run typecheck --workspace @branespace/site` and `npm run test:staging`:
+  typechecking passed; all 32 staging checks passed.
+
+The scoped structure reports for `apps/site/src/worker`, `apps/site/scripts`
+and `apps/site/tests` are retained as
+`/private/tmp/brane-update-index-{worker,scripts,tests}-structure-20261021.json`.

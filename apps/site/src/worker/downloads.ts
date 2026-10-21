@@ -24,6 +24,8 @@ const VERSION = '[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(?:(?:a|b|rc)[1-9][0-9]{0,3
 const OS_VERSION = '[0-9]{1,3}\\.[0-9]{1,3}(?:\\.[0-9]{1,3})?';
 const RELEASE_PATH = new RegExp(`^/downloads/${VERSION}/macos-${OS_VERSION}/(?:arm64|x86_64)/[1-9][0-9]{0,3}/(?:Branespace\\.dmg|install\\.sh)$`);
 const DIGEST = '[a-f0-9]{64}';
+export const MAX_UPDATE_BYTES = 65536;
+const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/macos\/(arm64|x86_64)\.json$/;
 
 interface DeliveryFile extends DownloadFile {
   filename: string;
@@ -34,6 +36,9 @@ interface DeliveryFile extends DownloadFile {
 function coordinate(path: string, channel: string | undefined) {
   const details = (filename: string, contentType: string, immutable: boolean, digest?: string) =>
     ({ filename, contentType, immutable, digest });
+  if (UPDATE_PATH.test(path) && (channel === 'staging' || channel === 'production')) {
+    return details('updates.json', 'application/json', false);
+  }
   if (RELEASE_PATH.test(path)) {
     return path.endsWith('/install.sh') ? details('install.sh', 'text/plain; charset=utf-8', true) :
       details('Branespace.dmg', 'application/x-apple-diskimage', true);
@@ -87,12 +92,131 @@ export function parseDownloadManifest(raw: string | undefined, channel: string |
       throw new Error('Invalid or repeated download coordinate.');
     }
     const delivery = coordinate(file.path, channel);
-    if (!delivery || (delivery.digest && delivery.digest !== file.sha256)) {
+    if (!delivery || (delivery.digest && delivery.digest !== file.sha256) ||
+        (isUpdateIndexPath(file.path) && file.size > MAX_UPDATE_BYTES)) {
       throw new Error('Download channel or content-addressed coordinate differs.');
     }
     files.set(file.path, { ...file, ...delivery });
   }
   return files;
+}
+
+/** Only direct macOS offers are publishable until each native feed is integrated. */
+export function isUpdateIndexPath(path: string): boolean {
+  return UPDATE_PATH.test(path);
+}
+
+type Fields = Record<string, unknown>;
+function fields(value: unknown, names: string): Fields {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).sort().join() !== names) throw new Error('Invalid update fields.');
+  return value as Fields;
+}
+
+function dotted(value: unknown): number[] {
+  if (typeof value !== 'string' || !/^(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,3}$/.test(value)) {
+    throw new Error('Invalid support version.');
+  }
+  const parts = value.split('.').map(Number);
+  return [...parts, ...Array(4 - parts.length).fill(0)];
+}
+
+function compare(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+  return 0;
+}
+
+function bounds(value: unknown): { minimum: number[]; maximum: number[] } {
+  const range = fields(value, 'maximum_exclusive,minimum');
+  const minimum = dotted(range.minimum), maximum = dotted(range.maximum_exclusive);
+  if (compare(minimum, maximum) >= 0) throw new Error('Empty support interval.');
+  return { minimum, maximum };
+}
+
+function macProfile(value: unknown, architecture: string) {
+  const profile = fields(value, 'architecture,browser,operating_system,python,service');
+  const python = fields(profile.python, 'implementation,version');
+  const os = fields(profile.operating_system, 'name,versions');
+  const service = fields(profile.service, 'manager,scope');
+  const browser = fields(profile.browser, 'name,required_features,versions');
+  if (profile.architecture !== architecture || python.implementation !== 'cpython' ||
+      typeof python.version !== 'string' || !/^3\.14\.(?:0|[1-9][0-9]{0,5})$/.test(python.version) ||
+      os.name !== 'macos' || service.manager !== 'launchd' || service.scope !== 'user-login' ||
+      !['safari', 'chrome', 'edge', 'firefox'].includes(String(browser.name)) ||
+      JSON.stringify(browser.required_features) !==
+        '["eventsource","indexeddb","same-origin-fetch","webcrypto-ecdsa-p256"]') {
+    throw new Error('Unsupported update profile.');
+  }
+  bounds(browser.versions);
+  return bounds(os.versions);
+}
+
+/** Validate public advisory data and every exact image mapping; grants no signing authority. */
+export function parseUpdateIndex(raw: string, path: string, channel: string | undefined,
+  downloads: ReadonlyMap<string, DownloadFile>): DownloadFile[] {
+  const route = UPDATE_PATH.exec(path);
+  if (!route || typeof raw !== 'string' || new TextEncoder().encode(raw).length > MAX_UPDATE_BYTES ||
+      (channel !== 'staging' && channel !== 'production')) throw new Error('Invalid update coordinate.');
+  const value = JSON.parse(raw);
+  // The producer emits compact JSON plus LF. Exact re-encoding also rejects
+  // duplicate keys and alternate numeric/string spellings before serving bytes.
+  if (JSON.stringify(value) + '\n' !== raw) throw new Error('Noncanonical update index.');
+  const index = fields(value, 'architecture,channel,platform,releases,schema,track');
+  if (index.schema !== 'branespace.application_updates.v1' || index.channel !== channel ||
+      index.track !== route[1] || index.platform !== 'macos' || index.architecture !== route[2] ||
+      !Array.isArray(index.releases) || index.releases.length > 64) throw new Error('Invalid update index.');
+  const references = new Map<string, DownloadFile>(), seen = new Set<string>();
+  for (const item of index.releases) {
+    const entry = fields(item, 'compatibility_sha256,delivery,installation_owner,package_version,revision,support_profile,version');
+    if (typeof entry.version !== 'string' ||
+        !/^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})(?:(a|b|rc)[1-9][0-9]{0,3})?$/.test(entry.version) ||
+        (index.track === 'stable' && /[a-z]/.test(entry.version)) ||
+        !Number.isInteger(entry.revision) || Number(entry.revision) < 1 || Number(entry.revision) > 9999 ||
+        typeof entry.compatibility_sha256 !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(entry.compatibility_sha256) ||
+        entry.installation_owner !== 'direct' || entry.package_version !== null) throw new Error('Invalid direct update.');
+    const coordinate = `${entry.version}/${entry.revision}`;
+    if (seen.has(coordinate)) throw new Error('Ambiguous update coordinate.');
+    seen.add(coordinate);
+    const os = macProfile(entry.support_profile, route[2]!);
+    const delivery = fields(entry.delivery, 'bytes,path,sha256');
+    if (typeof delivery.path !== 'string') throw new Error('Missing update image path.');
+    const parts = delivery.path.split('/');
+    if (!RELEASE_PATH.test(delivery.path) || parts[2] !== entry.version || parts[4] !== route[2] ||
+        parts[5] !== String(entry.revision) || parts[6] !== 'Branespace.dmg') throw new Error('Wrong update image coordinate.');
+    const observed = dotted(parts[3]!.slice('macos-'.length));
+    if (compare(observed, os.minimum) < 0 || compare(observed, os.maximum) >= 0) throw new Error('Image OS outside support bounds.');
+    const file = downloads.get(delivery.path);
+    if (!file || delivery.sha256 !== `sha256:${file.sha256}` || delivery.bytes !== file.size) {
+      throw new Error('Update image is not mapped with its exact bytes.');
+    }
+    references.set(file.path, file);
+  }
+  return [...references.values()];
+}
+
+async function indexBytes(object: DownloadObject, file: DownloadFile): Promise<Uint8Array> {
+  const reader = object.body!.getReader(), chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      size += next.value.byteLength;
+      if (size > file.size || size > MAX_UPDATE_BYTES) throw new Error('Oversized update index.');
+      chunks.push(next.value);
+    }
+  } catch (error) { await reader.cancel(); throw error; }
+  finally { reader.releaseLock(); }
+  if (size !== file.size) throw new Error('Truncated update index.');
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== file.sha256) throw new Error('Changed update index.');
+  return bytes;
+}
+
+function hex(checksum: ArrayBuffer | undefined): string | undefined {
+  return checksum && Array.from(new Uint8Array(checksum), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function failure(request: Request, status: number): Response {
@@ -115,20 +239,36 @@ export async function applicationDownload(request: Request, env: DownloadEnviron
   if (url.search) return failure(request, 404);
   let object: DownloadObject | null = null;
   try {
-    const file = parseDownloadManifest(env.APPLICATION_DOWNLOADS, env.APPLICATION_RELEASE_CHANNEL).get(url.pathname);
+    const downloads = parseDownloadManifest(env.APPLICATION_DOWNLOADS, env.APPLICATION_RELEASE_CHANNEL);
+    const file = downloads.get(url.pathname);
     if (!file) return failure(request, 404);
     if (!env.APPLICATION_RELEASES) return failure(request, 503);
     const key = `sha256/${file.sha256}`;
-    object = await env.APPLICATION_RELEASES[request.method === 'HEAD' ? 'head' : 'get'](key);
+    const update = isUpdateIndexPath(file.path);
+    object = await env.APPLICATION_RELEASES[request.method === 'HEAD' && !update ? 'head' : 'get'](key);
     const checksum = object?.checksums.sha256;
     // R2 validates this stored checksum on upload. Never buffer the image in a Worker.
-    const hex = checksum && Array.from(new Uint8Array(checksum), byte => byte.toString(16).padStart(2, '0')).join('');
-    if (!object || object.size !== file.size || hex !== file.sha256 ||
-        (request.method === 'GET' && !object.body)) {
+    if (!object || object.size !== file.size || hex(checksum) !== file.sha256 ||
+        ((request.method === 'GET' || update) && !object.body)) {
       await object?.body?.cancel();
       return failure(request, 503);
     }
-    return new Response(request.method === 'HEAD' ? null : object.body, {
+    let body: BodyInit | null = object.body ?? null;
+    if (update) {
+      const bytes = await indexBytes(object, file);
+      const references = parseUpdateIndex(new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+        file.path, env.APPLICATION_RELEASE_CHANNEL, downloads);
+      // HEAD checks the same publication invariant. Images remain streamed on
+      // actual downloads; checking an index reads only their bounded metadata.
+      for (const reference of references) {
+        const available = await env.APPLICATION_RELEASES.head(`sha256/${reference.sha256}`);
+        if (!available || available.size !== reference.size || hex(available.checksums.sha256) !== reference.sha256) {
+          return failure(request, 503);
+        }
+      }
+      body = bytes as Uint8Array<ArrayBuffer>;
+    }
+    return new Response(request.method === 'HEAD' ? null : body, {
       headers: {
         'Content-Type': file.contentType,
         'Content-Disposition': `attachment; filename="${file.filename}"`,

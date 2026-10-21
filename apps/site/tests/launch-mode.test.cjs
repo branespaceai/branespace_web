@@ -8,7 +8,7 @@ const { load } = require('./load-typescript.cjs');
 const root = path.resolve(__dirname, '..');
 const comingSoon = fs.readFileSync(path.join(root, 'src/worker/coming-soon.html'), 'utf8');
 const metadata = fs.readFileSync(path.join(root, 'public/oauth/client-metadata.json'), 'utf8');
-const downloads = load('src/worker/downloads.ts', { Request, Response });
+const downloads = load('src/worker/downloads.ts', { Request, Response, TextEncoder, TextDecoder, crypto: require('node:crypto').webcrypto });
 const worker = load('src/worker/index.ts', {
   Request, Response,
   require(name) {

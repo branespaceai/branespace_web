@@ -10,6 +10,7 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { applicationDownload } from '../src/worker/downloads.ts';
 import { inspectReceipt, STAGING_BUCKET } from './stage-application-object.mjs';
 import { publicationPlan, stageRelease } from './stage-application-release.mjs';
+import { prepareIndex } from './prepare-update-index.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const empty = () => ({ schemaVersion: 1, files: [] });
@@ -28,6 +29,13 @@ async function fixture() {
       if (!bytes) { response.writeHead(404).end(); return; }
       response.writeHead(200, { 'Content-Length': bytes.length,
         'x-amz-checksum-sha256': Buffer.from(sha(bytes), 'hex').toString('base64') }).end();
+      return;
+    }
+    if (request.method === 'GET') {
+      const bytes = state.objects.get(key);
+      if (!bytes) { response.writeHead(404).end(); return; }
+      response.writeHead(200, { 'Content-Length': bytes.length,
+        'x-amz-checksum-sha256': Buffer.from(sha(bytes), 'hex').toString('base64') }).end(bytes);
       return;
     }
     assert.equal(request.method, 'PUT');
@@ -202,4 +210,51 @@ test('only mutable staging catalogs may change; unrelated versions remain mapped
   const result = publicationPlan(JSON.stringify({ schemaVersion: 1, channel: 'staging', files: [after] }),
     JSON.stringify({ schemaVersion: 1, files: [before] }));
   assert.deepEqual(result.candidate.files, [{ path, sha256: after.sha256, size: 2 }]);
+});
+
+
+test('advisory publication verifies new and retained indexes against exact available images', async () => {
+  const f = await fixture();
+  try {
+    const profile = { architecture: 'arm64', python: { implementation: 'cpython', version: '3.14.0' },
+      operating_system: { name: 'macos', versions: { minimum: '26.0', maximum_exclusive: '27.0' } },
+      service: { manager: 'launchd', scope: 'user-login' }, browser: { name: 'safari',
+        versions: { minimum: '26.0', maximum_exclusive: '27.0' },
+        required_features: ['eventsource', 'indexeddb', 'same-origin-fetch', 'webcrypto-ecdsa-p256'] } };
+    const lock = JSON.stringify({ schema_id: 'branespace.release_compatibility_lock.v1', schema_version: 1, release: { version: '1.2.0' } });
+    const record = JSON.stringify({ schema_id: 'branespace.web_shell_compatibility.v2', schema_version: 2,
+      core: { compatibility_lock_sha256: `sha256:${sha(lock)}` }, envelope: { support_profile: profile,
+        operating_system: { name: 'macos', version: '26.0.1', architecture: 'arm64' } } });
+    const image = { ...f.files[0], path: '/downloads/1.2.0/macos-26.0.1/arm64/1/Branespace.dmg' };
+    const map = JSON.stringify({ schemaVersion: 1, files: [{ path: image.path, sha256: image.sha256, size: image.size }] });
+    const index = prepareIndex(record, lock, map, { track: 'stable', revision: '1', image: image.path });
+    const file = join(f.root, 'advisory.json'); await writeFile(file, index.text, { mode: 0o600 });
+    f.plan.files.push(image, { file, path: index.path, sha256: index.sha256, size: index.size });
+    await f.controls(); await f.run();
+    assert.ok(f.state.requests.some(([method, key]) => method === 'GET' && key === `sha256/${index.sha256}`));
+    const result = JSON.parse(await readFile(join(f.paths.workspace, 'APPLICATION_DOWNLOADS.json'), 'utf8'));
+    // An operator-supplied base map that retains the index but omits its image
+    // cannot become a newly publishable map, even when both objects still exist.
+    f.base.files = result.files.filter(item => item.path !== image.path);
+    f.plan.files = [f.plan.files[0]];
+    await f.controls();
+    const workspace = join(f.root, 'orphaned-index');
+    await assert.rejects(stageRelease({ ...f.paths, workspace }, f.client), { code: 'staging_batch_stopped_inspect_receipts' });
+    await missing(join(workspace, 'APPLICATION_DOWNLOADS.json'));
+    assert.ok(await readFile(join(workspace, 'stopped.json')));
+  } finally { await f.close(); }
+});
+
+test('an invalid new advisory index stops before credentials or any upload', async () => {
+  const f = await fixture();
+  try {
+    const file = join(f.root, 'invalid-advisory.json'), text = '{"schema":"unknown"}\n';
+    await writeFile(file, text, { mode: 0o600 });
+    f.plan.files.push({ file, path: '/downloads/updates/v1/stable/macos/arm64.json', sha256: sha(text), size: Buffer.byteLength(text) });
+    await f.controls();
+    await assert.rejects(f.run(), { code: 'staging_batch_stopped_inspect_receipts' });
+    assert.deepEqual(f.state.requests, []);
+    await missing(join(f.paths.workspace, 'APPLICATION_DOWNLOADS.json'));
+    assert.ok(await readFile(join(f.paths.workspace, 'stopped.json')));
+  } finally { await f.close(); }
 });

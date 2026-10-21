@@ -4,7 +4,8 @@ import { mkdir, open, realpath, rename, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { parseDownloadManifest } from '../src/worker/downloads.ts';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
+import { isUpdateIndexPath, MAX_UPDATE_BYTES, parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
 import { createStagingClient, inspectObject, readPrivateControl, stageObject, STAGING_BUCKET } from './stage-application-object.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -58,6 +59,28 @@ export function publicationPlan(planText, baseText) {
     baseSha256: digest(baseText), candidateSha256: digest(candidateText) };
 }
 
+async function verifyUpdateIndexes(prepared, client) {
+  const downloads = parseDownloadManifest(prepared.candidateText, 'staging');
+  for (const file of downloads.values()) {
+    if (!isUpdateIndexPath(file.path)) continue;
+    const object = await client.send(new GetObjectCommand({ Bucket: STAGING_BUCKET,
+      Key: `sha256/${file.sha256}`, ChecksumMode: 'ENABLED' }), { abortSignal: AbortSignal.timeout(15000) });
+    const chunks = [];
+    let length = 0;
+    try {
+      if (object.ContentLength !== file.size || !object.Body) throw stop('update_index_unavailable');
+      for await (const chunk of object.Body) {
+        length += chunk.length;
+        if (length > file.size || length > MAX_UPDATE_BYTES) throw stop('update_index_too_large');
+        chunks.push(chunk);
+      }
+      const bytes = Buffer.concat(chunks);
+      if (length !== file.size || digest(bytes) !== file.sha256) throw stop('update_index_bytes_differ');
+      parseUpdateIndex(new TextDecoder('utf-8', { fatal: true }).decode(bytes), file.path, 'staging', downloads);
+    } finally { object.Body?.destroy(); }
+  }
+}
+
 async function writeExclusive(path, bytes) {
   const handle = await open(path, 'wx', 0o600);
   try { await handle.writeFile(bytes); await handle.sync(); }
@@ -91,6 +114,15 @@ export async function stageRelease({ plan, base, workspace }, suppliedClient) {
     await writeExclusive(join(output, 'plan.json'), planText);
     await writeExclusive(join(output, 'base.json'), baseText);
     await syncDirectory(output);
+    // Validate new advisory bytes before any upload. All retained indexes are
+    // read and checked below as well, so a later map change cannot orphan offers.
+    const downloads = parseDownloadManifest(prepared.candidateText, 'staging');
+    for (const file of JSON.parse(planText).files) {
+      if (!isUpdateIndexPath(file.path)) continue;
+      const raw = await readPrivateControl(file.file);
+      if (digest(raw) !== file.sha256 || Buffer.byteLength(raw) !== file.size) throw stop('update_index_bytes_differ');
+      parseUpdateIndex(raw, file.path, 'staging', downloads);
+    }
     client ??= await createStagingClient();
     for (const object of prepared.objects) {
       await stageObject({ ...object, receipt: join(output, 'receipts', `${object.sha256}.jsonl`) }, client);
@@ -100,6 +132,7 @@ export async function stageRelease({ plan, base, workspace }, suppliedClient) {
     for (const object of prepared.all) {
       if ((await inspectObject(object, client)).observation !== 'present_verified') throw stop('download_object_absent');
     }
+    await verifyUpdateIndexes(prepared, client);
     const result = { schemaVersion: 1, scope: 'staging-application-map', bucket: STAGING_BUCKET,
       baseSha256: prepared.baseSha256, candidateSha256: prepared.candidateSha256,
       paths: prepared.candidate.files.length, selectedObjects: prepared.objects.length,
