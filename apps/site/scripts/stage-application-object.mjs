@@ -67,19 +67,35 @@ export async function readPrivateControl(path) {
   finally { await input.handle.close(); }
 }
 
-async function verifyInput(handle, before, facts) {
-  if (before.size !== BigInt(facts.size)) throw fail('input_size_mismatch');
+async function inputDigest(handle, before) {
   const hash = createHash('sha256');
-  const buffer = Buffer.alloc(CHUNK);
+  const buffer = Buffer.alloc(CHUNK), size = Number(before.size);
   let position = 0;
-  while (position < facts.size) {
-    const { bytesRead } = await handle.read(buffer, 0, Math.min(CHUNK, facts.size - position), position);
+  while (position < size) {
+    const { bytesRead } = await handle.read(buffer, 0, Math.min(CHUNK, size - position), position);
     if (!bytesRead) throw fail('input_changed');
     hash.update(buffer.subarray(0, bytesRead));
     position += bytesRead;
   }
-  if (hash.digest('hex') !== facts.sha256) throw fail('input_checksum_mismatch');
   if (!unchanged(before, await handle.stat({ bigint: true }))) throw fail('input_changed');
+  return hash.digest('hex');
+}
+
+async function verifyInput(handle, before, facts) {
+  if (before.size !== BigInt(facts.size)) throw fail('input_size_mismatch');
+  if (await inputDigest(handle, before) !== facts.sha256) throw fail('input_checksum_mismatch');
+}
+
+/** Hash final public bytes with bounded memory and the uploader's input custody. */
+export async function sourceFacts(file, maximum) {
+  if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 2 * 1024 ** 3) {
+    throw fail('invalid_object_selection');
+  }
+  const input = await ownedFile(file);
+  try {
+    if (input.info.size < 1n || input.info.size > BigInt(maximum)) throw fail('input_size_mismatch');
+    return { sha256: await inputDigest(input.handle, input.info), size: Number(input.info.size) };
+  } finally { await input.handle.close(); }
 }
 
 /** Verify an explicitly selected local artifact without credentials or network. */

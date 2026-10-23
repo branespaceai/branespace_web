@@ -43,6 +43,15 @@ function coordinate(path: string, channel: string | undefined) {
     return path.endsWith('/install.sh') ? details('install.sh', 'text/plain; charset=utf-8', true) :
       details('Branespace.dmg', 'application/x-apple-diskimage', true);
   }
+  const windows = new RegExp(`^/downloads/windows/(staging|production)/${VERSION}/x86_64/[1-9][0-9]{0,3}/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`).exec(path);
+  if (windows) {
+    if (windows[1] !== channel) return null;
+    const filename = windows[2]!;
+    const contentType = filename === 'install.ps1' ? 'text/plain; charset=utf-8' :
+      filename === 'payload.json' ? 'application/json' :
+        filename === 'application.zip' ? 'application/zip' : 'application/octet-stream';
+    return details(filename, contentType, true);
+  }
   const linux = /^\/downloads\/linux\/(staging|production)\/(.+)$/.exec(path);
   if (!linux || linux[1] !== channel || !linux[2]) return null;
   const relative = linux[2];

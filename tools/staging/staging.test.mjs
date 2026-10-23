@@ -235,6 +235,7 @@ test('latest exact-commit regression must pass; old success and forks do not aut
     assert.throws(() => successfulRun({ workflow_runs: [passed, { ...passed, ...change, run_number: 2 }] }, revision));
   }
   for (const change of [{ head_sha: 'b'.repeat(40) }, { event: 'pull_request' }, { path: '.github/workflows/other.yml' },
+    { event: 'workflow_dispatch', path: '.github/workflows/application-delivery.yml' },
     { head_repository: { full_name: 'someone/fork' } }]) {
     assert.throws(() => successfulRun({ workflow_runs: [{ ...passed, ...change }] }, revision), /this exact revision/);
   }

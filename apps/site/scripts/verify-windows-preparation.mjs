@@ -1,0 +1,182 @@
+/** Inert final-byte preparation. No Windows execution, signing or remote services. */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { access, chmod, link, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { prepareWindowsPlan, windowsManifest } from './prepare-windows-release.mjs';
+import { publicationPlan } from './stage-application-release.mjs';
+
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const absent = path => assert.rejects(access(path), { code: 'ENOENT' });
+const origin = 'https://branespace-site-staging.ivansivak.workers.dev';
+
+async function fixture() {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-windows-plan-'));
+  const payload = join(root, 'payload');
+  await mkdir(payload, { mode: 0o700 });
+  const archive = Buffer.from('inert archive'), installer = Buffer.from('inert native installer');
+  const manifest = { schema: 'branespace.windows_download.v1', version: '0.1.0rc1', architecture: 'x86_64',
+    compatibility_sha256: 'c'.repeat(64), archive_sha256: sha(archive), archive_bytes: archive.length,
+    installer_sha256: sha(installer), installer_bytes: installer.length };
+  const signer = 'a'.repeat(64);
+  const report = { schema: 'branespace.windows_download_observation.v1', qualified: false, verified: true,
+    scope: 'payload', version: manifest.version, architecture: manifest.architecture,
+    compatibility_sha256: manifest.compatibility_sha256, archive_sha256: manifest.archive_sha256,
+    archive_bytes: manifest.archive_bytes, installer_sha256: manifest.installer_sha256,
+    catalog_signer_sha256: signer, installer_signer_sha256: signer,
+    manifest_sha256: sha(JSON.stringify(manifest) + '\n'), catalog_sha256: sha('inert catalog; no signature') };
+  const base = `${origin}/downloads/windows/staging/0.1.0rc1/x86_64/7`;
+  const literals = { Channel: 'staging', BaseUrl: base, ExpectedVersion: manifest.version,
+    ExpectedArchitecture: manifest.architecture, ExpectedCompatibilitySha256: manifest.compatibility_sha256,
+    ExpectedArchiveSha256: manifest.archive_sha256 };
+  const script = '# Inert preparation fixture; Unicode: ✓\n' +
+    Object.entries(literals).map(([key, value]) => `$${key}='${value}'\n`).join('') +
+    `[long]$ExpectedArchiveBytes=${archive.length}\n$AllowedSignerSha256=@('${signer}')\n`;
+  const options = { verification: join(root, 'verification.json'), payload, installer: join(root, 'install.ps1'),
+    'base-url': base, 'signer-sha256': [signer], output: join(root, 'plan.json') };
+  const save = async () => {
+    await writeFile(options.verification, JSON.stringify(report), { mode: 0o600 });
+    await writeFile(join(payload, 'payload.json'), JSON.stringify(manifest) + '\n', { mode: 0o600 });
+  };
+  await save();
+  await writeFile(join(payload, 'application.zip'), archive, { mode: 0o600 });
+  await writeFile(join(payload, 'BranespaceInstaller.exe'), installer, { mode: 0o600 });
+  await writeFile(join(payload, 'payload.cat'), 'inert catalog; no signature', { mode: 0o600 });
+  await writeFile(options.installer, script, { mode: 0o600 });
+  return { root, options, report, manifest, script, save,
+    run: () => prepareWindowsPlan(options), close: () => rm(root, { recursive: true, force: true }) };
+}
+
+test('all five final Windows files feed the existing immutable batch planner', async () => {
+  const f = await fixture();
+  try {
+    assert.deepEqual(await f.run(), { schemaVersion: 1, channel: 'staging', paths: 5,
+      sourceBytesVerified: true, installerPinsVerified: true, signaturesVerified: false,
+      uploaded: false, publicationEligible: false });
+    const raw = await readFile(f.options.output, 'utf8');
+    const plan = JSON.parse(raw);
+    const prepared = publicationPlan(raw, JSON.stringify({ schemaVersion: 1, files: [] }));
+    assert.equal(prepared.candidate.files.length, 5);
+    assert.equal(prepared.objects.length, 5);
+    assert.equal((await stat(f.options.output)).mode & 0o777, 0o600);
+    for (const file of plan.files) {
+      const bytes = await readFile(file.file);
+      assert.equal(file.size, bytes.length);
+      assert.equal(file.sha256, sha(bytes));
+      assert.ok(file.path.startsWith('/downloads/windows/staging/0.1.0rc1/x86_64/7/'));
+    }
+    const changed = structuredClone(plan);
+    changed.files[0].sha256 = 'd'.repeat(64);
+    assert.throws(() => publicationPlan(JSON.stringify(changed), prepared.candidateText),
+      { code: 'immutable_download_coordinate_changed' });
+  } finally { await f.close(); }
+});
+
+for (const [name, change] of [
+  ['partial native verification', f => { f.report.scope = 'installer'; }],
+  ['failed native verification', f => { f.report.verified = false; }],
+  ['different catalog signer', f => { f.report.catalog_signer_sha256 = 'b'.repeat(64); }],
+  ['different installer signer', f => { f.report.installer_signer_sha256 = 'b'.repeat(64); }],
+  ['different release', f => { f.report.version = '0.2.0'; }],
+  ['different archive', f => { f.report.archive_sha256 = 'b'.repeat(64); }],
+  ['different catalog bytes', f => { f.report.catalog_sha256 = 'b'.repeat(64); }],
+  ['different manifest bytes', f => { f.report.manifest_sha256 = 'b'.repeat(64); }],
+  ['qualification claim', f => { f.report.qualified = true; }],
+  ['extra report fields', f => { f.report.command = 'not admitted'; }],
+]) test(`${name} cannot produce an upload plan`, async () => {
+  const f = await fixture();
+  try {
+    change(f); await f.save();
+    await assert.rejects(f.run(), { code: 'windows_verification_observation_differs' });
+    await absent(f.options.output);
+  } finally { await f.close(); }
+});
+
+test('manifest canonical spelling, closed fields and native byte bounds are enforced', () => {
+  const value = { schema: 'branespace.windows_download.v1', version: '0.1.0rc1', architecture: 'x86_64',
+    compatibility_sha256: 'a'.repeat(64), archive_sha256: 'b'.repeat(64), archive_bytes: 1,
+    installer_sha256: 'c'.repeat(64), installer_bytes: 1 };
+  const raw = JSON.stringify(value) + '\n';
+  assert.deepEqual(windowsManifest(raw), value);
+  for (const invalid of [raw.trimEnd(), raw.replace('"archive_bytes":1', '"archive_bytes":1,"archive_bytes":1'),
+    JSON.stringify({ ...value, extra: true }) + '\n', JSON.stringify(value, null, 2) + '\n',
+    ...[{ version: '01.0.0' }, { architecture: 'arm64' }, { archive_bytes: 2 * 1024 ** 3 + 1 },
+      { installer_bytes: 64 * 1024 ** 2 + 1 }].map(change => JSON.stringify({ ...value, ...change }) + '\n')]) {
+    assert.throws(() => windowsManifest(invalid), { code: 'invalid_windows_payload_manifest' });
+  }
+});
+
+test('wrong origin, channel, release or noncanonical directory cannot select uploads', async () => {
+  const f = await fixture();
+  try {
+    for (const base of [f.options['base-url'].replace(origin, 'https://elsewhere.invalid'),
+      f.options['base-url'].replace('/staging/', '/production/'),
+      f.options['base-url'].replace('0.1.0rc1', '0.2.0'), f.options['base-url'] + '/',
+      f.options['base-url'] + '?token=private', f.options['base-url'] + '#x',
+      f.options['base-url'].replace('/7', '/07')]) {
+      await assert.rejects(prepareWindowsPlan({ ...f.options, 'base-url': base }),
+        { code: 'explicit_windows_staging_directory_required' });
+      await absent(f.options.output);
+    }
+  } finally { await f.close(); }
+});
+
+test('script pins and explicit signer list must match the native observation', async () => {
+  const f = await fixture();
+  try {
+    for (const pins of [[], ['not a pin'], ['a'.repeat(64), 'a'.repeat(64)]]) {
+      await assert.rejects(prepareWindowsPlan({ ...f.options, 'signer-sha256': pins }),
+        { code: 'explicit_signer_pins_required' });
+    }
+    for (const script of [f.script.replace("$Channel='staging'", "$Channel='production'"),
+      f.script + "$Channel='staging'\n", f.script.replace("$AllowedSignerSha256=@('", "$AllowedSignerSha256=@('b")]) {
+      await writeFile(f.options.installer, script);
+      await assert.rejects(f.run(), { code: 'windows_installer_pins_differ' });
+      await absent(f.options.output);
+    }
+  } finally { await f.close(); }
+});
+
+for (const name of ['application.zip', 'BranespaceInstaller.exe']) {
+  test(`changed ${name} stops preparation before the map is created`, async () => {
+    const f = await fixture();
+    try {
+      const path = join(f.options.payload, name), original = await readFile(path);
+      await writeFile(path, Buffer.alloc(original.length, 88));
+      await assert.rejects(f.run(), { code: 'input_checksum_mismatch' });
+      await absent(f.options.output);
+    } finally { await f.close(); }
+  });
+}
+
+test('catalog bounds, links and writable files retain the uploader custody checks', async () => {
+  const f = await fixture();
+  try {
+    const catalog = join(f.options.payload, 'payload.cat'), saved = join(f.root, 'catalog.saved');
+    await writeFile(catalog, '');
+    await assert.rejects(f.run(), { code: 'input_size_mismatch' });
+    await writeFile(saved, 'inert catalog', { mode: 0o600 });
+    await rm(catalog); await symlink(saved, catalog);
+    await assert.rejects(f.run(), { code: 'indirect_input_path' });
+    await rm(catalog); await link(saved, catalog);
+    await assert.rejects(f.run(), { code: 'input_custody_invalid' });
+    await rm(catalog); await writeFile(catalog, 'catalog', { mode: 0o666 }); await chmod(catalog, 0o666);
+    await assert.rejects(f.run(), { code: 'input_custody_invalid' });
+    await absent(f.options.output);
+  } finally { await f.close(); }
+});
+
+test('an existing plan remains unchanged and missing inputs cannot create another', async () => {
+  const f = await fixture();
+  try {
+    await f.run(); const original = await readFile(f.options.output, 'utf8');
+    await assert.rejects(f.run(), { code: 'EEXIST' });
+    assert.equal(await readFile(f.options.output, 'utf8'), original);
+    await rm(join(f.options.payload, 'payload.cat'));
+    const output = join(f.root, 'second-plan.json');
+    await assert.rejects(prepareWindowsPlan({ ...f.options, output }), { code: 'ENOENT' });
+    await absent(output);
+  } finally { await f.close(); }
+});

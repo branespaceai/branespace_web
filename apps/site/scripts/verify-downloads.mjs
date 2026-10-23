@@ -88,6 +88,18 @@ try {
   assert.match(packaged.headers.get('Cache-Control'), /immutable/);
   assert.deepEqual(new Uint8Array(await packaged.arrayBuffer()), bytes);
 
+  const windows = '/downloads/windows/staging/0.1.0rc1/x86_64/1/';
+  const windowsFiles = ['install.ps1', 'payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe'];
+  env.APPLICATION_DOWNLOADS = JSON.stringify({ schemaVersion: 1, files: windowsFiles.map(name =>
+    ({ path: windows + name, sha256, size: bytes.length })) });
+  for (const name of windowsFiles) for (const method of ['GET', 'HEAD']) {
+    const response = await applicationDownload(new Request(`https://example.invalid${windows}${name}`, { method }), env);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('Cache-Control'), /immutable/);
+    assert.deepEqual(new Uint8Array(await response.arrayBuffer()), method === 'GET' ? bytes : new Uint8Array());
+  }
+  assert.equal((await applicationDownload(request(windows.replace('/staging/', '/production/') + 'install.ps1'), env)).status, 404);
+
   const nextBytes = new TextEncoder().encode('Inert replacement catalog. No application.\n');
   const nextHash = createHash('sha256').update(nextBytes).digest('hex');
   await bucket.put(`sha256/${nextHash}`, nextBytes, { sha256: nextHash, onlyIf: { etagDoesNotMatch: '*' } });
@@ -111,7 +123,7 @@ try {
     'conditional-put-refuses-replacement', 'wrong-checksum-rejected',
     'R2-checksum-and-stream-roundtrip', 'HEAD-metadata-only', 'missing-object-fails-closed',
     'Linux-immutable-package-roundtrip', 'Linux-catalog-replacement-no-stale-response',
-    'Linux-channel-isolation',
+    'Linux-channel-isolation', 'Windows-five-file-GET-and-HEAD', 'Windows-channel-isolation',
   ] }));
 } finally {
   await proxy?.dispose();

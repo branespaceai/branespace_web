@@ -403,3 +403,56 @@ test('Linux metadata HEAD and stale conditional requests preserve complete verif
   assert.equal(response.headers.get('Content-Range'), null);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), payload);
 });
+
+const windowsRoot = '/downloads/windows/staging/0.1.0rc1/x86_64/7';
+
+test('Windows payload components remain exact immutable downloads in either presentation mode', async () => {
+  for (const mode of ['coming-soon', 'live']) for (const [name, type] of [
+    ['install.ps1', 'text/plain; charset=utf-8'], ['payload.json', 'application/json'],
+    ['payload.cat', 'application/octet-stream'], ['application.zip', 'application/zip'],
+    ['BranespaceInstaller.exe', 'application/octet-stream'],
+  ]) for (const method of ['GET', 'HEAD']) {
+    const route = `${windowsRoot}/${name}`, env = downloadEnvironment(route);
+    env.SITE_MODE = mode; env.APPLICATION_RELEASE_CHANNEL = 'staging';
+    const response = await worker.fetch(page(route, method), env);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Content-Type'), type);
+    assert.equal(response.headers.get('Content-Disposition'), `attachment; filename="${name}"`);
+    assert.match(response.headers.get('Cache-Control'), /immutable/);
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), method === 'GET' ? payload : Buffer.alloc(0));
+    assert.deepEqual(env.storageCalls, [[method.toLowerCase(), `sha256/${digest}`]]);
+    assert.equal(env.calls.length, 0);
+  }
+});
+
+test('Windows channel mismatch and unsupported coordinates fail before storage access', async () => {
+  for (const [route, channel] of [
+    [`${windowsRoot}/install.ps1`, undefined], [`${windowsRoot}/install.ps1`, 'production'],
+    [`${windowsRoot.replace('/staging/', '/production/')}/install.ps1`, 'staging'],
+    [`${windowsRoot.replace('/x86_64/', '/arm64/')}/install.ps1`, 'staging'],
+    [`${windowsRoot.replace('/7', '/0')}/install.ps1`, 'staging'],
+    [`${windowsRoot.replace('/7', '/07')}/install.ps1`, 'staging'],
+    [`${windowsRoot.replace('0.1.0rc1', 'latest')}/install.ps1`, 'staging'],
+    [`${windowsRoot}/arbitrary.ps1`, 'staging'], [`${windowsRoot}/application.zip/extra`, 'staging'],
+  ]) {
+    const env = downloadEnvironment(route); env.APPLICATION_RELEASE_CHANNEL = channel;
+    assert.equal((await worker.fetch(page(route), env)).status, 503);
+    assert.deepEqual(env.storageCalls, []);
+    assert.equal(env.calls.length, 0);
+  }
+  const production = `${windowsRoot.replace('/staging/', '/production/')}/install.ps1`;
+  const env = downloadEnvironment(production); env.APPLICATION_RELEASE_CHANNEL = 'production';
+  assert.equal((await worker.fetch(page(production), env)).status, 200);
+});
+
+test('Windows missing or mismatched objects never serve application bytes', async () => {
+  const route = `${windowsRoot}/application.zip`;
+  for (const change of [env => { env.object = null; }, env => { env.object.size++; },
+    env => { env.object.checksums.sha256 = new Uint8Array(32).buffer; }]) {
+    const env = downloadEnvironment(route); env.APPLICATION_RELEASE_CHANNEL = 'staging'; change(env);
+    const response = await worker.fetch(page(route), env);
+    assert.equal(response.status, 503); assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(env.calls.length, 0);
+  }
+});

@@ -11,6 +11,7 @@ import { applicationDownload } from '../src/worker/downloads.ts';
 import { inspectReceipt, STAGING_BUCKET } from './stage-application-object.mjs';
 import { publicationPlan, stageRelease } from './stage-application-release.mjs';
 import { prepareIndex } from './prepare-update-index.mjs';
+import { prepareWindowsPlan } from './prepare-windows-release.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const empty = () => ({ schemaVersion: 1, files: [] });
@@ -256,5 +257,57 @@ test('an invalid new advisory index stops before credentials or any upload', asy
     assert.deepEqual(f.state.requests, []);
     await missing(join(f.paths.workspace, 'APPLICATION_DOWNLOADS.json'));
     assert.ok(await readFile(join(f.paths.workspace, 'stopped.json')));
+  } finally { await f.close(); }
+});
+
+test('Windows preparation streams all five selected files through S3 and the actual download handler', async () => {
+  const f = await fixture();
+  try {
+    const payload = join(f.root, 'windows'); await mkdir(payload, { mode: 0o700 });
+    const archive = Buffer.from('inert Windows archive'), installer = Buffer.from('inert Windows executable');
+    const catalog = Buffer.from('inert Windows catalog; no signature'), signer = 'a'.repeat(64);
+    const manifest = { schema: 'branespace.windows_download.v1', version: '0.1.0rc1', architecture: 'x86_64',
+      compatibility_sha256: 'c'.repeat(64), archive_sha256: sha(archive), archive_bytes: archive.length,
+      installer_sha256: sha(installer), installer_bytes: installer.length };
+    const manifestText = JSON.stringify(manifest) + '\n';
+    for (const [name, bytes] of [['application.zip', archive], ['BranespaceInstaller.exe', installer],
+      ['payload.cat', catalog], ['payload.json', manifestText]]) {
+      await writeFile(join(payload, name), bytes, { mode: 0o600 });
+    }
+    const report = { schema: 'branespace.windows_download_observation.v1', qualified: false, verified: true,
+      scope: 'payload', version: manifest.version, architecture: manifest.architecture,
+      compatibility_sha256: manifest.compatibility_sha256, archive_sha256: manifest.archive_sha256,
+      archive_bytes: manifest.archive_bytes, installer_sha256: manifest.installer_sha256,
+      manifest_sha256: sha(manifestText), catalog_sha256: sha(catalog),
+      catalog_signer_sha256: signer, installer_signer_sha256: signer };
+    const base = 'https://branespace-site-staging.ivansivak.workers.dev/downloads/windows/staging/0.1.0rc1/x86_64/1';
+    const pins = { Channel: 'staging', BaseUrl: base, ExpectedVersion: manifest.version,
+      ExpectedArchitecture: manifest.architecture, ExpectedCompatibilitySha256: manifest.compatibility_sha256,
+      ExpectedArchiveSha256: manifest.archive_sha256 };
+    const script = Object.entries(pins).map(([key, value]) => `$${key}='${value}'\n`).join('') +
+      `[long]$ExpectedArchiveBytes=${archive.length}\n$AllowedSignerSha256=@('${signer}')\n`;
+    const verification = join(f.root, 'native-observation.json'), bootstrap = join(f.root, 'install.ps1');
+    await writeFile(verification, JSON.stringify(report), { mode: 0o600 });
+    await writeFile(bootstrap, script, { mode: 0o600 });
+    const plan = join(f.root, 'windows-plan.json');
+    await prepareWindowsPlan({ verification, payload, installer: bootstrap, 'base-url': base,
+      'signer-sha256': [signer], output: plan });
+    const result = await stageRelease({ ...f.paths, plan }, f.client);
+    assert.equal(result.deployed, false); assert.equal(result.publicationEligible, false);
+    assert.equal(f.puts().length, 5);
+    const map = await readFile(join(f.paths.workspace, 'APPLICATION_DOWNLOADS.json'), 'utf8');
+    const env = { APPLICATION_DOWNLOADS: map, APPLICATION_RELEASE_CHANNEL: 'staging', APPLICATION_RELEASES: {
+      async get(key) {
+        const bytes = f.state.objects.get(key);
+        return bytes ? { size: bytes.length, checksums: { sha256: Uint8Array.from(Buffer.from(sha(bytes), 'hex')).buffer },
+          body: new Response(bytes).body } : null;
+      },
+    } };
+    for (const file of JSON.parse(await readFile(plan, 'utf8')).files) {
+      const response = await applicationDownload(new Request('https://fixture.invalid' + file.path), env);
+      assert.equal(response.status, 200); assert.match(response.headers.get('Cache-Control'), /immutable/);
+      assert.equal(sha(Buffer.from(await response.arrayBuffer())), file.sha256);
+    }
+    assert.ok(JSON.parse(map).files.some(item => item.path === f.base.files[0].path));
   } finally { await f.close(); }
 });

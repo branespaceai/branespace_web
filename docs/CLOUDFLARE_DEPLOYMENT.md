@@ -356,6 +356,27 @@ new metadata at its stable URL. The handler returns compressed index bytes as
 files without an HTTP content encoding. Native APT/DNF clients verify signatures
 and index/package hashes; the website does not hold application signing keys.
 
+Windows delivery also requires the path's channel to match
+`APPLICATION_RELEASE_CHANNEL`. Each immutable release directory contains five
+explicitly mapped files:
+
+```text
+/downloads/windows/<channel>/<version>/x86_64/<revision>/install.ps1
+/downloads/windows/<channel>/<version>/x86_64/<revision>/payload.json
+/downloads/windows/<channel>/<version>/x86_64/<revision>/payload.cat
+/downloads/windows/<channel>/<version>/x86_64/<revision>/application.zip
+/downloads/windows/<channel>/<version>/x86_64/<revision>/BranespaceInstaller.exe
+```
+
+The positive revision identifies one immutable publication of the selected
+version. Its files cannot be replaced under those URLs. The bootstrap's native
+verifier authenticates the catalog and installer against the owner's pinned
+certificate identities; the signed manifest binds the archive, installer,
+architecture and compatibility selection. Hosting and R2 hashes do not replace
+Authenticode verification. Windows update-index publication is still separate;
+these routes add explicit-release acquisition only. No Windows release is
+advertised by the checked-in configuration.
+
 Unmapped download paths, including `/install.sh`, `/script.sh`, `/install.ps1`
 and `/downloads/latest/...`, return a plain-text 404 even for browser navigation.
 A malformed map or a mapped missing/mismatched object returns a non-cacheable
@@ -663,6 +684,46 @@ cryptographic proof. Exact signed app/helper provenance and complete release
 verification remain required before staging. Pending/rejected or qualified
 records, mismatched pins, changed files, unsafe file custody and an existing
 output are refused. The uploader rechecks selected file bytes before transfer.
+
+For Windows, finish native signing and run Core's
+`tools/web_shell/delivery/verify_windows.ps1` with the exact release and
+owner-selected certificate pins on Windows. Save its full payload observation
+as UTF-8 JSON without a BOM. Installer-only observations cannot prepare a release.
+The observation must include hashes of the held manifest and signed catalog,
+along with the archive/installer hashes and observed certificate identities.
+Transfer those exact final files to a private directory on the POSIX publishing
+host. This preparation step does not run Windows executables there.
+
+Render `install.ps1` with Core's `tools.web_shell.windows.delivery.render`, using
+the same pins and a staging base URL of
+`https://branespace-site-staging.ivansivak.workers.dev/downloads/windows/staging/VERSION/x86_64/REVISION`.
+Keep the local observation, `payload.json` and script owner-only (mode 600),
+and the directory owner-controlled. Then prepare a fresh upload plan:
+
+```bash
+node apps/site/scripts/prepare-windows-release.mjs \
+  --verification /absolute/private/verification.json \
+  --payload /absolute/private/payload \
+  --installer /absolute/private/install.ps1 \
+  --base-url https://branespace-site-staging.ivansivak.workers.dev/downloads/windows/staging/VERSION/x86_64/REVISION \
+  --signer-sha256 OWNER_SELECTED_CERTIFICATE_SHA256 \
+  --output /absolute/private/new-windows-plan.json
+```
+
+Repeat `--signer-sha256` only for additional explicitly allowed certificate
+identities. The converter requires the native observation, canonical manifest,
+final bytes and literal bootstrap pins to agree. It streams catalog and payload
+hashes with bounded memory. The upload plan includes all five files and uses the
+same existing staging uploader; no signing credential enters the website.
+As with the Mac converter, this checks preparation metadata and bytes, not
+cryptographic signatures or script behavior. Its result explicitly reports
+`signaturesVerified: false`, `uploaded: false` and `publicationEligible: false`.
+Native signing, release admission and publication review remain separate.
+
+The reusable **Application delivery checks (unqualified)** GitHub workflow runs
+the local S3/R2 and preparation checks without cloud or signing credentials, with
+a five-minute job limit. The full web CI calls the same job. A manual run of this
+focused workflow is not a successful full-web-CI gate for staging deployment.
 
 ```bash
 node apps/site/scripts/stage-application-release.mjs \
