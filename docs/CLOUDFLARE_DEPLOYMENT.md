@@ -1018,3 +1018,47 @@ Node producer, and Core's actual selector for both arm64 and x86_64. Both preser
 `/private/tmp/brane-update-native-coordinate-t5mvavfk/result.json`. Nothing was
 uploaded or installed. The corrected producer/publication checks passed all 20
 cases, and the Site typecheck passed.
+
+
+## Windows application delivery checkpoint — 2026-10-23
+
+Private R&D source `384669ba21b89a01e77f1fc67f2ea73d73f2cf57` adds the
+five-file Windows route and plan converter. Core source
+`e933e75869ddf4b4834d893dbc5e2253e93192ff` adds manifest/catalog hashes to
+the native verification observation. No release map, Worker, bucket object or
+production setting was changed by this implementation.
+
+The focused local run passed 67 preparation/upload/download/route checks, then
+the exact reusable CI command, including the existing Linux/macOS/advisory and
+Site-route checks, passed all 107 tests:
+
+```bash
+npm run test:delivery --workspace @branespace/site
+```
+
+These tests used inert files, the real S3 client against loopback, disposable
+local R2 and the actual Worker handler. The Windows batch verified all five
+objects before producing its map; GET/HEAD and channel isolation also passed.
+The real Core renderer's 28,077-byte PowerShell script passed local preparation
+against inert payload inputs. Site typechecking, PowerShell parsing and the
+staging gate's refusal of a focused-only workflow also passed. Native signatures
+were not exercised by these local checks. Logs:
+`/private/tmp/brane-windows-site-delivery-20261023.log` and
+`/private/tmp/brane-windows-site-ci-command-20261023.log`.
+
+The new focused workflow is prepared on the private branch. Both GitHub CLI and
+API dispatch returned 404 because the workflow is absent from the default branch;
+its hosted run therefore remains unexecuted until branch integration registers
+it. The original full-web CI remains the staging-deployment gate. These results
+do not establish release qualification, public signing or Windows update-index
+publication. Existing application maps remain unchanged.
+
+
+The separate private Core [Windows delivery run](https://github.com/branespaceai/branespace/actions/runs/39902705338)
+passed on `e933e75869ddf4b4834d893dbc5e2253e93192ff`. It exercised actual
+Authenticode/catalog verification, including the observed manifest/catalog
+hashes, generated PowerShell acquisition and existing native file/startup checks.
+It used disposable signing identities and inert payloads, not a production
+certificate or an integrated Core update. After terminal API reads timed out,
+the GitHub connector confirmed every executed job step succeeded. Retained log:
+`/private/tmp/brane-windows-site-native-pass-20261023.log`.
