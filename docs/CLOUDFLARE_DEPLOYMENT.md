@@ -1062,3 +1062,54 @@ It used disposable signing identities and inert payloads, not a production
 certificate or an integrated Core update. After terminal API reads timed out,
 the GitHub connector confirmed every executed job step succeeded. Retained log:
 `/private/tmp/brane-windows-site-native-pass-20261023.log`.
+
+
+## Windows advisory-index preparation — R&D, 2026-10-23
+
+The index producer and Worker now also accept direct Windows x86_64 releases.
+An offer selects the exact `payload.json` hash and size. The producer checks its
+version, architecture and compatibility digest against the release records, then
+checks its archive and native installer hashes and lengths against the download
+map. The manifest, catalog, archive, native installer and bootstrap must all have
+immutable mappings under the same version/revision and channel. An index supplies
+no signer pins, executable command or installation authority.
+
+After the existing Windows final-byte preparation, use private copies of its
+manifest and the corresponding Core release controls:
+
+```bash
+node apps/site/scripts/prepare-update-index.mjs \
+  --compatibility /private/path/shell-compatibility.json \
+  --lock /private/path/compatibility-lock.json \
+  --map /private/path/APPLICATION_DOWNLOADS.json \
+  --windows-manifest /private/path/payload.json \
+  --track preview --revision 1 \
+  --workspace /private/path/new-windows-update-index
+```
+
+Use `--windows-manifest` instead of the macOS `--image` argument. Preparation
+creates only a fresh private `index.json` and upload plan. The existing uploader
+and separate deployment flow remain responsible for object readback and
+publication. At request time, GET and HEAD check the mapped checksum and length
+of all five payload inputs; a missing or changed input makes the offer unavailable.
+Only the index is buffered, and payloads retain streaming delivery. Windows
+client/Server distinctions and OS ranges come from the existing support profile.
+Package-manager offers remain unsupported by this publisher.
+
+All 18 focused update-index checks passed, including the real compiled Worker,
+local R2, both tracks and Windows host kinds, complete-payload availability,
+channel separation and refusal of signer fields in advisory data. The full
+115-test delivery command and Site typecheck passed. Logs:
+`/private/tmp/brane-windows-update-index-tests-20261023.log` and
+`/private/tmp/brane-windows-index-delivery-tests-20261023.log`.
+
+The actual Node CLI output also passed Core's Windows selector with protected
+distribution inputs produced by its Windows preparation routine. The composition
+rejected the other Windows host kind and architecture and preserved the installed
+signer policy. Its result is retained at
+`/private/tmp/brane-windows-update-composition-g2bno_9u/result.json`.
+
+No index, payload or Worker was uploaded or deployed. The Windows desktop's native
+Update acquisition/elevation/handoff is still incomplete; this checkpoint is
+preparation and focused conformance evidence, not a usable installed Update action
+or release qualification. Keep Windows offers unpublished until that path passes.

@@ -25,7 +25,13 @@ const OS_VERSION = '[0-9]{1,3}\\.[0-9]{1,3}(?:\\.[0-9]{1,3})?';
 const RELEASE_PATH = new RegExp(`^/downloads/${VERSION}/macos-${OS_VERSION}/(?:arm64|x86_64)/[1-9][0-9]{0,3}/(?:Branespace\\.dmg|install\\.sh)$`);
 const DIGEST = '[a-f0-9]{64}';
 export const MAX_UPDATE_BYTES = 65536;
-const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/macos\/(arm64|x86_64)\.json$/;
+const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows)\/(arm64|x86_64)\.json$/;
+const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/x86_64/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`);
+
+function updateRoute(path: string) {
+  const match = UPDATE_PATH.exec(path);
+  return match && (match[2] !== 'windows' || match[3] === 'x86_64') ? match : null;
+}
 
 interface DeliveryFile extends DownloadFile {
   filename: string;
@@ -36,17 +42,17 @@ interface DeliveryFile extends DownloadFile {
 function coordinate(path: string, channel: string | undefined) {
   const details = (filename: string, contentType: string, immutable: boolean, digest?: string) =>
     ({ filename, contentType, immutable, digest });
-  if (UPDATE_PATH.test(path) && (channel === 'staging' || channel === 'production')) {
+  if (updateRoute(path) && (channel === 'staging' || channel === 'production')) {
     return details('updates.json', 'application/json', false);
   }
   if (RELEASE_PATH.test(path)) {
     return path.endsWith('/install.sh') ? details('install.sh', 'text/plain; charset=utf-8', true) :
       details('Branespace.dmg', 'application/x-apple-diskimage', true);
   }
-  const windows = new RegExp(`^/downloads/windows/(staging|production)/${VERSION}/x86_64/[1-9][0-9]{0,3}/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`).exec(path);
+  const windows = WINDOWS_PATH.exec(path);
   if (windows) {
     if (windows[1] !== channel) return null;
-    const filename = windows[2]!;
+    const filename = windows[4]!;
     const contentType = filename === 'install.ps1' ? 'text/plain; charset=utf-8' :
       filename === 'payload.json' ? 'application/json' :
         filename === 'application.zip' ? 'application/zip' : 'application/octet-stream';
@@ -110,9 +116,9 @@ export function parseDownloadManifest(raw: string | undefined, channel: string |
   return files;
 }
 
-/** Only direct macOS offers are publishable until each native feed is integrated. */
+/** Direct native payloads only; package-manager offers need their feed integration. */
 export function isUpdateIndexPath(path: string): boolean {
-  return UPDATE_PATH.test(path);
+  return updateRoute(path) !== null;
 }
 
 type Fields = Record<string, unknown>;
@@ -142,15 +148,16 @@ function bounds(value: unknown): { minimum: number[]; maximum: number[] } {
   return { minimum, maximum };
 }
 
-function macProfile(value: unknown, architecture: string) {
+function updateProfile(value: unknown, platform: string, architecture: string) {
   const profile = fields(value, 'architecture,browser,operating_system,python,service');
   const python = fields(profile.python, 'implementation,version');
-  const os = fields(profile.operating_system, 'name,versions');
+  const os = fields(profile.operating_system, platform === 'windows' ? 'kind,name,versions' : 'name,versions');
   const service = fields(profile.service, 'manager,scope');
   const browser = fields(profile.browser, 'name,required_features,versions');
   if (profile.architecture !== architecture || python.implementation !== 'cpython' ||
       typeof python.version !== 'string' || !/^3\.14\.(?:0|[1-9][0-9]{0,5})$/.test(python.version) ||
-      os.name !== 'macos' || service.manager !== 'launchd' || service.scope !== 'user-login' ||
+      os.name !== platform || service.manager !== (platform === 'windows' ? 'task-scheduler' : 'launchd') ||
+      (platform === 'windows' && !['client', 'server'].includes(String(os.kind))) || service.scope !== 'user-login' ||
       !['safari', 'chrome', 'edge', 'firefox'].includes(String(browser.name)) ||
       JSON.stringify(browser.required_features) !==
         '["eventsource","indexeddb","same-origin-fetch","webcrypto-ecdsa-p256"]') {
@@ -161,10 +168,10 @@ function macProfile(value: unknown, architecture: string) {
   return fields(os.versions, 'maximum_exclusive,minimum').minimum;
 }
 
-/** Validate public advisory data and every exact image mapping; grants no signing authority. */
+/** Validate advisory data and all required payload mappings; grants no signing authority. */
 export function parseUpdateIndex(raw: string, path: string, channel: string | undefined,
   downloads: ReadonlyMap<string, DownloadFile>): DownloadFile[] {
-  const route = UPDATE_PATH.exec(path);
+  const route = updateRoute(path);
   if (!route || typeof raw !== 'string' || new TextEncoder().encode(raw).length > MAX_UPDATE_BYTES ||
       (channel !== 'staging' && channel !== 'production')) throw new Error('Invalid update coordinate.');
   const value = JSON.parse(raw);
@@ -173,7 +180,7 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
   if (JSON.stringify(value) + '\n' !== raw) throw new Error('Noncanonical update index.');
   const index = fields(value, 'architecture,channel,platform,releases,schema,track');
   if (index.schema !== 'branespace.application_updates.v1' || index.channel !== channel ||
-      index.track !== route[1] || index.platform !== 'macos' || index.architecture !== route[2] ||
+      index.track !== route[1] || index.platform !== route[2] || index.architecture !== route[3] ||
       !Array.isArray(index.releases) || index.releases.length > 64) throw new Error('Invalid update index.');
   const references = new Map<string, DownloadFile>(), seen = new Set<string>();
   for (const item of index.releases) {
@@ -187,18 +194,34 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
     const coordinate = `${entry.version}/${entry.revision}`;
     if (seen.has(coordinate)) throw new Error('Ambiguous update coordinate.');
     seen.add(coordinate);
-    const minimum = macProfile(entry.support_profile, route[2]!);
+    const minimum = updateProfile(entry.support_profile, route[2]!, route[3]!);
     const delivery = fields(entry.delivery, 'bytes,path,sha256');
-    if (typeof delivery.path !== 'string') throw new Error('Missing update image path.');
-    const parts = delivery.path.split('/');
-    if (!RELEASE_PATH.test(delivery.path) || parts[2] !== entry.version || parts[4] !== route[2] ||
-        parts[5] !== String(entry.revision) || parts[6] !== 'Branespace.dmg') throw new Error('Wrong update image coordinate.');
-    // Native MacOSRelease labels use the supported minimum, not the build
-    // machine's observed patch version. Keep the two coordinates identical.
-    if (parts[3] !== `macos-${minimum}`) throw new Error('Image OS label differs from support minimum.');
+    if (typeof delivery.path !== 'string') throw new Error('Missing update payload path.');
+    if (route[2] === 'macos') {
+      const parts = delivery.path.split('/');
+      if (!RELEASE_PATH.test(delivery.path) || parts[2] !== entry.version || parts[4] !== route[3] ||
+          parts[5] !== String(entry.revision) || parts[6] !== 'Branespace.dmg') throw new Error('Wrong update image coordinate.');
+      // Use the supported minimum, not the build machine's observed patch.
+      if (parts[3] !== `macos-${minimum}`) throw new Error('Image OS label differs from support minimum.');
+    } else {
+      const parts = WINDOWS_PATH.exec(delivery.path);
+      if (!parts || parts[1] !== channel || parts[2] !== entry.version ||
+          parts[3] !== String(entry.revision) || parts[4] !== 'payload.json') throw new Error('Wrong Windows payload coordinate.');
+      // The selected manifest binds both archive and native installer bytes.
+      // A release is unavailable until its complete immutable bundle is mapped.
+      const prefix = delivery.path.slice(0, -'payload.json'.length);
+      for (const [name, maximum] of [
+        ['payload.json', 4096], ['payload.cat', 16 * 1024 ** 2],
+        ['BranespaceInstaller.exe', 64 * 1024 ** 2], ['application.zip', 2 * 1024 ** 3], ['install.ps1', 65536],
+      ] as const) {
+        const input = downloads.get(prefix + name);
+        if (!input || input.size > maximum) throw new Error('Windows payload input is absent or oversized.');
+        references.set(input.path, input);
+      }
+    }
     const file = downloads.get(delivery.path);
     if (!file || delivery.sha256 !== `sha256:${file.sha256}` || delivery.bytes !== file.size) {
-      throw new Error('Update image is not mapped with its exact bytes.');
+      throw new Error('Update payload is not mapped with its exact bytes.');
     }
     references.set(file.path, file);
   }

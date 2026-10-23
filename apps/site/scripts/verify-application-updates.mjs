@@ -30,9 +30,103 @@ function fixture(architecture = 'arm64', version = '1.1.0', revision = 2) {
   const map = encode({ schemaVersion: 1, files: [image] });
   const options = { image: image.path, revision: String(revision), track: version.includes('rc') ? 'preview' : 'stable' };
   const prepared = prepareIndex(record, lock, map, options);
-  return { bytes, profile, lock, record, image, map, options, prepared,
+  return { bytes, profile, lock, record, image, map, options, prepared, files: [image], contents: new Map([[image.path, bytes]]),
     parse: raw => parseUpdateIndex(raw, prepared.path, 'staging', parseDownloadManifest(map, 'staging')) };
 }
+
+function windowsFixture(kind = 'client', version = '1.1.0') {
+  const profile = { architecture: 'x86_64', python: { implementation: 'cpython', version: '3.14.0' },
+    operating_system: { name: 'windows', kind, versions: { minimum: '10.0.22000', maximum_exclusive: '11.0' } },
+    service: { manager: 'task-scheduler', scope: 'user-login' },
+    browser: { name: 'edge', versions: { minimum: '140.0', maximum_exclusive: '200.0' },
+      required_features: ['eventsource', 'indexeddb', 'same-origin-fetch', 'webcrypto-ecdsa-p256'] } };
+  const lock = encode({ schema_id: 'branespace.release_compatibility_lock.v1', schema_version: 1, release: { version } });
+  const record = encode({ schema_id: 'branespace.web_shell_compatibility.v2', schema_version: 2,
+    core: { compatibility_lock_sha256: `sha256:${sha(lock)}` }, envelope: { support_profile: profile,
+      operating_system: { name: 'windows', version: '10.0.26100', architecture: 'x86_64' } } });
+  const archive = 'Inert archive; no executable application.', installer = 'Inert installer; no signature.';
+  const manifest = encode({ schema: 'branespace.windows_download.v1', version, architecture: 'x86_64',
+    compatibility_sha256: sha(record), archive_sha256: sha(archive), archive_bytes: Buffer.byteLength(archive),
+    installer_sha256: sha(installer), installer_bytes: Buffer.byteLength(installer) });
+  const prefix = `/downloads/windows/staging/${version}/x86_64/2/`;
+  const contents = new Map([['payload.json', manifest], ['payload.cat', 'Inert catalog; no signature.'],
+    ['BranespaceInstaller.exe', installer], ['application.zip', archive], ['install.ps1', '# Inert bootstrap.']]
+    .map(([name, bytes]) => [prefix + name, bytes]));
+  const files = [...contents].map(([path, bytes]) => ({ path, sha256: sha(bytes), size: Buffer.byteLength(bytes) }));
+  const map = encode({ schemaVersion: 1, files }), options = { revision: '2', track: version.includes('rc') ? 'preview' : 'stable' };
+  const prepared = prepareIndex(record, lock, map, options, undefined, manifest);
+  return { profile, lock, record, manifest, files, map, options, prepared, contents,
+    image: files[0], bytes: manifest,
+    parse: raw => parseUpdateIndex(raw, prepared.path, 'staging', parseDownloadManifest(map, 'staging')) };
+}
+
+for (const kind of ['client', 'server']) for (const version of ['1.1.0', '1.1.0rc1']) {
+  test(`Windows ${kind}/${version}: exact manifest, compatibility and complete payload are required`, () => {
+    const f = windowsFixture(kind, version), offered = JSON.parse(f.prepared.text).releases[0];
+    assert.equal(offered.delivery.path, f.image.path);
+    assert.equal(offered.delivery.sha256, `sha256:${sha(f.manifest)}`);
+    assert.equal(offered.compatibility_sha256, `sha256:${sha(f.record)}`);
+    assert.deepEqual(offered.support_profile, f.profile);
+    assert.equal(f.parse(f.prepared.text).length, 5);
+    assert.equal(prepareIndex(f.record, f.lock, f.map, f.options, f.prepared.text, f.manifest).text, f.prepared.text);
+    const profileChange = JSON.parse(f.prepared.text);
+    profileChange.releases[0].support_profile.operating_system.kind = 'all';
+    assert.throws(() => f.parse(encode(profileChange)));
+    assert.throws(() => f.parse(f.prepared.text.replace('"architecture":"x86_64"', '"architecture":"arm64"')));
+  });
+}
+
+test('Windows preparation refuses a mismatched manifest, map or owner policy in the advisory', () => {
+  const f = windowsFixture();
+  for (const edit of [
+    value => { value.version = '1.2.0'; }, value => { value.compatibility_sha256 = 'a'.repeat(64); },
+    value => { value.archive_sha256 = 'b'.repeat(64); }, value => { value.installer_bytes += 1; },
+  ]) {
+    const manifest = JSON.parse(f.manifest); edit(manifest);
+    assert.throws(() => prepareIndex(f.record, f.lock, f.map, f.options, undefined, encode(manifest)));
+  }
+  // Re-map the changed manifest itself, so the archive/installer comparisons are reached.
+  for (const key of ['archive_sha256', 'installer_sha256']) {
+    const manifest = JSON.parse(f.manifest); manifest[key] = 'e'.repeat(64);
+    const text = encode(manifest), changedMap = JSON.parse(f.map);
+    changedMap.files[0] = { ...f.image, sha256: sha(text), size: Buffer.byteLength(text) };
+    assert.throws(() => prepareIndex(f.record, f.lock, encode(changedMap), f.options, undefined, text),
+      { code: 'windows_manifest_payload_differs' });
+  }
+  for (const file of f.files) {
+    const missing = encode({ schemaVersion: 1, files: f.files.filter(item => item !== file) });
+    assert.throws(() => prepareIndex(f.record, f.lock, missing, f.options, undefined, f.manifest));
+  }
+  for (const edit of [
+    value => { value.releases[0].signer_sha256 = ['e'.repeat(64)]; },
+    value => { value.releases[0].delivery.path = f.files[3].path; },
+    value => { value.releases[0].delivery.path = f.image.path.replace('/staging/', '/production/'); },
+    value => { value.releases[0].installation_owner = 'chocolatey'; },
+    value => { value.releases[0].revision = 3; },
+  ]) {
+    const value = JSON.parse(f.prepared.text); edit(value);
+    assert.throws(() => f.parse(encode(value)));
+  }
+});
+
+test('the Windows index CLI reads the exact manifest and writes only a fresh private plan', async () => {
+  const f = windowsFixture(), root = await mkdtemp(join(await realpath(tmpdir()), 'brane-windows-index-'));
+  try {
+    const options = { ...f.options, workspace: join(root, 'prepared'),
+      compatibility: join(root, 'compatibility.json'), lock: join(root, 'lock.json'),
+      map: join(root, 'map.json'), 'windows-manifest': join(root, 'payload.json') };
+    for (const [name, content] of [['compatibility', f.record], ['lock', f.lock], ['map', f.map], ['windows-manifest', f.manifest]]) {
+      await writeFile(options[name], content, { mode: 0o600 });
+    }
+    const result = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('./prepare-update-index.mjs', import.meta.url)),
+      ...Object.entries(options).flatMap(([key, value]) => [`--${key}`, value])], {
+      encoding: 'utf8', timeout: 5000, env: { PATH: dirname(process.execPath) },
+    }));
+    assert.equal(result.uploaded, false); assert.equal(result.signatureVerified, false); assert.equal(result.qualified, false);
+    assert.equal(await readFile(join(options.workspace, 'index.json'), 'utf8'), f.prepared.text);
+    await assert.rejects(prepareUpdateIndex(options), { code: 'EEXIST' });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
 
 for (const arch of ['arm64', 'x86_64']) for (const version of ['1.1.0', '1.1.0rc1']) {
   test(`${arch}/${version}: producer derives exact version, profile, digest and mapped image`, () => {
@@ -171,8 +265,8 @@ test('bounded reads reject forged size/checksum, oversized, truncated and invali
 });
 
 
-test('the actual compiled Site Worker serves the prepared index before its HTML presentation gate', async () => {
-  const f = fixture(), root = await mkdtemp(join(await realpath(tmpdir()), 'brane-update-worker-'));
+for (const f of [fixture(), windowsFixture()]) test(`${JSON.parse(f.prepared.text).platform}: the compiled Site Worker serves the prepared index before its HTML gate`, async () => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-update-worker-'));
   let proxy, worker;
   try {
     const configPath = join(root, 'wrangler.json'), state = join(root, 'state');
@@ -180,11 +274,13 @@ test('the actual compiled Site Worker serves the prepared index before its HTML 
     await writeFile(configPath, encode({ name: 'branespace-update-worker-rehearsal', main,
       compatibility_date: '2026-08-05', rules: [{ type: 'Text', globs: ['**/coming-soon.html'], fallthrough: false }],
       vars: { SITE_MODE: 'coming-soon', APPLICATION_RELEASE_CHANNEL: 'staging',
-        APPLICATION_DOWNLOADS: encode({ schemaVersion: 1, files: [f.image,
+        APPLICATION_DOWNLOADS: encode({ schemaVersion: 1, files: [...f.files,
           { path: f.prepared.path, sha256: f.prepared.sha256, size: f.prepared.size }] }) },
       r2_buckets: [{ binding: 'APPLICATION_RELEASES', bucket_name: 'disposable-update-releases' }] }));
     proxy = await getPlatformProxy({ configPath, envFiles: [], persist: { path: join(state, 'v3') }, remoteBindings: false });
-    await proxy.env.APPLICATION_RELEASES.put(`sha256/${f.image.sha256}`, f.bytes, { sha256: f.image.sha256 });
+    for (const file of f.files) {
+      await proxy.env.APPLICATION_RELEASES.put(`sha256/${file.sha256}`, f.contents.get(file.path), { sha256: file.sha256 });
+    }
     await proxy.env.APPLICATION_RELEASES.put(`sha256/${f.prepared.sha256}`, f.prepared.text, { sha256: f.prepared.sha256 });
     await proxy.dispose(); proxy = undefined;
     worker = await unstable_dev(main, { config: configPath, envFiles: [], persistTo: state, local: true,
@@ -196,7 +292,43 @@ test('the actual compiled Site Worker serves the prepared index before its HTML 
     assert.equal(await response.text(), f.prepared.text);
     const home = await worker.fetch('/');
     assert.equal(home.status, 200); assert.match(home.headers.get('Content-Type'), /text\/html/);
-    const absent = await worker.fetch('/downloads/updates/v1/stable/windows/x86_64.json');
+    const absent = await worker.fetch('/downloads/updates/v1/stable/linux/x86_64.json');
     assert.equal(absent.status, 404); assert.match(absent.headers.get('Content-Type'), /text\/plain/);
   } finally { await worker?.stop(); await proxy?.dispose(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('Windows local R2 refuses GET and HEAD whenever any required payload file is missing or changed', async () => {
+  const f = windowsFixture(), root = await mkdtemp(join(await realpath(tmpdir()), 'brane-windows-index-r2-'));
+  let proxy;
+  try {
+    const configPath = join(root, 'wrangler.json');
+    await writeFile(configPath, encode({ name: 'branespace-windows-update-local', compatibility_date: '2026-08-05',
+      r2_buckets: [{ binding: 'APPLICATION_RELEASES', bucket_name: 'disposable-windows-releases' }] }));
+    proxy = await getPlatformProxy({ configPath, envFiles: [], persist: false, remoteBindings: false });
+    const bucket = proxy.env.APPLICATION_RELEASES, index = f.prepared;
+    for (const file of f.files) await bucket.put(`sha256/${file.sha256}`, f.contents.get(file.path), { sha256: file.sha256 });
+    await bucket.put(`sha256/${index.sha256}`, index.text, { sha256: index.sha256 });
+    const calls = [];
+    const env = { APPLICATION_RELEASE_CHANNEL: 'staging',
+      APPLICATION_DOWNLOADS: encode({ schemaVersion: 1, files: [...f.files, { path: index.path, sha256: index.sha256, size: index.size }] }),
+      APPLICATION_RELEASES: {
+        get(key) { calls.push(key); return bucket.get(key); }, head(key) { return bucket.head(key); },
+      } };
+    const request = method => new Request(`https://fixture.invalid${index.path}`, { method });
+    for (const method of ['GET', 'HEAD']) {
+      calls.length = 0;
+      assert.equal((await applicationDownload(request(method), env)).status, 200);
+      // Payloads stay streamed on their own routes; checking the index reads only their metadata.
+      assert.deepEqual(calls, [`sha256/${index.sha256}`]);
+    }
+    for (const file of f.files) {
+      const key = `sha256/${file.sha256}`;
+      await bucket.delete(key);
+      for (const method of ['GET', 'HEAD']) assert.equal((await applicationDownload(request(method), env)).status, 503);
+      await bucket.put(key, 'changed', { sha256: sha('changed') });
+      assert.equal((await applicationDownload(request('GET'), env)).status, 503);
+      await bucket.put(key, f.contents.get(file.path), { sha256: file.sha256 });
+      assert.equal((await applicationDownload(request('GET'), env)).status, 200);
+    }
+  } finally { await proxy?.dispose(); await rm(root, { recursive: true, force: true }); }
 });
