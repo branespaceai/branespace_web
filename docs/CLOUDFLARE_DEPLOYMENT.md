@@ -929,8 +929,8 @@ map, production route, database or package was changed by these rehearsals.
 ## Application update index — R&D, 2026-10-21
 
 The Site can now serve a bounded advisory index through its existing application
-R2 bucket and `APPLICATION_DOWNLOADS` map. The implemented publisher currently
-admits **direct macOS downloads only**, separately for arm64/x86_64 and
+R2 bucket and `APPLICATION_DOWNLOADS` map. At this checkpoint, the implemented publisher
+admitted **direct macOS downloads only**, separately for arm64/x86_64 and
 stable/preview tracks. Homebrew, APT, DNF and Chocolatey offers remain rejected
 until their actual recipe/feed availability checks are integrated. This is an
 implementation checkpoint; no update index has been deployed or advertised.
@@ -1113,3 +1113,12 @@ No index, payload or Worker was uploaded or deployed. The Windows desktop's nati
 Update acquisition/elevation/handoff is still incomplete; this checkpoint is
 preparation and focused conformance evidence, not a usable installed Update action
 or release qualification. Keep Windows offers unpublished until that path passes.
+
+
+Core's corresponding Windows publisher-policy change passed its
+[focused native CI](https://github.com/branespaceai/branespace/actions/runs/39905917926)
+at `e83ec934602cefa83f0591e03f1e0da601259e1f`: 41 discovery/desktop tests and
+four package-resource tests. The protected certificate allowlist is part of the
+proposal's configuration digest; changing it requires a fresh proposal, and the
+downloaded index cannot supply it. This native result does not exercise the
+unfinished desktop Update action or authorize publication.
