@@ -9,7 +9,7 @@ import test from 'node:test';
 import { S3Client } from '@aws-sdk/client-s3';
 import { applicationDownload } from '../src/worker/downloads.ts';
 import { inspectReceipt, STAGING_BUCKET } from './stage-application-object.mjs';
-import { publicationPlan, stageRelease } from './stage-application-release.mjs';
+import { publicationPlan, stageRelease, verifyStoredDownloads } from './stage-application-release.mjs';
 import { prepareIndex } from './prepare-update-index.mjs';
 import { prepareWindowsPlan } from './prepare-windows-release.mjs';
 
@@ -309,5 +309,33 @@ test('Windows preparation streams all five selected files through S3 and the act
       assert.equal(sha(Buffer.from(await response.arrayBuffer())), file.sha256);
     }
     assert.ok(JSON.parse(map).files.some(item => item.path === f.base.files[0].path));
+  } finally { await f.close(); }
+});
+
+
+test('publication readback rechecks retained objects without uploading or replaying anything', async () => {
+  const f = await fixture();
+  try {
+    await f.run();
+    const map = await readFile(join(f.paths.workspace, 'APPLICATION_DOWNLOADS.json'), 'utf8');
+    const puts = f.puts().length;
+    await verifyStoredDownloads(map, f.client);
+    assert.equal(f.puts().length, puts);
+    f.state.objects.delete(`sha256/${f.base.files[0].sha256}`);
+    await assert.rejects(verifyStoredDownloads(map, f.client), { code: 'download_object_absent' });
+    assert.equal(f.puts().length, puts);
+    assert.equal(await readFile(join(f.paths.workspace, 'APPLICATION_DOWNLOADS.json'), 'utf8'), map);
+  } finally { await f.close(); }
+});
+
+test('publication readback refuses a contradictory content address before a remote read', async () => {
+  const f = await fixture();
+  try {
+    const map = { schemaVersion: 1, files: [
+      f.base.files[0], { ...f.base.files[0], path: '/downloads/0.0.0rc2/macos-27.0.1/arm64/1/install.sh',
+        size: f.base.files[0].size + 1 },
+    ] };
+    await assert.rejects(verifyStoredDownloads(JSON.stringify(map), f.client), { code: 'inconsistent_content_address' });
+    assert.equal(f.state.requests.length, 0);
   } finally { await f.close(); }
 });

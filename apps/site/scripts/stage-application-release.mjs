@@ -81,6 +81,24 @@ async function verifyUpdateIndexes(prepared, client) {
   }
 }
 
+/** Recheck every mapped object and advisory using the fixed staging store; no writes. */
+export async function verifyStoredDownloads(candidateText, suppliedClient) {
+  const downloads = parseDownloadManifest(candidateText, 'staging');
+  const objects = new Map();
+  for (const file of downloads.values()) {
+    const previous = objects.get(file.sha256);
+    if (previous && previous.size !== file.size) throw stop('inconsistent_content_address');
+    objects.set(file.sha256, { sha256: file.sha256, size: file.size });
+  }
+  const client = suppliedClient ?? await createStagingClient();
+  try {
+    for (const object of objects.values()) {
+      if ((await inspectObject(object, client)).observation !== 'present_verified') throw stop('download_object_absent');
+    }
+    await verifyUpdateIndexes({ candidateText }, client);
+  } finally { if (!suppliedClient) client.destroy(); }
+}
+
 async function writeExclusive(path, bytes) {
   const handle = await open(path, 'wx', 0o600);
   try { await handle.writeFile(bytes); await handle.sync(); }
@@ -129,10 +147,7 @@ export async function stageRelease({ plan, base, workspace }, suppliedClient) {
     }
     // Include retained mappings, not only new bytes. A missing old object must
     // not be hidden by a newly generated, otherwise plausible release map.
-    for (const object of prepared.all) {
-      if ((await inspectObject(object, client)).observation !== 'present_verified') throw stop('download_object_absent');
-    }
-    await verifyUpdateIndexes(prepared, client);
+    await verifyStoredDownloads(prepared.candidateText, client);
     const result = { schemaVersion: 1, scope: 'staging-application-map', bucket: STAGING_BUCKET,
       baseSha256: prepared.baseSha256, candidateSha256: prepared.candidateSha256,
       paths: prepared.candidate.files.length, selectedObjects: prepared.objects.length,

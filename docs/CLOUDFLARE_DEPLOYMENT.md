@@ -755,13 +755,42 @@ it can reuse verified stored bytes without another PUT. A missing old object or
 changed local source also prevents a candidate map. Never deploy output from a
 failed attempt, even if interruption left local output files.
 
-Before any separately authorized deployment, compare the still-active staging
-map with the retained base and verify the candidate hash from the successful
-attempt. Regenerate from a fresh base if the active map changed. This command
-provides no atomic Cloudflare deployment or configuration compare-and-set; it
-does not fetch or overwrite active Worker configuration. Signing, reviewed
-catalog completeness, real release-key custody and publication approval remain
-separate. No production destination or credential override is accepted.
+An explicitly authorized staging publication can consume that successful attempt
+through the existing Site deployment operator:
+
+```bash
+node tools/staging/deploy.mjs /absolute/private/verified-site-bundle EXPECTED_WEB_COMMIT_SHA /absolute/private/new-publication-outcome.json --application-release /absolute/private/successful-upload-attempt
+```
+
+Use a clean Site bundle at the reviewed Web commit, with successful regression
+CI as for ordinary deployment. This option is available to the local CLI; the
+ordinary GitHub web-deployment workflow continues to preserve the download map.
+The publisher needs the existing Worker-scoped staging token and the existing
+local `[branespace-releases-staging]` R2 profile for readback. It does not copy
+those credentials into bundles or upload results.
+
+The operator replays the saved plan/base composition and binds the exact result
+and candidate hashes. Incomplete or failed attempts, changed controls and
+production inputs are refused before any service request. The live Site map must
+still match the saved base. Every mapped R2 object and advisory index is checked
+before uploading a Worker version and again before activating its returned UUID.
+The uploaded version must contain the selected map and source tag, while the
+previous live deployment and map must remain unchanged until activation.
+Only the staging Site accepts this option. Normal web deployments preserve the
+map, and the immutable prepared Site bundle remains unchanged.
+
+Wrangler receives the selected public map as one literal `--var` argument,
+using its supported [version upload option](https://developers.cloudflare.com/workers/wrangler/commands/workers/).
+The outcome retains both map hashes, the prior deployment and any known uploaded
+version. A lost acknowledgement stops without retry or automatic rollback.
+An existing outcome file cannot be reused. Regenerate the upload plan from a
+fresh base if the active map changed before publication.
+
+This is checked sequencing, not atomic Cloudflare configuration compare-and-set:
+a separate operator can still race the final API operation. Unexpected readback
+requires inspection. Signing, reviewed catalog completeness, real release-key
+custody and publication approval remain separate; a staging result is not release
+qualification. No production destination or credential override is accepted.
 
 Focused checks:
 
@@ -1189,3 +1218,32 @@ No object, index, release map or Worker was uploaded or deployed. The Linux
 desktop Update action, native manager selection recheck and complete installed
 workflow remain open. Keep these offers unpublished until that integration
 passes and publication is separately authorized.
+
+
+### Explicit staging application-map publication — R&D, 2026-10-23
+
+The Site deployment operator now accepts the successful upload directory
+explicitly, replacing the manual map handoff with the checked sequencing above.
+It reuses the original upload plan and result; it introduces no release identity,
+signing authority, automatic publication, or additional remote writer. The
+existing GitHub deployment workflow keeps its unchanged-map behavior. Hosted
+sign/build/upload orchestration and actual publication of qualified application
+artifacts remain separate work.
+
+The new happy-path check first failed on the previous operator, then passed.
+All 51 staging checks passed in 0.273 seconds, including corrupt/incomplete upload
+records, private-file custody, stale live maps, disappearing objects, candidate
+map drift and lost upload/activation responses. All 133 delivery checks passed
+in 4.740 seconds, using the actual SDK, loopback S3, local R2 and Worker handlers.
+Readback detects a missing retained object without uploading it again.
+The new reader also accepted the retained real staging-upload record from
+2026-10-20; its fixture objects were previously removed, so that read does not
+claim they are currently available.
+
+Wrangler 4.125.0's real `versions upload --dry-run` accepted the exact map override
+with a disposable inert Worker and no cloud credential. Its result and log remain
+under `/private/tmp/brane-staging-map-wrangler-6oSnhj`. Test logs are
+`/private/tmp/brane-staging-publication-focused-20261023.log` and
+`/private/tmp/brane-staging-publication-delivery-20261023.log`. Structure checks
+passed for both affected script directories. No Worker version, map, object or
+production resource was uploaded, activated or changed for these checks.

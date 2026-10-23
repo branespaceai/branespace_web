@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { publicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
 import { writeFileSync } from 'node:fs';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APPS, configuration, origin, target, validateSource } from './targets.mjs';
@@ -312,4 +314,144 @@ test('an unconfirmed upload stops before activation without retrying', async t =
   await assert.rejects(uploadAndDeploy(join(directory, 'wrangler.json'), config.name, revision,
     `${outcome}.wrangler.jsonl`, () => assert.fail('must not activate'), () => { calls++; throw new Error('lost response'); }));
   assert.equal(calls, 1);
+});
+
+
+const hash = text => createHash('sha256').update(text).digest('hex');
+async function preparedDownloads(directory, { base = nonemptyMap } = {}) {
+  const attempt = join(await realpath(join(directory, '..')), 'release-attempt');
+  await mkdir(attempt, { mode: 0o700 });
+  const plan = { schemaVersion: 1, channel: 'staging', files: [{
+    path: '/downloads/linux/staging/install/0.1.0rc2/x86_64/install.sh',
+    file: join(attempt, 'inert.sh'), sha256: hash('inert fixture'), size: 13,
+  }] };
+  const planText = JSON.stringify(plan), prepared = publicationPlan(planText, base);
+  const result = { schemaVersion: 1, scope: 'staging-application-map',
+    bucket: 'branespace-app-releases-staging', baseSha256: prepared.baseSha256,
+    candidateSha256: prepared.candidateSha256, paths: prepared.candidate.files.length,
+    selectedObjects: prepared.objects.length, objectsPresentVerified: true,
+    deployed: false, publicationEligible: false };
+  for (const [name, text] of [['plan.json', planText], ['base.json', base],
+    ['result.json', JSON.stringify(result)], ['APPLICATION_DOWNLOADS.json', prepared.candidateText]]) {
+    await writeFile(join(attempt, name), text, { mode: 0o600 });
+  }
+  return { attempt, text: prepared.candidateText, result };
+}
+
+test('explicit application publication binds the successful upload to the unchanged live map', async t => {
+  const { directory, config, outcome } = await fixture(t);
+  const publication = await preparedDownloads(directory);
+  let active = false, uploads = 0, objectChecks = 0;
+  const result = await deploy(directory, revision, outcome, {
+    token: 'inert-test-only', applicationRelease: publication.attempt,
+    inspectDownloads: async text => { assert.equal(text, publication.text); objectChecks++; },
+    fetcher: async url => url.startsWith('https://api.cloudflare.com/')
+      ? remoteMetadata(config, url, { active, catalog: active ? publication.text : nonemptyMap,
+          candidateCatalog: publication.text })
+      : new Response('<html></html>', { headers: { 'content-type': 'text/html' } }),
+    execute: async (_path, _worker, _source, _output, beforeActivate, _run, downloads) => {
+      uploads++; assert.equal(downloads, publication.text);
+      await beforeActivate(versionId); active = true; return versionId;
+    },
+  });
+  assert.equal(uploads, 1); assert.equal(objectChecks, 2);
+  assert.equal(result.state, 'deployed'); assert.equal(result.applicationDownloadsPublished, true);
+  assert.equal(result.previousApplicationDownloadsSha256, hash(nonemptyMap));
+  assert.equal(result.applicationDownloadsSha256, hash(publication.text));
+  assert.equal(result.qualified, false); assert.equal(result.applicationDownloadsPreserved, undefined);
+  await verify(directory, revision, true);
+});
+
+
+for (const mode of ['stopped', 'missing-result', 'different-map', 'different-result', 'production', 'link', 'public-control', 'public-directory']) {
+  test(`application publication refuses ${mode} preparation before contacting a service`, async t => {
+    const { directory, outcome } = await fixture(t);
+    const { attempt } = await preparedDownloads(directory);
+    const resultFile = join(attempt, 'result.json');
+    if (mode === 'stopped') await writeFile(join(attempt, 'stopped.json'), '{}', { mode: 0o600 });
+    if (mode === 'missing-result') await rm(resultFile);
+    if (mode === 'different-map') await writeFile(join(attempt, 'APPLICATION_DOWNLOADS.json'), nonemptyMap);
+    if (mode === 'different-result') await writeFile(resultFile, JSON.stringify({ ...await json(resultFile), objectsPresentVerified: false }));
+    if (mode === 'production') {
+      const plan = await json(join(attempt, 'plan.json')); plan.channel = 'production';
+      await writeFile(join(attempt, 'plan.json'), JSON.stringify(plan));
+    }
+    if (mode === 'link') { await rm(resultFile); await symlink(join(attempt, 'base.json'), resultFile); }
+    if (mode === 'public-control') await chmod(resultFile, 0o644);
+    if (mode === 'public-directory') await chmod(attempt, 0o755);
+    await assert.rejects(deploy(directory, revision, outcome, { token: 'inert-test-only', applicationRelease: attempt,
+      fetcher: () => assert.fail('invalid preparation must not contact Cloudflare'),
+      inspectDownloads: () => assert.fail('invalid preparation must not read R2'),
+      execute: () => assert.fail('invalid preparation must not upload') }));
+    await assert.rejects(readFile(outcome), { code: 'ENOENT' });
+  });
+}
+
+for (const mode of ['different-live-base', 'missing-object', 'wrong-app']) {
+  test(`application publication refuses ${mode} before creating a deployment attempt`, async t => {
+    const { directory, config, outcome } = await fixture(t, mode === 'wrong-app' ? 'docs' : 'site');
+    const { attempt } = await preparedDownloads(directory);
+    let objectChecks = 0;
+    await assert.rejects(deploy(directory, revision, outcome, { token: 'inert-test-only', applicationRelease: attempt,
+      fetcher: async url => remoteMetadata(config, url, { catalog: mode === 'different-live-base' ? '{"schemaVersion":1,"files":[]}' : nonemptyMap }),
+      inspectDownloads: async () => { objectChecks++; throw new Error('object disappeared'); },
+      execute: () => assert.fail('invalid selection must not upload') }));
+    assert.equal(objectChecks, mode === 'missing-object' ? 1 : 0);
+    await assert.rejects(readFile(outcome), { code: 'ENOENT' });
+  });
+}
+
+for (const mode of ['candidate-map', 'live-map', 'missing-object', 'lost-upload', 'lost-activation', 'post-map']) {
+  test(`application publication ${mode} failure retains its one attempt without replay`, async t => {
+    const { directory, config, outcome } = await fixture(t);
+    const { attempt, text } = await preparedDownloads(directory);
+    let uploads = 0, objectChecks = 0, active = false;
+    await assert.rejects(deploy(directory, revision, outcome, { token: 'inert-test-only', applicationRelease: attempt,
+      inspectDownloads: async () => {
+        objectChecks++;
+        if (mode === 'missing-object' && objectChecks === 2) throw new Error('object disappeared after upload');
+      },
+      fetcher: async url => remoteMetadata(config, url, {
+        active, catalog: mode === 'live-map' && uploads ? '{"schemaVersion":1,"files":[]}'
+          : active && mode !== 'post-map' ? text : nonemptyMap,
+        candidateCatalog: mode === 'candidate-map' ? nonemptyMap : text,
+      }),
+      execute: async (_path, _worker, _source, _output, beforeActivate) => {
+        uploads++;
+        if (mode === 'lost-upload') throw new Error('unknown upload');
+        await beforeActivate(versionId); active = true;
+        if (mode === 'lost-activation') throw new Error('unknown activation');
+        return versionId;
+      },
+    }), /Inspect the receipt/);
+    assert.equal(uploads, 1);
+    const saved = await json(outcome);
+    assert.equal(saved.applicationDownloadsSha256, hash(text));
+    assert.equal(saved.previousApplicationDownloadsSha256, hash(nonemptyMap));
+    assert.equal(saved.state, mode.startsWith('lost-') ? 'outcome_unknown'
+      : mode === 'post-map' ? 'deployed_checks_pending' : 'uploaded');
+    assert.equal(active, ['lost-activation', 'post-map'].includes(mode));
+    await assert.rejects(deploy(directory, revision, outcome, { token: 'inert-test-only', applicationRelease: attempt,
+      inspectDownloads: async () => {}, fetcher: async url => remoteMetadata(config, url),
+      execute: () => assert.fail('an existing receipt cannot be replayed') }), /EEXIST/);
+    assert.deepEqual(await json(outcome), saved);
+  });
+}
+
+test('Wrangler receives only the explicit staging map override as one literal argument', async t => {
+  const { config, directory, outcome } = await fixture(t);
+  const { text } = await preparedDownloads(directory);
+  const output = `${outcome}.wrangler.jsonl`, calls = [];
+  await uploadAndDeploy(join(directory, 'wrangler.json'), config.name, revision, output, async () => {},
+    (_program, args) => {
+      calls.push(args);
+      if (args[2] === 'upload') writeFileSync(output, JSON.stringify({ type: 'version-upload', version: 1,
+        worker_name: config.name, version_id: versionId }) + '\n');
+    }, text);
+  assert.deepEqual(calls[0].slice(-2), ['--var', `APPLICATION_DOWNLOADS:${text}`]);
+  assert.equal(calls[1].includes('--var'), false);
+  for (const worker of ['branespace-site', 'branespace-id-staging']) {
+    await assert.rejects(uploadAndDeploy('', worker, revision, `${outcome}-${worker}`, async () => {},
+      () => assert.fail('unselected Worker must not execute'), text), /Only the staging Site/);
+  }
 });

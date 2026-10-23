@@ -1,4 +1,4 @@
-/** Deploy one verified staging bundle once. Never signs, migrates or uploads releases. */
+/** Deploy one verified staging bundle once. Optional explicit application-map publication; never signs, migrates or uploads packages. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
@@ -8,6 +8,8 @@ import { parseDownloadManifest } from '../../apps/site/src/worker/downloads.ts';
 import { ACCOUNT, origin } from './targets.mjs';
 import { verify } from './bundle.mjs';
 import { uploadAndDeploy, VERSION_ID } from './versions.mjs';
+import { preparedDownloads } from './downloads.mjs';
+import { verifyStoredDownloads } from '../../apps/site/scripts/stage-application-release.mjs';
 
 async function metadata(config, path, token, fetcher) {
   const response = await fetcher(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/${config.name}/${path}`, {
@@ -81,13 +83,21 @@ export async function health(app, fetcher) {
 
 export async function deploy(output, revision, receiptPath, {
   token = process.env.CLOUDFLARE_API_TOKEN, fetcher = fetch,
-  execute = uploadAndDeploy,
+  execute = uploadAndDeploy, applicationRelease, inspectDownloads = verifyStoredDownloads,
 } = {}) {
   assert.ok(typeof token === 'string' && token.length > 0, 'A dedicated staging deployment token is required.');
   const { receipt, config, directory } = await verify(output, revision, true);
+  const publication = applicationRelease === undefined ? null : await preparedDownloads(applicationRelease);
+  if (publication) assert.equal(receipt.app, 'site', 'Only the staging Site may publish application downloads.');
   const before = await inspect(config, token, fetcher);
+  if (publication) {
+    assert.equal(before.catalog, publication.baseSha256, 'The live download map changed; prepare from its current base.');
+    await inspectDownloads(publication.text);
+  }
+  const expectedCatalog = publication?.candidateSha256 ?? before.catalog;
   const result = { app: receipt.app, revision, qualified: false, deploymentAttempted: false, state: 'prepared',
-    previousDeployment: before.deployment.id, applicationDownloadsSha256: before.catalog };
+    previousDeployment: before.deployment.id, applicationDownloadsSha256: expectedCatalog };
+  if (publication) result.previousApplicationDownloadsSha256 = before.catalog;
   // External receipt: modifying a prepared bundle would invalidate its byte inventory.
   assert.ok(!resolve(receiptPath).startsWith(`${directory}/`), 'Keep deployment receipts outside the immutable bundle.');
   await writeFile(receiptPath, JSON.stringify(result, null, 2), { flag: 'wx', mode: 0o600 });
@@ -102,23 +112,25 @@ export async function deploy(output, revision, receiptPath, {
         const candidate = await metadata(config, `versions/${versionId}`, token, fetcher);
         assert.equal(candidate.id, versionId);
         assert.equal(candidate.annotations?.['workers/tag'], revision, 'Uploaded version has a different source tag.');
-        assert.equal(validateSettings(config, candidate.resources), before.catalog, 'Uploaded catalog differs from the live catalog.');
+        assert.equal(validateSettings(config, candidate.resources), expectedCatalog, 'Uploaded catalog differs from the selected catalog.');
+        if (publication) await inspectDownloads(publication.text);
         const current = await inspect(config, token, fetcher);
         assert.equal(current.deployment.id, before.deployment.id, 'Live deployment changed during upload; inspect before activation.');
         assert.equal(current.catalog, before.catalog, 'Live catalog changed during upload; inspect before activation.');
         result.state = 'outcome_unknown';
         await writeFile(receiptPath, JSON.stringify(result, null, 2));
-      });
+      }, undefined, publication?.text);
     result.state = 'deployed_checks_pending';
     await writeFile(receiptPath, JSON.stringify(result, null, 2));
     const after = await inspect(config, token, fetcher);
     assert.deepEqual(after.deployment.versions, [{ version_id: version, percentage: 100 }],
       'The current deployment does not select the uploaded version exclusively.');
     result.deployment = after.deployment.id;
-    assert.equal(after.catalog, before.catalog, 'Application download map changed; inspect concurrent publication. Do not roll it back automatically.');
+    assert.equal(after.catalog, expectedCatalog, 'Application download map differs; inspect concurrent publication. Do not roll it back automatically.');
     await health(receipt.app, fetcher);
     result.state = 'deployed'; result.homepageVerified = true;
-    if (receipt.app === 'site') result.applicationDownloadsPreserved = true;
+    if (publication) result.applicationDownloadsPublished = true;
+    else if (receipt.app === 'site') result.applicationDownloadsPreserved = true;
     await writeFile(receiptPath, JSON.stringify(result, null, 2));
     return result;
   } catch {
@@ -130,7 +142,8 @@ export async function deploy(output, revision, receiptPath, {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    assert.equal(process.argv.length, 5, 'Use deploy.mjs BUNDLE EXPECTED_SHA NEW_RECEIPT.');
-    console.log(JSON.stringify(await deploy(...process.argv.slice(2))));
+    assert.ok(process.argv.length === 5 || (process.argv.length === 7 && process.argv[5] === '--application-release'),
+      'Use deploy.mjs BUNDLE EXPECTED_SHA NEW_RECEIPT [--application-release SUCCESSFUL_UPLOAD_DIRECTORY].');
+    console.log(JSON.stringify(await deploy(...process.argv.slice(2, 5), { applicationRelease: process.argv[6] })));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

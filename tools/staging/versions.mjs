@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { command, environment, WRANGLER } from './bundle.mjs';
+import { parseDownloadManifest } from '../../apps/site/src/worker/downloads.ts';
 
 export const VERSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -17,11 +18,17 @@ export function uploadedVersion(text, worker) {
   return entry.version_id;
 }
 
-export async function uploadAndDeploy(config, worker, revision, output, beforeActivate, run = command) {
+export async function uploadAndDeploy(config, worker, revision, output, beforeActivate, run = command, downloads) {
+  const selection = [];
+  if (downloads !== undefined) {
+    assert.equal(worker, 'branespace-site-staging', 'Only the staging Site accepts a download map.');
+    parseDownloadManifest(downloads, 'staging');
+    selection.push('--var', `APPLICATION_DOWNLOADS:${downloads}`);
+  }
   await writeFile(output, '', { flag: 'wx', mode: 0o600 });
   const env = { ...environment(true), WRANGLER_OUTPUT_FILE_PATH: output };
   run(process.execPath, [WRANGLER, 'versions', 'upload', '--config', config,
-    '--keep-vars', '--experimental-auto-create=false', '--tag', revision], { env });
+    '--keep-vars', '--experimental-auto-create=false', '--tag', revision, ...selection], { env });
   const version = uploadedVersion(await readFile(output, 'utf8'), worker);
   // The caller records this ID and checks the uploaded bindings and unchanged live state.
   await beforeActivate(version);
