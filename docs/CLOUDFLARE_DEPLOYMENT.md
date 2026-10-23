@@ -935,6 +935,10 @@ stable/preview tracks. Homebrew, APT, DNF and Chocolatey offers remain rejected
 until their actual recipe/feed availability checks are integrated. This is an
 implementation checkpoint; no update index has been deployed or advertised.
 
+Later checkpoints below add direct Windows and Linux APT/DNF offer preparation.
+Homebrew and Chocolatey offers still require their manager integration. These
+local checks do not authorize publishing an unfinished installed Update path.
+
 The producer derives the version and compatibility digest from the exact release
 lock and Web Shell compatibility record, and copies that record's support
 profile. It requires a matching immutable DMG coordinate, revision, length and
@@ -1122,3 +1126,66 @@ four package-resource tests. The protected certificate allowlist is part of the
 proposal's configuration digest; changing it requires a fresh proposal, and the
 downloaded index cannot supply it. This native result does not exercise the
 unfinished desktop Update action or authorize publication.
+
+
+## Linux advisory-index preparation — R&D, 2026-10-23
+
+The producer now accepts Core's exact Linux repository report through
+`--linux-repository`. The report must describe normally named `branespace`
+packages, successful archive inspection and release-admission execution, and the
+same application compatibility digest, release version, package revision and
+architecture as the selected release records. Core's repository preparer now
+records that digest from its already-validated application coordinates.
+Preparation remains local and staging-only; a report does not authenticate bytes
+or grant publication authority by itself.
+
+```bash
+node apps/site/scripts/prepare-update-index.mjs \
+  --compatibility /private/path/shell-compatibility.json \
+  --lock /private/path/compatibility-lock.json \
+  --map /private/path/APPLICATION_DOWNLOADS.json \
+  --linux-repository /private/path/repository.json \
+  --track preview --revision 2 \
+  --workspace /private/path/new-linux-update-index
+```
+
+Pass exactly one of `--image`, `--windows-manifest` or `--linux-repository`.
+Every repository inventory entry must match the selected download map. The
+Linux offer identifies the final content-addressed DEB or signed RPM, including
+its exact digest and byte count. RPM signing changes package bytes; the input
+unsigned-package digest is never substituted for the final inventory digest.
+The native version is derived from Core's package coordinates, including the
+prerelease `~` spelling and explicit packaging revision. APT and DNF can offer
+the same release in one index, but neither can overwrite an existing different
+offer for its own version/revision.
+
+Linux support profiles retain their libc family/minimum and systemd minimum.
+GET and HEAD validate the mapped package, public-key and catalog availability,
+including the selected repository's mapped index files. DNF also requires
+primary metadata. Missing or changed referenced objects make the offer
+unavailable. This does not replace APT/DNF signature verification, authenticate
+catalog contents, add signing trust, or prove that the manager will still select
+that package when Update is requested.
+
+The focused index checks passed, including both architectures, both managers,
+stable and preview releases, the actual preparation CLI, the compiled Site
+Worker, disposable local R2, and refusal of malformed fields or changed/missing
+metadata. The final `npm run test:delivery --workspace @branespace/site` completed
+all **131 tests** in 4.390 seconds; Site typechecking passed. The log is
+`/private/tmp/brane-linux-update-index-delivery-20261023.log`. Changed source files
+are below 1,000 physical lines, and their directories remain below 15 entries.
+
+A composition check consumed the real disposable Core DEB/RPM repository
+outputs, verified every inventoried file's digest and size, ran this actual
+Node CLI, and fed its output to Core's actual selector with the package's
+protected distribution record. Both selected the exact expected package and
+refused the other manager, unsupported libc/systemd and an already-installed
+equal revision. It read 8 DEB repository objects and 7 RPM objects. Result:
+`/private/tmp/brane-linux-update-composition-khrqsqrs/result.json`. The native
+archive/signature fixtures are real, but their application payload and release
+admission are deliberately inert; this is not application release qualification.
+
+No object, index, release map or Worker was uploaded or deployed. The Linux
+desktop Update action, native manager selection recheck and complete installed
+workflow remain open. Keep these offers unpublished until that integration
+passes and publication is separately authorized.

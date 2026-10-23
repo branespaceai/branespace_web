@@ -1,4 +1,4 @@
-/** Prepare a direct native advisory index from exact release records. No cloud access. */
+/** Prepare native advisory offers from exact release records and mapped payloads. No cloud access. */
 import { createHash } from 'node:crypto';
 import { mkdir, open, realpath, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -7,33 +7,53 @@ import { parseArgs } from 'node:util';
 import { parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
 import { readPrivateControl } from './stage-application-object.mjs';
 import { windowsManifest } from './prepare-windows-release.mjs';
+import { linuxPlan } from './prepare-linux-release.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const stop = code => Object.assign(new Error(code), { code });
 
-export function prepareIndex(recordText, lockText, mapText, options, previousText, manifestText) {
+export function prepareIndex(recordText, lockText, mapText, options, previousText, nativeText) {
   const record = JSON.parse(recordText), lock = JSON.parse(lockText);
   const os = record.envelope?.operating_system, profile = record.envelope?.support_profile;
+  const architecture = os?.name === 'linux' && os.architecture === 'aarch64' ? 'arm64' : os?.architecture;
   if (record.schema_id !== 'branespace.web_shell_compatibility.v2' || record.schema_version !== 2 ||
       lock.schema_id !== 'branespace.release_compatibility_lock.v1' || lock.schema_version !== 1 ||
       record.core?.compatibility_lock_sha256 !== `sha256:${sha(lockText)}` ||
-      !['macos', 'windows'].includes(os?.name) || !['arm64', 'x86_64'].includes(os.architecture) ||
+      !['macos', 'windows', 'linux'].includes(os?.name) || !['arm64', 'x86_64'].includes(architecture) ||
       (os.name === 'windows' && os.architecture !== 'x86_64') ||
-      os.architecture !== profile?.architecture || !['stable', 'preview'].includes(options.track) ||
+      architecture !== profile?.architecture || !['stable', 'preview'].includes(options.track) ||
       !/^[1-9][0-9]{0,3}$/.test(options.revision)) throw stop('release_records_differ');
   const version = lock.release?.version, revision = Number(options.revision);
   const downloads = parseDownloadManifest(mapText, 'staging');
   const prefix = `/downloads/windows/staging/${version}/x86_64/${revision}/`;
-  const expectedPath = os.name === 'windows' ? prefix + 'payload.json' :
-    `/downloads/${version}/macos-${profile.operating_system?.versions?.minimum}/${os.architecture}/${revision}/Branespace.dmg`;
+  let expectedPath, installationOwner = 'direct', packageVersion = null;
+  if (os.name === 'linux') {
+    const report = JSON.parse(nativeText);
+    const plan = linuxPlan(report, '/unused-local-directory');
+    const labels = report.package_coordinates;
+    if (report.package !== 'branespace' || labels.release_version !== version || labels.revision !== revision ||
+        report.architecture !== architecture || report.compatibility_sha256 !== sha(recordText) ||
+        options.image !== undefined || options['windows-manifest'] !== undefined) throw stop('linux_repository_release_differs');
+    for (const source of plan.files) {
+      const mapped = downloads.get(source.path);
+      if (!mapped || mapped.sha256 !== source.sha256 || mapped.size !== source.size) throw stop('linux_repository_mapping_differs');
+    }
+    expectedPath = plan.files.find(file => file.path.endsWith('.' + report.package_format)).path;
+    installationOwner = report.package_format === 'deb' ? 'apt' : 'dnf';
+    packageVersion = installationOwner === 'apt' ? labels.deb_version : `${labels.rpm_version}-${labels.rpm_release}`;
+  } else {
+    if (options['linux-repository'] !== undefined) throw stop('exact_release_payload_mapping_required');
+    expectedPath = os.name === 'windows' ? prefix + 'payload.json' :
+      `/downloads/${version}/macos-${profile.operating_system?.versions?.minimum}/${architecture}/${revision}/Branespace.dmg`;
+  }
   const image = downloads.get(expectedPath);
-  if (!image || (os.name === 'macos' && (options.image !== expectedPath || manifestText !== undefined)) ||
+  if (!image || (os.name === 'macos' && (options.image !== expectedPath || nativeText !== undefined)) ||
       (os.name === 'windows' && options.image !== undefined)) throw stop('exact_release_payload_mapping_required');
   if (os.name === 'windows') {
-    const manifest = windowsManifest(manifestText);
+    const manifest = windowsManifest(nativeText);
     if (manifest.version !== version || manifest.architecture !== os.architecture ||
-        manifest.compatibility_sha256 !== sha(recordText) || sha(manifestText) !== image.sha256 ||
-        Buffer.byteLength(manifestText) !== image.size) throw stop('windows_manifest_release_differs');
+        manifest.compatibility_sha256 !== sha(recordText) || sha(nativeText) !== image.sha256 ||
+        Buffer.byteLength(nativeText) !== image.size) throw stop('windows_manifest_release_differs');
     for (const [name, hash, size] of [
       ['application.zip', manifest.archive_sha256, manifest.archive_bytes],
       ['BranespaceInstaller.exe', manifest.installer_sha256, manifest.installer_bytes],
@@ -42,17 +62,17 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
       if (!mapped || mapped.sha256 !== hash || mapped.size !== size) throw stop('windows_manifest_payload_differs');
     }
   }
-  const path = `/downloads/updates/v1/${options.track}/${os.name}/${os.architecture}.json`;
+  const path = `/downloads/updates/v1/${options.track}/${os.name}/${architecture}.json`;
   const index = { schema: 'branespace.application_updates.v1', channel: 'staging',
-    track: options.track, platform: os.name, architecture: os.architecture, releases: [] };
+    track: options.track, platform: os.name, architecture, releases: [] };
   if (previousText !== undefined) {
     parseUpdateIndex(previousText, path, 'staging', downloads);
     index.releases = JSON.parse(previousText).releases;
   }
   const candidate = { version, revision, compatibility_sha256: `sha256:${sha(recordText)}`,
-    support_profile: profile, installation_owner: 'direct',
-    delivery: { path: image.path, sha256: `sha256:${image.sha256}`, bytes: image.size }, package_version: null };
-  const old = index.releases.find(item => item.version === version && item.revision === revision);
+    support_profile: profile, installation_owner: installationOwner,
+    delivery: { path: image.path, sha256: `sha256:${image.sha256}`, bytes: image.size }, package_version: packageVersion };
+  const old = index.releases.find(item => item.installation_owner === installationOwner && item.version === version && item.revision === revision);
   if (old && JSON.stringify(old) !== JSON.stringify(candidate)) throw stop('immutable_offer_changed');
   if (!old) index.releases.push(candidate);
   const text = JSON.stringify(index) + '\n';
@@ -69,7 +89,8 @@ export async function prepareUpdateIndex(options) {
   const [record, lock, map, previous, manifest] = await Promise.all([
     readPrivateControl(options.compatibility), readPrivateControl(options.lock), readPrivateControl(options.map),
     options.previous ? readPrivateControl(options.previous) : undefined,
-    options['windows-manifest'] ? readPrivateControl(options['windows-manifest']) : undefined,
+    options['windows-manifest'] ? readPrivateControl(options['windows-manifest']) :
+      options['linux-repository'] ? readPrivateControl(options['linux-repository']) : undefined,
   ]);
   const prepared = prepareIndex(record, lock, map, options, previous, manifest);
   const workspace = resolve(options.workspace), parent = dirname(workspace), info = await stat(parent);
@@ -90,9 +111,9 @@ export async function prepareUpdateIndex(options) {
 
 async function main() {
   const { values } = parseArgs({ options: Object.fromEntries(
-    ['compatibility', 'lock', 'map', 'image', 'windows-manifest', 'track', 'revision', 'workspace', 'previous'].map(key => [key, { type: 'string' }])) });
+    ['compatibility', 'lock', 'map', 'image', 'windows-manifest', 'linux-repository', 'track', 'revision', 'workspace', 'previous'].map(key => [key, { type: 'string' }])) });
   if (['compatibility', 'lock', 'map', 'track', 'revision', 'workspace'].some(key => !values[key]) ||
-      Boolean(values.image) === Boolean(values['windows-manifest'])) {
+      [values.image, values['windows-manifest'], values['linux-repository']].filter(Boolean).length !== 1) {
     throw stop('explicit_release_inputs_required');
   }
   console.log(JSON.stringify(await prepareUpdateIndex(values)));

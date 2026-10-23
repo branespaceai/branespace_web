@@ -60,6 +60,133 @@ function windowsFixture(kind = 'client', version = '1.1.0') {
     parse: raw => parseUpdateIndex(raw, prepared.path, 'staging', parseDownloadManifest(map, 'staging')) };
 }
 
+
+function linuxFixture(format = 'deb', architecture = 'arm64', version = '1.1.0') {
+  const base = fixture(architecture, version), profile = { ...base.profile,
+    operating_system: { name: 'linux', versions: { minimum: '6.12', maximum_exclusive: '7.0' },
+      libc: { family: 'glibc', minimum: '2.39' } },
+    service: { manager: 'systemd', scope: 'user-login', minimum: 256 },
+    browser: { ...base.profile.browser, name: 'firefox' } };
+  const record = encode({ schema_id: 'branespace.web_shell_compatibility.v2', schema_version: 2,
+    core: { compatibility_lock_sha256: `sha256:${sha(base.lock)}` },
+    envelope: { support_profile: profile, operating_system: {
+      name: 'linux', version: '6.12.9-build', architecture: architecture === 'arm64' ? 'aarch64' : architecture } } });
+  const owner = format === 'deb' ? 'apt' : 'dnf', prefix = `staging/${owner}/${architecture}/`;
+  const bytes = `Inert ${format} package, not executable or signed.`;
+  const names = new Map([[prefix + (owner === 'apt' ? 'pool/' : 'packages/') + sha(bytes) + '.' + format, bytes],
+    ['staging/application-key.asc', 'Inert public key.']]);
+  if (owner === 'apt') {
+    names.set(prefix + 'dists/staging/InRelease', 'Inert catalog.');
+    names.set(prefix + `dists/staging/main/binary-${architecture === 'arm64' ? 'arm64' : 'amd64'}/Packages`, 'Inert package index.');
+  } else {
+    names.set(prefix + 'repodata/repomd.xml', 'Inert catalog.');
+    names.set(prefix + 'repodata/repomd.xml.asc', 'Inert detached signature.');
+    const metadata = 'Inert compressed primary metadata.';
+    names.set(prefix + 'repodata/' + sha(metadata) + '-primary.xml.zst', metadata);
+  }
+  const objects = [...names].map(([path, content]) => ({ path, sha256: sha(content),
+    size: Buffer.byteLength(content), role: path.endsWith('.asc') || path.endsWith('.xml') || path.endsWith('/InRelease') ? 'catalog' : 'immutable' }));
+  const native = version.replace(/(a|b|rc)([1-9][0-9]{0,3})$/, '~$1$2');
+  const report = { mode: 'R&D', channel: 'staging', package: 'branespace', package_format: format,
+    architecture, compatibility_sha256: sha(record), application_sha256: sha('Inert application.'),
+    input_package_sha256: owner === 'apt' ? sha(bytes) : sha('Before RPM signing.'),
+    package_coordinates: { name: 'branespace', release_version: version, revision: 2,
+      deb_version: `${native}-2`, rpm_version: native, rpm_release: '2' },
+    fingerprint: 'A'.repeat(40), archive_payload_verified: true, release_admission_executed: true,
+    release_qualified: false, publication_eligible: false, uploaded: false, objects };
+  const files = objects.map(({ path, sha256, size }) => ({ path: '/downloads/linux/' + path, sha256, size }));
+  const map = encode({ schemaVersion: 1, files }), options = { ...base.options }; delete options.image;
+  const prepared = prepareIndex(record, base.lock, map, options, undefined, encode(report));
+  return { ...base, record, profile, bytes, options, report, files, map, prepared, owner,
+    image: files[0], contents: new Map([...names].map(([path, content]) => ['/downloads/linux/' + path, content])),
+    parse: raw => parseUpdateIndex(raw, prepared.path, 'staging', parseDownloadManifest(map, 'staging')) };
+}
+
+for (const format of ['deb', 'rpm']) for (const arch of ['arm64', 'x86_64']) for (const version of ['1.1.0', '1.1.0rc1']) {
+  test(`Linux ${format}/${arch}/${version}: exact repository report binds the native offer`, () => {
+    const f = linuxFixture(format, arch, version), release = JSON.parse(f.prepared.text).releases[0];
+    assert.equal(release.installation_owner, f.owner);
+    assert.equal(release.package_version, f.report.package_coordinates.deb_version);
+    assert.equal(release.compatibility_sha256, 'sha256:' + f.report.compatibility_sha256);
+    assert.equal(release.delivery.path, f.image.path);
+    assert.equal(release.delivery.sha256, 'sha256:' + f.image.sha256);
+    assert.deepEqual(release.support_profile, f.profile);
+    assert.equal(f.parse(f.prepared.text).length, f.files.length);
+    assert.equal(prepareIndex(f.record, f.lock, f.map, f.options, f.prepared.text, encode(f.report)).text, f.prepared.text);
+    if (format === 'rpm') assert.notEqual(release.delivery.sha256, 'sha256:' + f.report.input_package_sha256);
+    for (const file of f.files) {
+      const missing = encode({ schemaVersion: 1, files: f.files.filter(item => item !== file) });
+      assert.throws(() => prepareIndex(f.record, f.lock, missing, f.options, undefined, encode(f.report)));
+      assert.throws(() => parseUpdateIndex(f.prepared.text, f.prepared.path, 'staging', parseDownloadManifest(missing, 'staging')));
+    }
+  });
+}
+
+test('Linux report, native labels, platform requirements and immutable offer cannot disagree', () => {
+  const f = linuxFixture('deb', 'arm64', '1.1.0rc1');
+  for (const edit of [
+    value => { value.compatibility_sha256 = 'a'.repeat(64); },
+    value => { delete value.compatibility_sha256; },
+    value => { value.package = 'branespace-rd'; },
+    value => { value.package_coordinates.revision = 3; },
+    value => { value.architecture = 'x86_64'; },
+    value => { value.archive_payload_verified = false; },
+  ]) {
+    const report = structuredClone(f.report); edit(report);
+    assert.throws(() => prepareIndex(f.record, f.lock, f.map, f.options, undefined, encode(report)));
+  }
+  for (const edit of [
+    entry => { entry.package_version = '1.1.0rc1-2'; },
+    entry => { entry.package_version = null; },
+    entry => { entry.installation_owner = 'direct'; },
+    entry => { entry.installation_owner = 'dnf'; },
+    entry => { entry.installation_owner = ['apt']; },
+    entry => { entry.support_profile.operating_system.libc.family = 'unknown'; },
+    entry => { entry.support_profile.operating_system.libc.family = ['glibc']; },
+    entry => { delete entry.support_profile.operating_system.libc; },
+    entry => { entry.support_profile.service.minimum = true; },
+    entry => { entry.support_profile.service.minimum = 0; },
+    entry => { entry.support_profile.service.manager = 'launchd'; },
+    entry => { entry.delivery.path = entry.delivery.path.replace('/staging/', '/production/'); },
+  ]) {
+    const value = JSON.parse(f.prepared.text); edit(value.releases[0]);
+    assert.throws(() => f.parse(encode(value)));
+  }
+  const changed = JSON.parse(f.record); changed.envelope.support_profile.python.version = '3.14.1';
+  const record = encode(changed), report = { ...f.report, compatibility_sha256: sha(record) };
+  assert.throws(() => prepareIndex(record, f.lock, f.map, f.options, f.prepared.text, encode(report)), { code: 'immutable_offer_changed' });
+});
+
+test('APT and DNF may offer the same version without changing each other or producing duplicate owners', () => {
+  const apt = linuxFixture('deb'), dnf = linuxFixture('rpm');
+  const files = [...new Map([...apt.files, ...dnf.files].map(file => [file.path, file])).values()];
+  const map = encode({ schemaVersion: 1, files });
+  const combined = prepareIndex(dnf.record, dnf.lock, map, dnf.options, apt.prepared.text, encode(dnf.report));
+  const entries = JSON.parse(combined.text).releases;
+  assert.deepEqual(entries.map(entry => entry.installation_owner), ['apt', 'dnf']);
+  assert.equal(prepareIndex(apt.record, apt.lock, map, apt.options, combined.text, encode(apt.report)).text, combined.text);
+  const duplicate = JSON.parse(combined.text); duplicate.releases.push(entries[0]);
+  assert.throws(() => parseUpdateIndex(encode(duplicate), combined.path, 'staging', parseDownloadManifest(map, 'staging')));
+});
+
+for (const format of ['deb', 'rpm']) test(`Linux ${format} actual index CLI uses a private repository report and new workspace`, async () => {
+  const f = linuxFixture(format), root = await mkdtemp(join(await realpath(tmpdir()), 'brane-linux-index-'));
+  try {
+    const options = { ...f.options, workspace: join(root, 'prepared'), compatibility: join(root, 'compatibility.json'),
+      lock: join(root, 'lock.json'), map: join(root, 'map.json'), 'linux-repository': join(root, 'repository.json') };
+    for (const [name, bytes] of [['compatibility', f.record], ['lock', f.lock], ['map', f.map], ['linux-repository', encode(f.report)]]) {
+      await writeFile(options[name], bytes, { mode: 0o600 });
+    }
+    const result = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('./prepare-update-index.mjs', import.meta.url)),
+      ...Object.entries(options).flatMap(([key, value]) => [`--${key}`, value])], {
+      encoding: 'utf8', timeout: 5000, env: { PATH: dirname(process.execPath) },
+    }));
+    assert.equal(result.uploaded, false); assert.equal(result.signatureVerified, false); assert.equal(result.qualified, false);
+    assert.equal(await readFile(join(options.workspace, 'index.json'), 'utf8'), f.prepared.text);
+    await assert.rejects(prepareUpdateIndex(options), { code: 'EEXIST' });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 for (const kind of ['client', 'server']) for (const version of ['1.1.0', '1.1.0rc1']) {
   test(`Windows ${kind}/${version}: exact manifest, compatibility and complete payload are required`, () => {
     const f = windowsFixture(kind, version), offered = JSON.parse(f.prepared.text).releases[0];
@@ -265,7 +392,7 @@ test('bounded reads reject forged size/checksum, oversized, truncated and invali
 });
 
 
-for (const f of [fixture(), windowsFixture()]) test(`${JSON.parse(f.prepared.text).platform}: the compiled Site Worker serves the prepared index before its HTML gate`, async () => {
+for (const f of [fixture(), windowsFixture(), linuxFixture('deb'), linuxFixture('rpm')]) test(`${JSON.parse(f.prepared.text).platform}: the compiled Site Worker serves the prepared index before its HTML gate`, async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-update-worker-'));
   let proxy, worker;
   try {
@@ -292,13 +419,14 @@ for (const f of [fixture(), windowsFixture()]) test(`${JSON.parse(f.prepared.tex
     assert.equal(await response.text(), f.prepared.text);
     const home = await worker.fetch('/');
     assert.equal(home.status, 200); assert.match(home.headers.get('Content-Type'), /text\/html/);
-    const absent = await worker.fetch('/downloads/updates/v1/stable/linux/x86_64.json');
+    const absent = await worker.fetch('/downloads/updates/v1/stable/linux/unknown.json');
     assert.equal(absent.status, 404); assert.match(absent.headers.get('Content-Type'), /text\/plain/);
   } finally { await worker?.stop(); await proxy?.dispose(); await rm(root, { recursive: true, force: true }); }
 });
 
-test('Windows local R2 refuses GET and HEAD whenever any required payload file is missing or changed', async () => {
-  const f = windowsFixture(), root = await mkdtemp(join(await realpath(tmpdir()), 'brane-windows-index-r2-'));
+for (const f of [windowsFixture(), linuxFixture('deb'), linuxFixture('rpm')]) test(
+  `${f.owner ?? 'windows'} local R2 refuses GET and HEAD when a required payload or repository file is missing or changed`, async () => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-native-index-r2-'));
   let proxy;
   try {
     const configPath = join(root, 'wrangler.json');

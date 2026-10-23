@@ -25,7 +25,7 @@ const OS_VERSION = '[0-9]{1,3}\\.[0-9]{1,3}(?:\\.[0-9]{1,3})?';
 const RELEASE_PATH = new RegExp(`^/downloads/${VERSION}/macos-${OS_VERSION}/(?:arm64|x86_64)/[1-9][0-9]{0,3}/(?:Branespace\\.dmg|install\\.sh)$`);
 const DIGEST = '[a-f0-9]{64}';
 export const MAX_UPDATE_BYTES = 65536;
-const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows)\/(arm64|x86_64)\.json$/;
+const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
 const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/x86_64/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`);
 
 function updateRoute(path: string) {
@@ -116,7 +116,7 @@ export function parseDownloadManifest(raw: string | undefined, channel: string |
   return files;
 }
 
-/** Direct native payloads only; package-manager offers need their feed integration. */
+/** Native payloads and APT/DNF packages remain advisory until owner verification. */
 export function isUpdateIndexPath(path: string): boolean {
   return updateRoute(path) !== null;
 }
@@ -151,17 +151,26 @@ function bounds(value: unknown): { minimum: number[]; maximum: number[] } {
 function updateProfile(value: unknown, platform: string, architecture: string) {
   const profile = fields(value, 'architecture,browser,operating_system,python,service');
   const python = fields(profile.python, 'implementation,version');
-  const os = fields(profile.operating_system, platform === 'windows' ? 'kind,name,versions' : 'name,versions');
-  const service = fields(profile.service, 'manager,scope');
+  const os = fields(profile.operating_system, platform === 'windows' ? 'kind,name,versions' :
+    platform === 'linux' ? 'libc,name,versions' : 'name,versions');
+  const service = fields(profile.service, platform === 'linux' ? 'manager,minimum,scope' : 'manager,scope');
   const browser = fields(profile.browser, 'name,required_features,versions');
   if (profile.architecture !== architecture || python.implementation !== 'cpython' ||
       typeof python.version !== 'string' || !/^3\.14\.(?:0|[1-9][0-9]{0,5})$/.test(python.version) ||
-      os.name !== platform || service.manager !== (platform === 'windows' ? 'task-scheduler' : 'launchd') ||
+      os.name !== platform || service.manager !== (platform === 'windows' ? 'task-scheduler' : platform === 'linux' ? 'systemd' : 'launchd') ||
       (platform === 'windows' && !['client', 'server'].includes(String(os.kind))) || service.scope !== 'user-login' ||
       !['safari', 'chrome', 'edge', 'firefox'].includes(String(browser.name)) ||
       JSON.stringify(browser.required_features) !==
         '["eventsource","indexeddb","same-origin-fetch","webcrypto-ecdsa-p256"]') {
     throw new Error('Unsupported update profile.');
+  }
+  if (platform === 'linux') {
+    const libc = fields(os.libc, 'family,minimum');
+    if ((libc.family !== 'glibc' && libc.family !== 'musl') ||
+        !Number.isInteger(service.minimum) || Number(service.minimum) < 1 || Number(service.minimum) > 9999) {
+      throw new Error('Unsupported Linux requirements.');
+    }
+    dotted(libc.minimum);
   }
   bounds(browser.versions);
   bounds(os.versions);
@@ -190,8 +199,14 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
         (index.track === 'stable' && /[a-z]/.test(entry.version)) ||
         !Number.isInteger(entry.revision) || Number(entry.revision) < 1 || Number(entry.revision) > 9999 ||
         typeof entry.compatibility_sha256 !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(entry.compatibility_sha256) ||
-        entry.installation_owner !== 'direct' || entry.package_version !== null) throw new Error('Invalid direct update.');
-    const coordinate = `${entry.version}/${entry.revision}`;
+        typeof entry.installation_owner !== 'string' ||
+        (route[2] === 'linux' ? !['apt', 'dnf'].includes(entry.installation_owner) :
+          entry.installation_owner !== 'direct' || entry.package_version !== null)) throw new Error('Invalid native update.');
+    if (route[2] === 'linux') {
+      const nativeVersion = entry.version.replace(/(a|b|rc)([1-9][0-9]{0,3})$/, '~$1$2');
+      if (entry.package_version !== `${nativeVersion}-${entry.revision}`) throw new Error('Linux native version differs.');
+    }
+    const coordinate = `${entry.installation_owner}/${entry.version}/${entry.revision}`;
     if (seen.has(coordinate)) throw new Error('Ambiguous update coordinate.');
     seen.add(coordinate);
     const minimum = updateProfile(entry.support_profile, route[2]!, route[3]!);
@@ -203,6 +218,28 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
           parts[5] !== String(entry.revision) || parts[6] !== 'Branespace.dmg') throw new Error('Wrong update image coordinate.');
       // Use the supported minimum, not the build machine's observed patch.
       if (parts[3] !== `macos-${minimum}`) throw new Error('Image OS label differs from support minimum.');
+    } else if (route[2] === 'linux') {
+      const manager = String(entry.installation_owner), format = manager === 'apt' ? 'deb' : 'rpm';
+      const prefix = `/downloads/linux/${channel}/${manager}/${route[3]}/`;
+      const directory = manager === 'apt' ? 'pool' : 'packages';
+      const hash = String(delivery.sha256).slice('sha256:'.length);
+      if (!new RegExp(`^${DIGEST}$`).test(hash) ||
+          delivery.path !== `${prefix}${directory}/${hash}.${format}`) throw new Error('Wrong Linux package coordinate.');
+      const catalogs = manager === 'apt' ? [
+        `dists/${channel}/InRelease`,
+        `dists/${channel}/main/binary-${route[3] === 'arm64' ? 'arm64' : 'amd64'}/Packages`,
+      ] : ['repodata/repomd.xml', 'repodata/repomd.xml.asc'];
+      for (const path of [`/downloads/linux/${channel}/application-key.asc`, ...catalogs.map(name => prefix + name)]) {
+        const input = downloads.get(path);
+        if (!input) throw new Error('Linux repository input is absent.');
+        references.set(path, input);
+      }
+      const metadata = [...downloads.values()].filter(file => file.path.startsWith(
+        prefix + (manager === 'apt' ? 'dists/' : 'repodata/')));
+      if (manager === 'dnf' && !metadata.some(file => /-primary\.xml\.(gz|zst)$/.test(file.path))) {
+        throw new Error('Linux repository primary metadata is absent.');
+      }
+      for (const file of metadata) references.set(file.path, file);
     } else {
       const parts = WINDOWS_PATH.exec(delivery.path);
       if (!parts || parts[1] !== channel || parts[2] !== entry.version ||
