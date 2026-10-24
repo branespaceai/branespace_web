@@ -1390,3 +1390,32 @@ after verifying an empty consumer inventory took 6.611 seconds. The application
 and pending hold were absent afterward. No instance or database was created.
 Results are retained under `/private/tmp/brane-hosted-download-40096528681`.
 This is a focused staging delivery rehearsal, not public release qualification.
+
+### Active Chocolatey downloads — R&D, 2026-10-24
+
+The owner published five additional Chocolatey download paths while preserving
+all five working direct Windows paths. The corrected operator uploaded and
+activated version `a37f43cb-89a3-454f-8944-19753a9681bb` at 100%, deployment
+`70bba9d5-64ca-4a99-929c-c57d9d30033e`. Active-version, homepage and download-map
+readback passed. The ten-path map SHA-256 is
+`290b6f9ae944661001a67a096575cd7b811672ba2c99236e61d1eaea604d374a`.
+The existing Site bundle from source `534f1109fe7c77a64589b90e31ef50eeee14c4ef`
+was reused; no Site rebuild or production deployment was performed.
+
+The new staging prefix is
+`/downloads/windows/staging/0.1.0rc1/x86_64/2/chocolatey`. It serves
+`application.zip`, `BranespaceInstaller.exe`, `payload.json`, `payload.cat`, and
+`branespace.0.1.0-rc0001r0002.nupkg`. The package includes its bootstrap; there is
+no separate Chocolatey bootstrap route. Native Windows verification accepted
+both the publisher-signed payload and exact signed recipe before preparation.
+All uploaded object hashes and sizes were read back before activation.
+
+The recipe SHA-256 is
+`3cb61cdbc2f368ef11ed3e8ca74603fe55ef7f4e19ae579d5a3bc680ed628203`;
+the payload manifest SHA-256 is
+`d69c011b45a002b17c227e1bb9eb900c8cd7a21da213de39be0b21ba580c098e`.
+The recipe was signed once in Core's private run `40100643507`; the existing
+payload catalog and native signatures were reused. Publication evidence is at
+`/private/tmp/brane-choco-complete-20261024/publication-outcome.json`.
+This records staging availability, not a passed complete package-manager cycle,
+public Chocolatey publication, or final release qualification.
