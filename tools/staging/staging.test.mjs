@@ -54,11 +54,12 @@ function remoteSettings(config, map = nonemptyMap) {
 }
 
 const versionId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const priorVersionId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const oldDeployment = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const newDeployment = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 function remoteMetadata(config, url, { active = false, catalog = nonemptyMap, candidateCatalog = nonemptyMap,
   deployment = active ? newDeployment : oldDeployment, preview = false, schedules = config.triggers?.crons ?? [],
-  selectedVersion = versionId, sourceTag = revision } = {}) {
+  selectedVersion = active ? versionId : priorVersionId, sourceTag = revision } = {}) {
   const base = `https://api.cloudflare.com/client/v4/accounts/${config.account_id}/workers/scripts/${config.name}/`;
   assert.ok(url.startsWith(base), 'Only the selected Worker API may receive credentials.');
   const path = url.slice(base.length);
@@ -68,8 +69,10 @@ function remoteMetadata(config, url, { active = false, catalog = nonemptyMap, ca
   else if (path === 'schedules') result = { schedules: schedules.map(cron => ({ cron })) };
   else if (path === 'deployments') result = { deployments: [{ id: deployment,
     versions: [{ version_id: selectedVersion, percentage: 100 }] }] };
+  else if (path === `versions/${priorVersionId}`) result = { id: priorVersionId,
+    resources: remoteSettings(config, catalog) };
   else if (path === `versions/${versionId}`) result = { id: versionId,
-    annotations: { 'workers/tag': sourceTag }, resources: remoteSettings(config, candidateCatalog) };
+    annotations: { 'workers/tag': sourceTag }, resources: remoteSettings(config, active ? catalog : candidateCatalog) };
   else assert.fail(`Unexpected Worker metadata path: ${path}`);
   return Response.json({ success: true, result });
 }
@@ -174,7 +177,7 @@ for (const mode of ['upload-response', 'activation-response', 'map-drift', 'heal
     const fetcher = async url => {
       if (url.startsWith('https://api.cloudflare.com/')) return remoteMetadata(config, url, { active,
         catalog: mode === 'map-drift' && active ? '{"schemaVersion":1,"files":[]}' : nonemptyMap,
-        selectedVersion: mode === 'wrong-active-version' && active ? oldDeployment : versionId });
+        selectedVersion: mode === 'wrong-active-version' && active ? priorVersionId : active ? versionId : priorVersionId });
       return new Response('unavailable', { status: 503 });
     };
     await assert.rejects(deploy(directory, revision, outcome, { token: 'inert-test-only', fetcher,
@@ -224,7 +227,9 @@ test('live resource drift fails before a deployment or outcome receipt', async t
   const { directory, config, outcome } = await fixture(t);
   const value = remoteSettings(config); value.bindings.find(b => b.type === 'r2_bucket').bucket_name = 'production';
   await assert.rejects(deploy(directory, revision, outcome, { token: 'inert-test-only',
-    fetcher: async () => Response.json({ success: true, result: value }),
+    fetcher: async url => url.endsWith('/versions/' + priorVersionId)
+      ? Response.json({ success: true, result: { id: priorVersionId, resources: value } })
+      : remoteMetadata(config, url),
     execute: () => assert.fail('must not deploy') }), /bucket differs/);
   await assert.rejects(readFile(outcome), { code: 'ENOENT' });
 });
@@ -455,3 +460,54 @@ test('Wrangler receives only the explicit staging map override as one literal ar
       () => assert.fail('unselected Worker must not execute'), text), /Only the staging Site/);
   }
 });
+
+
+test('publication checks the active version when settings already describe the unactivated upload', async t => {
+  const { directory, config, outcome } = await fixture(t);
+  const publication = await preparedDownloads(directory);
+  const priorVersion = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  let uploaded = false, active = false, uploads = 0;
+  const result = await deploy(directory, revision, outcome, {
+    token: 'inert-test-only', applicationRelease: publication.attempt,
+    inspectDownloads: async text => assert.equal(text, publication.text),
+    fetcher: async url => {
+      if (!url.startsWith('https://api.cloudflare.com/')) {
+        return new Response('<html></html>', { headers: { 'content-type': 'text/html' } });
+      }
+      if (url.endsWith('/settings')) return Response.json({ success: true,
+        result: remoteSettings(config, uploaded ? publication.text : nonemptyMap) });
+      if (url.endsWith('/versions/' + priorVersion)) return Response.json({ success: true,
+        result: { id: priorVersion, resources: remoteSettings(config, nonemptyMap) } });
+      return remoteMetadata(config, url, { active, catalog: active ? publication.text : nonemptyMap,
+        candidateCatalog: publication.text, selectedVersion: active ? versionId : priorVersion });
+    },
+    execute: async (_path, _worker, _source, _output, beforeActivate) => {
+      uploads++; uploaded = true;
+      await beforeActivate(versionId); active = true; return versionId;
+    },
+  });
+  assert.equal(uploads, 1); assert.equal(result.state, 'deployed');
+  assert.equal(result.applicationDownloadsPublished, true);
+});
+
+
+for (const mode of ['split', 'partial', 'wrong-id']) {
+  test(`active version ${mode} refuses before upload`, async t => {
+    const { directory, config, outcome } = await fixture(t);
+    await assert.rejects(deploy(directory, revision, outcome, {
+      token: 'inert-test-only',
+      fetcher: async url => {
+        const response = await remoteMetadata(config, url);
+        const value = await response.json();
+        if (url.endsWith('/deployments')) {
+          if (mode === 'split') value.result.deployments[0].versions.push({ version_id: versionId, percentage: 0 });
+          if (mode === 'partial') value.result.deployments[0].versions[0].percentage = 50;
+        }
+        if (url.endsWith('/versions/' + priorVersionId) && mode === 'wrong-id') value.result.id = versionId;
+        return Response.json(value);
+      },
+      execute: () => assert.fail('unclear active state must not upload'),
+    }), mode === 'wrong-id' ? /different version/ : /single fully active/);
+    await assert.rejects(readFile(outcome), { code: 'ENOENT' });
+  });
+}

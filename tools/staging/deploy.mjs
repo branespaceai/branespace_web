@@ -21,8 +21,21 @@ async function metadata(config, path, token, fetcher) {
   return value.result;
 }
 
-async function inspect(config, token, fetcher) {
-  const catalog = validateSettings(config, await metadata(config, 'settings', token, fetcher));
+export async function inspectDeployment(config, token, fetcher) {
+  const { deployments } = await metadata(config, 'deployments', token, fetcher);
+  assert.ok(Array.isArray(deployments) && deployments.length > 0, 'An existing deployment is required.');
+  const deployment = deployments[0];
+  assert.match(deployment.id ?? '', VERSION_ID);
+  assert.ok(Array.isArray(deployment.versions) && deployment.versions.length === 1,
+    'A single fully active staging version is required.');
+  const selected = deployment.versions[0];
+  assert.equal(selected.percentage, 100, 'A single fully active staging version is required.');
+  assert.match(selected.version_id ?? '', VERSION_ID);
+  // Script settings can describe the latest upload before it serves any traffic.
+  // Read bindings from the immutable version selected by the active deployment.
+  const active = await metadata(config, `versions/${selected.version_id}`, token, fetcher);
+  assert.equal(active.id, selected.version_id, 'Active version inspection returned a different version.');
+  const catalog = validateSettings(config, active.resources);
   const subdomain = await metadata(config, 'subdomain', token, fetcher);
   assert.equal(subdomain.enabled, true, 'The staging workers.dev endpoint must already be enabled.');
   assert.equal(subdomain.previews_enabled, false, 'Version preview URLs must already be disabled.');
@@ -30,10 +43,7 @@ async function inspect(config, token, fetcher) {
   assert.ok(Array.isArray(schedules), 'Worker schedules are missing.');
   assert.deepEqual(schedules.map(item => item.cron).sort(), [...(config.triggers?.crons ?? [])].sort(),
     'Existing schedules differ; this operator does not change triggers.');
-  const { deployments } = await metadata(config, 'deployments', token, fetcher);
-  assert.ok(Array.isArray(deployments) && deployments.length > 0, 'An existing deployment is required.');
-  assert.match(deployments[0].id ?? '', VERSION_ID);
-  return { catalog, deployment: deployments[0] };
+  return { catalog, deployment };
 }
 
 export function validateSettings(config, value) {
@@ -89,7 +99,7 @@ export async function deploy(output, revision, receiptPath, {
   const { receipt, config, directory } = await verify(output, revision, true);
   const publication = applicationRelease === undefined ? null : await preparedDownloads(applicationRelease);
   if (publication) assert.equal(receipt.app, 'site', 'Only the staging Site may publish application downloads.');
-  const before = await inspect(config, token, fetcher);
+  const before = await inspectDeployment(config, token, fetcher);
   if (publication) {
     assert.equal(before.catalog, publication.baseSha256, 'The live download map changed; prepare from its current base.');
     await inspectDownloads(publication.text);
@@ -114,7 +124,7 @@ export async function deploy(output, revision, receiptPath, {
         assert.equal(candidate.annotations?.['workers/tag'], revision, 'Uploaded version has a different source tag.');
         assert.equal(validateSettings(config, candidate.resources), expectedCatalog, 'Uploaded catalog differs from the selected catalog.');
         if (publication) await inspectDownloads(publication.text);
-        const current = await inspect(config, token, fetcher);
+        const current = await inspectDeployment(config, token, fetcher);
         assert.equal(current.deployment.id, before.deployment.id, 'Live deployment changed during upload; inspect before activation.');
         assert.equal(current.catalog, before.catalog, 'Live catalog changed during upload; inspect before activation.');
         result.state = 'outcome_unknown';
@@ -122,7 +132,7 @@ export async function deploy(output, revision, receiptPath, {
       }, undefined, publication?.text);
     result.state = 'deployed_checks_pending';
     await writeFile(receiptPath, JSON.stringify(result, null, 2));
-    const after = await inspect(config, token, fetcher);
+    const after = await inspectDeployment(config, token, fetcher);
     assert.deepEqual(after.deployment.versions, [{ version_id: version, percentage: 100 }],
       'The current deployment does not select the uploaded version exclusively.');
     result.deployment = after.deployment.id;

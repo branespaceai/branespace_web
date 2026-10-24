@@ -112,9 +112,13 @@ is named. Repository maintainers and admitted source remain trusted. A green
 regression run is not a security review or release qualification.
 
 `APPLICATION_DOWNLOADS` is deliberately absent from the prepared Site config.
-`keep_vars` retains the live catalog, and before/after checks compare its digest.
-Source configuration cannot publish a release through this workflow. The existing
-workers.dev endpoint must already be enabled, version previews disabled, and
+`keep_vars` requests retention of existing variables. Before/after checks compare
+the catalog of the version selected by the active deployment, and the uploaded
+candidate must preserve that same catalog. Script settings can describe a newer
+upload that is not serving traffic, so they are not the source for this check.
+The operator requires one active version at 100%; a split deployment stops for
+inspection. Source configuration cannot publish a release through this workflow.
+The existing workers.dev endpoint must already be enabled, version previews disabled, and
 schedules must match the checked configuration. This workflow preserves those
 triggers rather than recreating them. Both stale
 bindings and unsupported new bindings stop deployment for inspection. Database
@@ -1350,3 +1354,24 @@ This correction affects the fixture only. Evidence is retained under
 `index-composition-result.json`. No Worker was deployed, and no release map or payload was uploaded to
 Cloudflare. The full publisher-signed application, running-instance recovery
 and release qualification remain separate.
+
+
+## Active-version inspection correction
+
+On 2026-10-24, staging application-map publication uploaded version
+`3fc7419c-fba3-448a-9976-77e619482791`, then stopped before activation. Its candidate
+map matched the prepared five-file Windows release. Read-only reconciliation
+found the existing deployment still selected `31c71173-9ec8-4b1e-b335-ed60faba7708`
+at 100%, with its unchanged empty map. The script settings endpoint had already
+advanced to the uploaded version's map. The earlier operator mistook that
+metadata change for live publication drift.
+
+The operator now resolves the active deployment's version and validates that
+version's resources. It separately validates the uploaded candidate, checks that
+the active deployment has not changed, and only then activates. This follows
+Cloudflare's distinction between [versions and active deployments](https://developers.cloudflare.com/workers/versions-and-deployments/).
+The focused regression reproduced the old refusal; all 55 staging checks pass
+after the correction, including split/partial deployment and mismatched version
+refusals. These checks neither deploy Workers nor qualify a public release.
+The retained upload remains available for a separately inspected activation;
+the original failure is not automatically replayed or overwritten.
