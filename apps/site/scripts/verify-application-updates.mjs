@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { getPlatformProxy, unstable_dev } from 'wrangler';
-import { applicationDownload, parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
+import { applicationDownload, chocolateyPackageVersion, parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
 import { prepareIndex, prepareUpdateIndex } from './prepare-update-index.mjs';
 
 process.env.WRANGLER_SEND_METRICS = 'false';
@@ -34,7 +34,7 @@ function fixture(architecture = 'arm64', version = '1.1.0', revision = 2) {
     parse: raw => parseUpdateIndex(raw, prepared.path, 'staging', parseDownloadManifest(map, 'staging')) };
 }
 
-function windowsFixture(kind = 'client', version = '1.1.0') {
+function windowsFixture(kind = 'client', version = '1.1.0', owner = 'direct') {
   const profile = { architecture: 'x86_64', python: { implementation: 'cpython', version: '3.14.0' },
     operating_system: { name: 'windows', kind, versions: { minimum: '10.0.22000', maximum_exclusive: '11.0' } },
     service: { manager: 'task-scheduler', scope: 'user-login' },
@@ -48,15 +48,18 @@ function windowsFixture(kind = 'client', version = '1.1.0') {
   const manifest = encode({ schema: 'branespace.windows_download.v1', version, architecture: 'x86_64',
     compatibility_sha256: sha(record), archive_sha256: sha(archive), archive_bytes: Buffer.byteLength(archive),
     installer_sha256: sha(installer), installer_bytes: Buffer.byteLength(installer) });
-  const prefix = `/downloads/windows/staging/${version}/x86_64/2/`;
+  const packageVersion = chocolateyPackageVersion(version, 2);
+  const prefix = `/downloads/windows/staging/${version}/x86_64/2/` + (owner === 'chocolatey' ? 'chocolatey/' : '');
   const contents = new Map([['payload.json', manifest], ['payload.cat', 'Inert catalog; no signature.'],
-    ['BranespaceInstaller.exe', installer], ['application.zip', archive], ['install.ps1', '# Inert bootstrap.']]
+    ['BranespaceInstaller.exe', installer], ['application.zip', archive],
+    owner === 'chocolatey' ? [`branespace.${packageVersion}.nupkg`, 'Inert package; no signing proof.'] : ['install.ps1', '# Inert bootstrap.']]
     .map(([name, bytes]) => [prefix + name, bytes]));
   const files = [...contents].map(([path, bytes]) => ({ path, sha256: sha(bytes), size: Buffer.byteLength(bytes) }));
-  const map = encode({ schemaVersion: 1, files }), options = { revision: '2', track: version.includes('rc') ? 'preview' : 'stable' };
+  const map = encode({ schemaVersion: 1, files }), options = { revision: '2', track: version.includes('rc') ? 'preview' : 'stable', 'windows-owner': owner };
   const prepared = prepareIndex(record, lock, map, options, undefined, manifest);
-  return { profile, lock, record, manifest, files, map, options, prepared, contents,
-    image: files[0], bytes: manifest,
+  const image = files[owner === 'chocolatey' ? 4 : 0];
+  return { profile, lock, record, manifest, files, map, options, prepared, contents, owner,
+    image, bytes: contents.get(image.path),
     parse: raw => parseUpdateIndex(raw, prepared.path, 'staging', parseDownloadManifest(map, 'staging')) };
 }
 
@@ -187,11 +190,13 @@ for (const format of ['deb', 'rpm']) test(`Linux ${format} actual index CLI uses
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-for (const kind of ['client', 'server']) for (const version of ['1.1.0', '1.1.0rc1']) {
-  test(`Windows ${kind}/${version}: exact manifest, compatibility and complete payload are required`, () => {
-    const f = windowsFixture(kind, version), offered = JSON.parse(f.prepared.text).releases[0];
+for (const owner of ['direct', 'chocolatey']) for (const kind of ['client', 'server']) for (const version of ['1.1.0', '1.1.0rc1']) {
+  test(`Windows ${owner}/${kind}/${version}: exact manifest, compatibility and complete payload are required`, () => {
+    const f = windowsFixture(kind, version, owner), offered = JSON.parse(f.prepared.text).releases[0];
     assert.equal(offered.delivery.path, f.image.path);
-    assert.equal(offered.delivery.sha256, `sha256:${sha(f.manifest)}`);
+    assert.equal(offered.delivery.sha256, `sha256:${sha(f.bytes)}`);
+    assert.equal(offered.installation_owner, owner);
+    assert.equal(offered.package_version, owner === 'chocolatey' ? chocolateyPackageVersion(version, 2) : null);
     assert.equal(offered.compatibility_sha256, `sha256:${sha(f.record)}`);
     assert.deepEqual(offered.support_profile, f.profile);
     assert.equal(f.parse(f.prepared.text).length, 5);
@@ -236,8 +241,8 @@ test('Windows preparation refuses a mismatched manifest, map or owner policy in 
   }
 });
 
-test('the Windows index CLI reads the exact manifest and writes only a fresh private plan', async () => {
-  const f = windowsFixture(), root = await mkdtemp(join(await realpath(tmpdir()), 'brane-windows-index-'));
+for (const owner of ['direct', 'chocolatey']) test(`the Windows ${owner} index CLI reads the exact manifest and writes only a fresh private plan`, async () => {
+  const f = windowsFixture('client', '1.1.0', owner), root = await mkdtemp(join(await realpath(tmpdir()), 'brane-windows-index-'));
   try {
     const options = { ...f.options, workspace: join(root, 'prepared'),
       compatibility: join(root, 'compatibility.json'), lock: join(root, 'lock.json'),
@@ -392,7 +397,7 @@ test('bounded reads reject forged size/checksum, oversized, truncated and invali
 });
 
 
-for (const f of [fixture(), windowsFixture(), linuxFixture('deb'), linuxFixture('rpm')]) test(`${JSON.parse(f.prepared.text).platform}: the compiled Site Worker serves the prepared index before its HTML gate`, async () => {
+for (const f of [fixture(), windowsFixture(), windowsFixture('client', '1.1.0', 'chocolatey'), linuxFixture('deb'), linuxFixture('rpm')]) test(`${JSON.parse(f.prepared.text).platform}: the compiled Site Worker serves the prepared index before its HTML gate`, async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-update-worker-'));
   let proxy, worker;
   try {
@@ -424,7 +429,7 @@ for (const f of [fixture(), windowsFixture(), linuxFixture('deb'), linuxFixture(
   } finally { await worker?.stop(); await proxy?.dispose(); await rm(root, { recursive: true, force: true }); }
 });
 
-for (const f of [windowsFixture(), linuxFixture('deb'), linuxFixture('rpm')]) test(
+for (const f of [windowsFixture(), windowsFixture('client', '1.1.0', 'chocolatey'), linuxFixture('deb'), linuxFixture('rpm')]) test(
   `${f.owner ?? 'windows'} local R2 refuses GET and HEAD when a required payload or repository file is missing or changed`, async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-native-index-r2-'));
   let proxy;
@@ -450,6 +455,12 @@ for (const f of [windowsFixture(), linuxFixture('deb'), linuxFixture('rpm')]) te
       assert.deepEqual(calls, [`sha256/${index.sha256}`]);
     }
     for (const file of f.files) {
+      for (const method of ['GET', 'HEAD']) {
+        const response = await applicationDownload(new Request(`https://fixture.invalid${file.path}`, { method }), env);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('Content-Length'), String(file.size));
+        assert.equal(await response.text(), method === 'GET' ? f.contents.get(file.path) : '');
+      }
       const key = `sha256/${file.sha256}`;
       await bucket.delete(key);
       for (const method of ['GET', 'HEAD']) assert.equal((await applicationDownload(request(method), env)).status, 503);
@@ -459,4 +470,57 @@ for (const f of [windowsFixture(), linuxFixture('deb'), linuxFixture('rpm')]) te
       assert.equal((await applicationDownload(request('GET'), env)).status, 200);
     }
   } finally { await proxy?.dispose(); await rm(root, { recursive: true, force: true }); }
+});
+
+
+test('Chocolatey version spelling matches native ordering boundaries', () => {
+  for (const [version, revision, expected] of [
+    ['0.1.0a1', 1, '0.1.0-alpha0001r0001'], ['0.1.0b1', 2, '0.1.0-beta0001r0002'],
+    ['0.1.0rc9', 9999, '0.1.0-rc0009r9999'], ['0.1.0rc10', 1, '0.1.0-rc0010r0001'],
+    ['0.1.0', 2, '0.1.0.2'], ['9999.9999.9999', 9999, '9999.9999.9999.9999'],
+  ]) assert.equal(chocolateyPackageVersion(version, revision), expected);
+  for (const version of ['01.0.0', '1.0.0rc01', '1.0.0rc0', '1.0.0.1', '1.0.0+build']) {
+    assert.throws(() => chocolateyPackageVersion(version, 1));
+  }
+  for (const revision of [0, 10000, true, '1', 1.5]) assert.throws(() => chocolateyPackageVersion('1.0.0', revision));
+});
+
+test('Windows direct and Chocolatey offers coexist with distinct immutable payloads', () => {
+  const direct = windowsFixture(), choco = windowsFixture('client', '1.1.0', 'chocolatey');
+  const map = encode({ schemaVersion: 1, files: [...direct.files, ...choco.files] });
+  const combined = prepareIndex(choco.record, choco.lock, map, choco.options, direct.prepared.text, choco.manifest);
+  assert.deepEqual(JSON.parse(combined.text).releases.map(entry => entry.installation_owner), ['direct', 'chocolatey']);
+  assert.equal(prepareIndex(direct.record, direct.lock, map, direct.options, combined.text, direct.manifest).text, combined.text);
+  const duplicate = JSON.parse(combined.text); duplicate.releases.push(duplicate.releases[1]);
+  assert.throws(() => parseUpdateIndex(encode(duplicate), combined.path, 'staging', parseDownloadManifest(map, 'staging')));
+  const altered = JSON.parse(map); altered.files.at(-1).sha256 = 'd'.repeat(64);
+  assert.throws(() => prepareIndex(choco.record, choco.lock, encode(altered), choco.options, combined.text, choco.manifest));
+});
+
+test('Chocolatey offers require their exact package, owner, revision and complete adjacent payload', () => {
+  const f = windowsFixture('server', '1.1.0rc1', 'chocolatey');
+  for (const file of f.files) {
+    const map = encode({ schemaVersion: 1, files: f.files.filter(item => item !== file) });
+    assert.throws(() => prepareIndex(f.record, f.lock, map, f.options, undefined, f.manifest));
+  }
+  for (const edit of [
+    entry => { entry.installation_owner = 'direct'; }, entry => { entry.package_version = null; },
+    entry => { entry.package_version = '1.1.0-rc1r2'; }, entry => { entry.revision = 3; },
+    entry => { entry.delivery.path = f.files[0].path; }, entry => { entry.delivery.bytes++; },
+    entry => { entry.delivery.sha256 = 'sha256:' + 'a'.repeat(64); },
+  ]) {
+    const value = JSON.parse(f.prepared.text); edit(value.releases[0]);
+    assert.throws(() => f.parse(encode(value)));
+  }
+  for (const suffix of ['install.ps1', 'branespace.1.1.0-rc0001r0003.nupkg',
+    'branespace.1.1.0-rc1r2.nupkg', 'foreign.1.1.0-rc0001r0002.nupkg']) {
+    const file = { ...f.image, path: f.image.path.replace(/[^/]+$/, suffix) };
+    assert.throws(() => parseDownloadManifest(encode({ schemaVersion: 1, files: [file] }), 'staging'));
+  }
+  assert.throws(() => parseDownloadManifest(encode({ schemaVersion: 1,
+    files: [{ ...f.image, size: 16 * 1024 ** 2 + 1 }] }), 'staging'));
+  assert.throws(() => parseDownloadManifest(f.map, 'production'));
+  const mac = fixture();
+  assert.throws(() => prepareIndex(mac.record, mac.lock, mac.map,
+    { ...mac.options, 'windows-owner': 'chocolatey' }), { code: 'invalid_windows_installation_owner' });
 });

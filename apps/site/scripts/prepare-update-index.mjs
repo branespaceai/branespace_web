@@ -4,7 +4,7 @@ import { mkdir, open, realpath, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
+import { chocolateyPackageVersion, parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
 import { readPrivateControl } from './stage-application-object.mjs';
 import { windowsManifest } from './prepare-windows-release.mjs';
 import { linuxPlan } from './prepare-linux-release.mjs';
@@ -25,8 +25,16 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
       !/^[1-9][0-9]{0,3}$/.test(options.revision)) throw stop('release_records_differ');
   const version = lock.release?.version, revision = Number(options.revision);
   const downloads = parseDownloadManifest(mapText, 'staging');
-  const prefix = `/downloads/windows/staging/${version}/x86_64/${revision}/`;
+  const windowsOwner = options['windows-owner'] ?? 'direct';
+  if (!['direct', 'chocolatey'].includes(windowsOwner) ||
+      (os.name !== 'windows' && options['windows-owner'] !== undefined)) throw stop('invalid_windows_installation_owner');
+  const prefix = `/downloads/windows/staging/${version}/x86_64/${revision}/` +
+    (windowsOwner === 'chocolatey' ? 'chocolatey/' : '');
   let expectedPath, installationOwner = 'direct', packageVersion = null;
+  if (os.name === 'windows') {
+    installationOwner = windowsOwner;
+    if (windowsOwner === 'chocolatey') packageVersion = chocolateyPackageVersion(version, revision);
+  }
   if (os.name === 'linux') {
     const report = JSON.parse(nativeText);
     const plan = linuxPlan(report, '/unused-local-directory');
@@ -43,17 +51,17 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
     packageVersion = installationOwner === 'apt' ? labels.deb_version : `${labels.rpm_version}-${labels.rpm_release}`;
   } else {
     if (options['linux-repository'] !== undefined) throw stop('exact_release_payload_mapping_required');
-    expectedPath = os.name === 'windows' ? prefix + 'payload.json' :
+    expectedPath = os.name === 'windows' ? prefix + (packageVersion ? `branespace.${packageVersion}.nupkg` : 'payload.json') :
       `/downloads/${version}/macos-${profile.operating_system?.versions?.minimum}/${architecture}/${revision}/Branespace.dmg`;
   }
   const image = downloads.get(expectedPath);
   if (!image || (os.name === 'macos' && (options.image !== expectedPath || nativeText !== undefined)) ||
       (os.name === 'windows' && options.image !== undefined)) throw stop('exact_release_payload_mapping_required');
   if (os.name === 'windows') {
-    const manifest = windowsManifest(nativeText);
-    if (manifest.version !== version || manifest.architecture !== os.architecture ||
-        manifest.compatibility_sha256 !== sha(recordText) || sha(nativeText) !== image.sha256 ||
-        Buffer.byteLength(nativeText) !== image.size) throw stop('windows_manifest_release_differs');
+    const manifest = windowsManifest(nativeText), mappedManifest = downloads.get(prefix + 'payload.json');
+    if (!mappedManifest || manifest.version !== version || manifest.architecture !== os.architecture ||
+        manifest.compatibility_sha256 !== sha(recordText) || sha(nativeText) !== mappedManifest.sha256 ||
+        Buffer.byteLength(nativeText) !== mappedManifest.size) throw stop('windows_manifest_release_differs');
     for (const [name, hash, size] of [
       ['application.zip', manifest.archive_sha256, manifest.archive_bytes],
       ['BranespaceInstaller.exe', manifest.installer_sha256, manifest.installer_bytes],
@@ -111,7 +119,7 @@ export async function prepareUpdateIndex(options) {
 
 async function main() {
   const { values } = parseArgs({ options: Object.fromEntries(
-    ['compatibility', 'lock', 'map', 'image', 'windows-manifest', 'linux-repository', 'track', 'revision', 'workspace', 'previous'].map(key => [key, { type: 'string' }])) });
+    ['compatibility', 'lock', 'map', 'image', 'windows-manifest', 'windows-owner', 'linux-repository', 'track', 'revision', 'workspace', 'previous'].map(key => [key, { type: 'string' }])) });
   if (['compatibility', 'lock', 'map', 'track', 'revision', 'workspace'].some(key => !values[key]) ||
       [values.image, values['windows-manifest'], values['linux-repository']].filter(Boolean).length !== 1) {
     throw stop('explicit_release_inputs_required');

@@ -357,7 +357,7 @@ files without an HTTP content encoding. Native APT/DNF clients verify signatures
 and index/package hashes; the website does not hold application signing keys.
 
 Windows delivery also requires the path's channel to match
-`APPLICATION_RELEASE_CHANNEL`. Each immutable release directory contains five
+`APPLICATION_RELEASE_CHANNEL`. A direct-installation directory contains five
 explicitly mapped files:
 
 ```text
@@ -368,14 +368,31 @@ explicitly mapped files:
 /downloads/windows/<channel>/<version>/x86_64/<revision>/BranespaceInstaller.exe
 ```
 
+Chocolatey has a separate directory beneath that same release coordinate:
+
+```text
+/downloads/windows/<channel>/<version>/x86_64/<revision>/chocolatey/payload.json
+/downloads/windows/<channel>/<version>/x86_64/<revision>/chocolatey/payload.cat
+/downloads/windows/<channel>/<version>/x86_64/<revision>/chocolatey/application.zip
+/downloads/windows/<channel>/<version>/x86_64/<revision>/chocolatey/BranespaceInstaller.exe
+/downloads/windows/<channel>/<version>/x86_64/<revision>/chocolatey/branespace.<package-version>.nupkg
+```
+
+The package version uses Core's native mapping: `1.2.3`, revision 2 is
+`1.2.3.2`; `1.2.3rc2`, revision 3 is `1.2.3-rc0002r0003`. Alpha and beta
+use `alpha` and `beta` in the same padded label. Other package names and a
+standalone `chocolatey/install.ps1` are rejected. The bootstrap stays inside
+the signed recipe so installation establishes the manager's inventory.
+
 The positive revision identifies one immutable publication of the selected
 version. Its files cannot be replaced under those URLs. The bootstrap's native
 verifier authenticates the catalog and installer against the owner's pinned
 certificate identities; the signed manifest binds the archive, installer,
 architecture and compatibility selection. Hosting and R2 hashes do not replace
-Authenticode verification. Windows update-index publication is still separate;
-these routes add explicit-release acquisition only. No Windows release is
-advertised by the checked-in configuration.
+Authenticode verification. Chocolatey additionally requires native NuGet author
+and timestamp verification against the installed signer policy. Update-index
+preparation is described below; no Windows release is advertised by the
+checked-in configuration.
 
 Unmapped download paths, including `/install.sh`, `/script.sh`, `/install.ps1`
 and `/downloads/latest/...`, return a plain-text 404 even for browser navigation.
@@ -720,6 +737,39 @@ cryptographic signatures or script behavior. Its result explicitly reports
 `signaturesVerified: false`, `uploaded: false` and `publicationEligible: false`.
 Native signing, release admission and publication review remain separate.
 
+For a Chocolatey-owned application, render and sign its recipe with Core's
+`tools.web_shell.windows.chocolatey.render`. Use the `/chocolatey` directory
+above as its base URL. From the protected Windows release workspace, run
+`tools/web_shell/windows/chocolatey/observe.ps1` against the final signed `.nupkg`,
+with the independently selected digest, size, Core version, revision,
+compatibility digest and signer pins. It uses the fixed native NuGet verifier
+and source-free configuration; Core's Chocolatey README lists the parameters.
+Save the returned object as UTF-8 JSON without a BOM. Retain the full native
+payload observation as well.
+
+Transfer both observations, the signed package, its unchanged embedded
+`tools/branespace.ps1`, and the four payload files to the private publishing
+workspace. Then prepare the five-file Chocolatey plan:
+
+```bash
+node apps/site/scripts/prepare-windows-release.mjs \
+  --verification /absolute/private/payload-observation.json \
+  --payload /absolute/private/payload \
+  --installer /absolute/private/bootstrap.ps1 \
+  --package /absolute/private/branespace.PACKAGE_VERSION.nupkg \
+  --package-verification /absolute/private/package-observation.json \
+  --base-url https://branespace-site-staging.ivansivak.workers.dev/downloads/windows/staging/VERSION/x86_64/REVISION/chocolatey \
+  --signer-sha256 OWNER_SELECTED_CERTIFICATE_SHA256 \
+  --output /absolute/private/new-chocolatey-plan.json
+```
+
+Here `--installer` is the unchanged bootstrap embedded in the signed package;
+it is checked but is not mapped as a separate download. The converter matches
+the native package observation to the package, embedded bootstrap, manifest,
+version/revision and explicit signer list. Both native observations remain
+operator-controlled preparation records, not authentication tokens. The website
+never executes a recipe or supplies installation trust.
+
 The reusable **Application delivery checks (unqualified)** GitHub workflow runs
 the local S3/R2 and preparation checks without cloud or signing credentials, with
 a five-minute job limit. The full web CI calls the same job. A manual run of this
@@ -960,12 +1010,12 @@ map, production route, database or package was changed by these rehearsals.
 The Site can now serve a bounded advisory index through its existing application
 R2 bucket and `APPLICATION_DOWNLOADS` map. At this checkpoint, the implemented publisher
 admitted **direct macOS downloads only**, separately for arm64/x86_64 and
-stable/preview tracks. Homebrew, APT, DNF and Chocolatey offers remain rejected
-until their actual recipe/feed availability checks are integrated. This is an
+stable/preview tracks. At that checkpoint, Homebrew, APT, DNF and Chocolatey offers were rejected
+pending their recipe/feed integration. This is an
 implementation checkpoint; no update index has been deployed or advertised.
 
-Later checkpoints below add direct Windows and Linux APT/DNF offer preparation.
-Homebrew and Chocolatey offers still require their manager integration. These
+Later checkpoints add direct Windows, Linux APT/DNF and Chocolatey preparation.
+Homebrew still requires its manager integration. These
 local checks do not authorize publishing an unfinished installed Update path.
 
 The producer derives the version and compatibility digest from the exact release
@@ -1127,7 +1177,7 @@ publication. At request time, GET and HEAD check the mapped checksum and length
 of all five payload inputs; a missing or changed input makes the offer unavailable.
 Only the index is buffered, and payloads retain streaming delivery. Windows
 client/Server distinctions and OS ranges come from the existing support profile.
-Package-manager offers remain unsupported by this publisher.
+Chocolatey support was added in the later checkpoint below.
 
 All 18 focused update-index checks passed, including the real compiled Worker,
 local R2, both tracks and Windows host kinds, complete-payload availability,
@@ -1247,3 +1297,27 @@ under `/private/tmp/brane-staging-map-wrangler-6oSnhj`. Test logs are
 `/private/tmp/brane-staging-publication-delivery-20261023.log`. Structure checks
 passed for both affected script directories. No Worker version, map, object or
 production resource was uploaded, activated or changed for these checks.
+
+
+## Chocolatey hosting and advisory preparation — R&D, 2026-10-24
+
+The Windows preparer and Worker also admit Chocolatey-owned offers. Prepare the
+five-file plan above, then use the existing index command with
+`--windows-owner chocolatey` alongside `--windows-manifest`. The default remains
+`direct`. The selected delivery is the signed `.nupkg` digest and size, with its
+exact native package version; the adjacent manifest still binds the compatibility
+record, archive and installer. Direct and Chocolatey releases may coexist in one
+index through `--previous`, under their distinct installation owners.
+
+GET and HEAD refuse an advisory if the package or any of the four adjacent
+payload files is absent or changed. All five download routes stream their bytes.
+The package is limited to the updater's 16 MiB bound. These are recipe bytes;
+the application archive has its separate existing bound.
+
+Local checks cover both Windows host kinds and tracks, native version mapping,
+owner separation, mismatched and missing inputs, immutable offers, the actual
+Node CLI, compiled Worker and local R2. Native publishing observations are
+exercised separately in Core's disposable Windows job. This work does not change
+the deployed map or upload a release. Full publisher-signed application and
+running-instance repair rehearsals, staging review and qualification remain
+separate.

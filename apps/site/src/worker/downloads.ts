@@ -28,6 +28,31 @@ export const MAX_UPDATE_BYTES = 65536;
 const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
 const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/x86_64/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`);
 
+const CHOCOLATEY_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/x86_64/([1-9][0-9]{0,3})/chocolatey/([^/]+)$`);
+
+/** Match the native Chocolatey renderer's ordered version/revision spelling. */
+export function chocolateyPackageVersion(version: string, revision: number): string {
+  const match = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})(?:(a|b|rc)([1-9][0-9]{0,3}))?$/.exec(version);
+  if (!match || !Number.isInteger(revision) || revision < 1 || revision > 9999) throw new Error('Invalid Chocolatey release.');
+  const base = match.slice(1, 4).join('.');
+  if (!match[4]) return `${base}.${revision}`;
+  const label = { a: 'alpha', b: 'beta', rc: 'rc' }[match[4]];
+  return `${base}-${label}${match[5]!.padStart(4, '0')}r${String(revision).padStart(4, '0')}`;
+}
+
+function windowsRoute(path: string) {
+  const direct = WINDOWS_PATH.exec(path), match = direct ?? CHOCOLATEY_PATH.exec(path);
+  if (!match) return null;
+  if (!direct) {
+    let packageName;
+    try { packageName = `branespace.${chocolateyPackageVersion(match[2]!, Number(match[3]))}.nupkg`; }
+    catch { return null; }
+    if (!['payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe', packageName].includes(match[4]!)) return null;
+  }
+  return { channel: match[1], version: match[2], revision: match[3], filename: match[4]!,
+    owner: direct ? 'direct' : 'chocolatey' };
+}
+
 function updateRoute(path: string) {
   const match = UPDATE_PATH.exec(path);
   return match && (match[2] !== 'windows' || match[3] === 'x86_64') ? match : null;
@@ -49,13 +74,13 @@ function coordinate(path: string, channel: string | undefined) {
     return path.endsWith('/install.sh') ? details('install.sh', 'text/plain; charset=utf-8', true) :
       details('Branespace.dmg', 'application/x-apple-diskimage', true);
   }
-  const windows = WINDOWS_PATH.exec(path);
+  const windows = windowsRoute(path);
   if (windows) {
-    if (windows[1] !== channel) return null;
-    const filename = windows[4]!;
+    if (windows.channel !== channel) return null;
+    const filename = windows.filename;
     const contentType = filename === 'install.ps1' ? 'text/plain; charset=utf-8' :
       filename === 'payload.json' ? 'application/json' :
-        filename === 'application.zip' ? 'application/zip' : 'application/octet-stream';
+        (filename === 'application.zip' || filename.endsWith('.nupkg')) ? 'application/zip' : 'application/octet-stream';
     return details(filename, contentType, true);
   }
   const linux = /^\/downloads\/linux\/(staging|production)\/(.+)$/.exec(path);
@@ -108,7 +133,8 @@ export function parseDownloadManifest(raw: string | undefined, channel: string |
     }
     const delivery = coordinate(file.path, channel);
     if (!delivery || (delivery.digest && delivery.digest !== file.sha256) ||
-        (isUpdateIndexPath(file.path) && file.size > MAX_UPDATE_BYTES)) {
+        (isUpdateIndexPath(file.path) && file.size > MAX_UPDATE_BYTES) ||
+        (file.path.endsWith('.nupkg') && file.size > 16 * 1024 ** 2)) {
       throw new Error('Download channel or content-addressed coordinate differs.');
     }
     files.set(file.path, { ...file, ...delivery });
@@ -201,11 +227,15 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
         typeof entry.compatibility_sha256 !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(entry.compatibility_sha256) ||
         typeof entry.installation_owner !== 'string' ||
         (route[2] === 'linux' ? !['apt', 'dnf'].includes(entry.installation_owner) :
-          entry.installation_owner !== 'direct' || entry.package_version !== null)) throw new Error('Invalid native update.');
+          route[2] === 'windows' ? !['direct', 'chocolatey'].includes(entry.installation_owner) :
+            entry.installation_owner !== 'direct') ||
+        (entry.installation_owner === 'direct' && entry.package_version !== null)) throw new Error('Invalid native update.');
     if (route[2] === 'linux') {
       const nativeVersion = entry.version.replace(/(a|b|rc)([1-9][0-9]{0,3})$/, '~$1$2');
       if (entry.package_version !== `${nativeVersion}-${entry.revision}`) throw new Error('Linux native version differs.');
     }
+    if (entry.installation_owner === 'chocolatey' &&
+        entry.package_version !== chocolateyPackageVersion(entry.version, Number(entry.revision))) throw new Error('Chocolatey native version differs.');
     const coordinate = `${entry.installation_owner}/${entry.version}/${entry.revision}`;
     if (seen.has(coordinate)) throw new Error('Ambiguous update coordinate.');
     seen.add(coordinate);
@@ -241,16 +271,20 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
       }
       for (const file of metadata) references.set(file.path, file);
     } else {
-      const parts = WINDOWS_PATH.exec(delivery.path);
-      if (!parts || parts[1] !== channel || parts[2] !== entry.version ||
-          parts[3] !== String(entry.revision) || parts[4] !== 'payload.json') throw new Error('Wrong Windows payload coordinate.');
-      // The selected manifest binds both archive and native installer bytes.
-      // A release is unavailable until its complete immutable bundle is mapped.
-      const prefix = delivery.path.slice(0, -'payload.json'.length);
-      for (const [name, maximum] of [
+      const parts = windowsRoute(delivery.path), chocolatey = entry.installation_owner === 'chocolatey';
+      const name = chocolatey ? `branespace.${entry.package_version}.nupkg` : 'payload.json';
+      if (!parts || parts.channel !== channel || parts.version !== entry.version ||
+          parts.revision !== String(entry.revision) || parts.owner !== entry.installation_owner ||
+          parts.filename !== name) throw new Error('Wrong Windows payload coordinate.');
+      // Native admission authenticates the manifest (embedded in the signed recipe
+      // for Chocolatey). All adjacent payload bytes must also remain available.
+      const prefix = delivery.path.slice(0, -name.length);
+      const required: [string, number][] = [
         ['payload.json', 4096], ['payload.cat', 16 * 1024 ** 2],
-        ['BranespaceInstaller.exe', 64 * 1024 ** 2], ['application.zip', 2 * 1024 ** 3], ['install.ps1', 65536],
-      ] as const) {
+        ['BranespaceInstaller.exe', 64 * 1024 ** 2], ['application.zip', 2 * 1024 ** 3],
+        chocolatey ? [name, 16 * 1024 ** 2] : ['install.ps1', 65536],
+      ];
+      for (const [name, maximum] of required) {
         const input = downloads.get(prefix + name);
         if (!input || input.size > maximum) throw new Error('Windows payload input is absent or oversized.');
         references.set(input.path, input);
