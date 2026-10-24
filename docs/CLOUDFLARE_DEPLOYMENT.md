@@ -1419,3 +1419,14 @@ payload catalog and native signatures were reused. Publication evidence is at
 `/private/tmp/brane-choco-complete-20261024/publication-outcome.json`.
 This records staging availability, not a passed complete package-manager cycle,
 public Chocolatey publication, or final release qualification.
+
+
+The subsequent complete Windows manager rehearsal passed against those active
+paths. The installed updater acquired the exact signed revision-2 recipe and
+payload, and the native transaction completed in 239.278 seconds. Ordinary-owner
+readback confirmed a new running Core/Shell generation with the same scheduled
+task, origin, installation and selected storage identity. Normal Chocolatey
+uninstall completed in 36.985 seconds, removed the application/package/task and
+preserved the private instance and database. This adds focused integrated staging
+evidence; it does not publish a public Chocolatey feed or qualify a release.
+Receipts are retained under `/private/tmp/brane-choco-complete-20261024`.
