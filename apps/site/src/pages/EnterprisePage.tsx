@@ -9,14 +9,15 @@ import './EnterprisePage.css';
 const FOUNDER = {
   name: 'Ivan Sivak',
   role: 'Founder & maintainer of branespace',
+  linkedin: 'https://www.linkedin.com/in/ivan-sivak/',
 };
 
 // Current source capabilities; release support remains separately qualified.
 const HERO_FACTS = [
   'Founder-led engagements',
   'On your network or in your cloud',
-  'Five Core adapters in source',
-  'Core source license: AGPL-3.0-only',
+  'Your own private and secure database',
+  'AGPLv3 core, tailored commercial licensing',
 ];
 
 const DEPLOYMENT_MAP: {
@@ -55,20 +56,20 @@ const PLATFORM_CAPABILITIES: {
   {
     layer: 'data',
     icon: 'memory',
-    title: 'Your database. Your choice.',
-    copy: 'Core has SQLite, PostgreSQL, Oracle, MySQL and SQL Server adapters. SQLite stays the personal default. Platform, driver and deployment qualification are separate; SQL Server needs its native ODBC prerequisite.',
+    title: 'Your database.',
+    copy: 'Branespace supports adapters for SQLite, PostgreSQL, Oracle, MySQL, and MS SQL Server. SQLite stays the personal default. Hosting all your branespace data in a shared, secure database you fully control is an important enterprise feature. You can switch databases later.',
   },
   {
     layer: 'policy',
     icon: 'shield',
-    title: 'Permissions before actions',
-    copy: 'Agents and plugins work through kernel-level permissions, policy gates and required approvals. You decide what reaches external models, and consequential actions leave an audit trail.',
+    title: 'Permissions before actions.',
+    copy: 'Agents and plugins work through kernel-level permissions, policy gates, and required approvals. You decide what reaches external models, and consequential actions leave an audit trail.',
   },
   {
     layer: 'teams',
     icon: 'network',
     title: 'Private teams. Configurable AI.',
-    copy: 'The first managed profile provides private conversations, model runs, exact-version attachments and queues through a trusted Core service. Managed tools, Memory/Relevance, channels, routing and schedules remain deferred. Teammates do not receive privileged database access.',
+    copy: 'Administrator controls the AI stack exposed to teammates through managed profiles. You can change the AI stack at any time, and users access the branespace through a web browser on a corporate network.',
   },
 ];
 
@@ -339,8 +340,8 @@ export function EnterprisePage() {
     <div class="bs-enterprise">
       <section class="bs-enterprise-hero" aria-labelledby="bs-enterprise-title">
         <div class="bs-enterprise-hero__copy">
-          <h1 id="bs-enterprise-title">Deploy branespace on your terms. <span>With dedicated support.</span></h1>
-          <p class="bs-enterprise-lead">Bring branespace into your organization on infrastructure you control. With the founder’s technical guidance, custom engineering and ongoing support, turn your requirements into a working system.</p>
+          <h1 id="bs-enterprise-title">Unlock economic value <span>with modular intelligence.</span></h1>
+          <p class="bs-enterprise-lead">Integrate branespace into your organization as needed. Use our modular architecture to connect the intelligence stack to your current systems or implement a new solution. Our technical guidance, custom engineering, and ongoing support ensure your requirements become a functional system.</p>
           <div class="bs-enterprise-actions">
             <a class="bs-enterprise-button" href="#contact">Discuss your project <Icon name="arrow" /></a>
             <a class="bs-enterprise-text-link" href="#engagements">Explore the services</a>
@@ -353,16 +354,15 @@ export function EnterprisePage() {
       </section>
 
       <section class="bs-enterprise-vision" aria-labelledby="enterprise-vision-title">
-        <h2 id="enterprise-vision-title">The model matters. <span>The product around it matters more.</span></h2>
+        <h2 id="enterprise-vision-title">The model matters. <span>The product around it matters too.</span></h2>
         <div class="bs-enterprise-vision__copy">
-          <p>Intelligence only pays off when it reaches the work people actually do, with the right context, data and permissions. branespace is built to be that product: independent of any single model and running on infrastructure you control, so the value stays with your organization.</p>
-          <p>Everything is a plugin (branespace itself is an invisible, abstract kernel). Even the database backend is replaceable. The benefits are clear: you can install as many plugins as you want and switch between them at any time without losing data.</p>
+          <p>Intelligence only pays off when it reaches the work people actually do, with the right context, data, and permissions. Branespace is built to be that product: independent of any single model provider and running on infrastructure you control, so your organization keeps the value.</p>
+          <p>Everything is a plugin, and branespace itself is an invisible, abstract kernel. Even the database backend is replaceable. The benefits are clear: install as many plugins as you want, and switch between them at any time without losing data. A plugin can add a new feature to your branespace or integrate your existing software stack. If you miss anything, you can add it to your branespace by creating a new plugin.</p>
         </div>
       </section>
 
       <section class="bs-enterprise-platform" aria-labelledby="enterprise-platform-title" data-active={activeLayer()}>
         <h2 id="enterprise-platform-title">Your infrastructure. Your rules.</h2>
-        <p class="bs-enterprise-platform__intro">Evaluate a private deployment around your organization’s databases, identity and policies. These source implementations have focused R&amp;D evidence; they are not a release-qualified enterprise service. Shared infrastructure does not make conversations collaborative.</p>
         <RulesDiagram onLayer={hoverLayer} />
         <div class="bs-enterprise-platform__list">
           <For each={PLATFORM_CAPABILITIES}>
@@ -412,7 +412,10 @@ export function EnterprisePage() {
         </div>
         <div class="bs-enterprise-founder__copy">
           <h2 id="founder-title">Let’s work on the difficult part.</h2>
-          <p class="bs-enterprise-founder__byline"><strong>{FOUNDER.name}</strong> · {FOUNDER.role}</p>
+          <p class="bs-enterprise-founder__byline">
+            <span><strong>{FOUNDER.name}</strong>, {FOUNDER.role}</span>
+            <a class="bs-enterprise-text-link" href={FOUNDER.linkedin} target="_blank" rel="noreferrer">LinkedIn <Icon name="external" /></a>
+          </p>
           <p class="bs-enterprise-founder__lead">Work with branespace on the architecture, research and implementation your organization needs, with the founder taking a direct role in key decisions.</p>
           <div class="bs-enterprise-founder__start">
             <h3>Start with one real use case.</h3>

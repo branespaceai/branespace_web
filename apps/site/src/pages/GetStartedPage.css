@@ -1,0 +1,206 @@
+/* Get started: a centred invitation, the install panel as the page's one object, then what happens next. */
+.bs-start {
+  --start-violet-rgb: 182, 167, 251;
+  --start-cyan-rgb: 141, 205, 227;
+  --start-border: #29334b;
+  --start-border-strong: #3a4562;
+  --start-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  width: var(--page);
+  margin-inline: auto;
+  padding-block: clamp(56px, 7vw, 96px) clamp(80px, 8.5vw, 124px);
+}
+.bs-start-hero { max-width: 880px; margin-inline: auto; text-align: center; }
+.bs-start h1 { font-size: clamp(38px, 4.4vw, 60px); line-height: 1.06; letter-spacing: -.05em; }
+.bs-start h1 span { display: block; color: #ccd2e7; }
+.bs-start-lead { max-width: 600px; margin: 24px auto 0; color: #bac4d9; font-size: 17px; line-height: 1.7; }
+.bs-start h2 { font-size: clamp(28px, 2.8vw, 36px); line-height: 1.15; letter-spacing: -.035em; }
+.bs-start h3 { font-size: 20px; line-height: 1.3; letter-spacing: -.02em; }
+.bs-start-link { display: inline-flex; align-items: center; gap: 7px; color: #c8bcff; }
+.bs-start-link:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.bs-start-link .icon { width: 15px; height: 15px; }
+
+/* The install panel. */
+.bs-start-installer {
+  max-width: 920px;
+  margin: clamp(40px, 4.5vw, 56px) auto 0;
+  border: 1px solid var(--start-border);
+  border-radius: 20px;
+  background: linear-gradient(160deg, #0f1626, #0a1019);
+  box-shadow: 0 30px 80px #00000073, inset 0 1px 0 #ffffff08;
+  overflow: hidden;
+}
+.bs-start-installer__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #1b2538;
+}
+.bs-start-os { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid #2b3550; border-radius: 12px; background: #0b1120; }
+.bs-start-os button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  transition: background .2s, color .2s;
+}
+.bs-start-os button .icon { width: 17px; height: 17px; }
+.bs-start-os button:hover { color: var(--text); }
+.bs-start-os button[aria-selected="true"] { background: #1b2340; color: var(--text); box-shadow: inset 0 1px 0 #ffffff0c; }
+.bs-start-os button:focus-visible { outline-offset: 2px; }
+.bs-start-detected { margin: 0; color: var(--subtle); font-size: 13px; }
+.bs-start-panel { padding: clamp(20px, 3vw, 30px) clamp(16px, 3vw, 30px) clamp(22px, 3vw, 32px); }
+.bs-start-panel__label { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--subtle); font-size: 13px; }
+.bs-start-panel__label .icon { width: 16px; height: 16px; color: rgb(var(--start-violet-rgb)); }
+.bs-start-panel__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; margin: 14px 0 0; color: var(--subtle); font-size: 13px; line-height: 1.6; }
+
+/* A command: the prompt is generated content, so a copy never includes it. */
+.bs-start-command {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 5px 5px 16px;
+  border: 1px solid #2b3550;
+  border-radius: 12px;
+  background: #070c14;
+}
+.bs-start-command pre { margin: 0; min-width: 0; overflow-x: auto; padding-block: 10px; font: 13.5px/1.6 var(--start-mono); color: #e6ebf7; scrollbar-width: thin; }
+.bs-start-command pre:focus-visible { outline-offset: -2px; border-radius: 6px; }
+.bs-start-command code::before { content: attr(data-prompt) " "; color: rgb(var(--start-violet-rgb)); user-select: none; }
+.bs-start-command.is-large { padding: 7px 7px 7px 20px; border-color: var(--start-border-strong); box-shadow: 0 0 0 4px rgba(var(--start-violet-rgb), .05); }
+.bs-start-command.is-large pre { padding-block: 13px; font-size: 16px; }
+.bs-start-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid #2b3550;
+  border-radius: 8px;
+  background: #121a2c;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: border-color .2s, background .2s, color .2s;
+}
+.bs-start-command.is-large .bs-start-copy { min-height: 42px; padding: 0 16px; }
+.bs-start-copy .icon { width: 16px; height: 16px; }
+.bs-start-copy:hover { border-color: #7a6cf0; background: #1b1f3c; }
+.bs-start-copy.is-copied { border-color: rgba(var(--start-cyan-rgb), .6); color: #a6e2f6; }
+
+/* Package managers for the chosen system. */
+.bs-start-managers { margin-top: 26px; padding-top: 22px; border-top: 1px solid #1b2538; }
+.bs-start-managers h3 { margin: 0 0 16px; color: var(--muted); font-size: 14px; font-weight: 500; letter-spacing: 0; line-height: 1.5; }
+.bs-start-managers ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.bs-start-manager { display: grid; grid-template-columns: 170px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; column-gap: 20px; row-gap: 3px; }
+.bs-start-manager strong { align-self: end; color: var(--text); font-size: 14px; font-weight: 500; }
+.bs-start-manager > span { align-self: start; color: var(--subtle); font-size: 12.5px; line-height: 1.5; }
+.bs-start-manager .bs-start-command { grid-column: 2; grid-row: 1 / 3; }
+
+/* What happens next: three numbered steps on hairlines, no cards. */
+.bs-start-steps { margin-top: clamp(80px, 9vw, 128px); }
+.bs-start-steps ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(24px, 3vw, 48px);
+  margin: clamp(28px, 3vw, 40px) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.bs-start-steps li { padding-top: 22px; border-top: 1px solid var(--line); counter-increment: step; }
+.bs-start-steps li::before { content: counter(step, decimal-leading-zero); display: block; margin-bottom: 18px; color: rgb(var(--start-violet-rgb)); font-family: var(--start-mono); font-size: 13px; letter-spacing: .08em; }
+.bs-start-steps p { margin: 10px 0 0; color: var(--muted); font-size: 15px; line-height: 1.7; }
+/* The local address an installed branespace opens at, beside the way to change its port. */
+.bs-start-steps__open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 16px; font-size: 13px; }
+.bs-start-local {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  border: 1px solid #2b3550;
+  border-radius: 8px;
+  background: #070c14;
+  color: #e6ebf7;
+  font: 13px/1.5 var(--start-mono);
+  transition: border-color .2s;
+}
+.bs-start-local:hover { border-color: #7a6cf0; }
+
+/* Go further: four quiet link cards, outbound ones marked. */
+.bs-start-next { margin-top: clamp(64px, 7vw, 96px); }
+.bs-start-next__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: clamp(24px, 3vw, 32px); }
+.bs-start-next__grid a {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 22px 22px 20px;
+  border: 1px solid #29334bb3;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff06, transparent);
+  transition: border-color .2s, background .2s, transform .2s;
+}
+.bs-start-next__grid a:hover { border-color: #7a709e; background: #111826; transform: translateY(-2px); }
+.bs-start-next__grid strong { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500; }
+.bs-start-next__grid strong .icon { width: 15px; height: 15px; color: var(--subtle); }
+.bs-start-next__grid span { color: var(--muted); font-size: 14px; line-height: 1.6; }
+
+@media (max-width: 900px) {
+  .bs-start-steps ol { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .bs-start-steps li { padding-block: 22px; }
+  .bs-start-steps li:last-child { padding-bottom: 0; }
+  .bs-start-next__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bs-start-manager { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: 2px; }
+  .bs-start-manager .bs-start-command { grid-column: 1; grid-row: auto; margin-top: 8px; }
+  .bs-start-managers ul { gap: 18px; }
+}
+@media (max-width: 600px) {
+  .bs-start h1 { font-size: clamp(34px, 9vw, 42px); }
+  .bs-start h2 { font-size: clamp(26px, 7vw, 32px); }
+  .bs-start-lead { font-size: 16px; }
+  .bs-start-installer { border-radius: 16px; }
+  .bs-start-installer__head { padding: 12px; }
+  .bs-start-os { width: 100%; }
+  .bs-start-os button { flex: 1; justify-content: center; padding: 0 8px; }
+  .bs-start-detected { padding-inline: 6px; }
+  /* Phones show the whole command instead of a sideways scroll; wrapping never changes the copied text. */
+  .bs-start-command pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bs-start-command.is-large { grid-template-columns: minmax(0, 1fr); padding: 6px; }
+  .bs-start-command.is-large pre { padding: 10px 12px 6px; font-size: 14px; }
+  .bs-start-command.is-large .bs-start-copy { justify-content: center; }
+  .bs-start-next__grid { grid-template-columns: minmax(0, 1fr); }
+  .bs-start-steps li::before { margin-bottom: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bs-start-next__grid a:hover { transform: none; }
+}
+
+/* Light theme: overrides only. The terminal stays dark in both themes, like a real one. */
+:root[data-theme="light"] .bs-start { --start-violet-rgb: 108, 87, 235; --start-cyan-rgb: 11, 134, 173; --start-border: #e3e6f0; --start-border-strong: #d2d7e5; }
+:root[data-theme="light"] .bs-start h1 span { color: var(--ink-soft); }
+:root[data-theme="light"] .bs-start-lead { color: var(--ink-lead); }
+:root[data-theme="light"] .bs-start-link { color: var(--accent-ink); }
+:root[data-theme="light"] .bs-start-link:hover { color: var(--text); }
+:root[data-theme="light"] .bs-start-installer { background: linear-gradient(160deg, #ffffff, #f7f8fc); box-shadow: 0 24px 60px #10163024, inset 0 1px 0 #ffffff; }
+:root[data-theme="light"] .bs-start-installer__head { border-bottom-color: var(--line); }
+:root[data-theme="light"] .bs-start-os { border-color: #e3e6f0; background: #f1f2f8; }
+:root[data-theme="light"] .bs-start-os button[aria-selected="true"] { background: #ffffff; box-shadow: 0 1px 3px #10163020; }
+:root[data-theme="light"] .bs-start-command { --start-violet-rgb: 182, 167, 251; --start-cyan-rgb: 141, 205, 227; border-color: #1f2a3f; background: #0d1322; }
+:root[data-theme="light"] .bs-start-command.is-large { box-shadow: 0 0 0 4px #6c57eb12; }
+:root[data-theme="light"] .bs-start-copy { border-color: #2b3550; background: #1a2236; color: #edf0f9; }
+:root[data-theme="light"] .bs-start-copy:hover { border-color: #7a6cf0; background: #262a4a; }
+:root[data-theme="light"] .bs-start-managers { border-top-color: var(--line); }
+:root[data-theme="light"] .bs-start-local { border-color: #d2d7e5; background: #f1f2f8; color: var(--text); }
+:root[data-theme="light"] .bs-start-local:hover { border-color: #8f80e8; }
+:root[data-theme="light"] .bs-start-next__grid a { border-color: var(--light-card-border); background: var(--light-card); }
+:root[data-theme="light"] .bs-start-next__grid a:hover { border-color: var(--light-card-hover-border); background: var(--light-card-hover); }

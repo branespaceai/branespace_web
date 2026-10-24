@@ -1,9 +1,11 @@
 import type { JSX } from 'solid-js';
 
-export type IconName = 'arrow' | 'external' | 'play' | 'close' | 'menu' | 'github' | 'cube' | 'memory' | 'bolt' | 'network' | 'orbit' | 'rings' | 'download' | 'check' | 'apple' | 'windows' | 'linux' | 'pause' | 'shield' | 'calendar' | 'blueprint' | 'user' | 'chevron' | 'chip' | 'spark' | 'chat' | 'file' | 'device' | 'sun' | 'moon' | 'monitor';
+export type IconName = 'arrow' | 'external' | 'play' | 'close' | 'menu' | 'github' | 'cube' | 'memory' | 'bolt' | 'network' | 'orbit' | 'rings' | 'download' | 'check' | 'apple' | 'windows' | 'linux' | 'pause' | 'shield' | 'calendar' | 'blueprint' | 'user' | 'chevron' | 'chip' | 'spark' | 'chat' | 'file' | 'device' | 'sun' | 'moon' | 'monitor' | 'copy' | 'terminal';
 
 const paths: Record<IconName, () => JSX.Element> = {
   arrow: () => <><path d="M4 12h15M13 6l6 6-6 6" /></>,
+  copy: () => <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" /></>,
+  terminal: () => <><path d="m5 7 5 5-5 5M12 17h7" /></>,
   external: () => <><path d="M14 4h6v6M20 4 10 14M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></>,
   play: () => <path d="m9 5 11 7-11 7Z" fill="currentColor" stroke="none" />,
   close: () => <path d="m6 6 12 12M6 18 18 6" />,

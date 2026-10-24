@@ -22,12 +22,13 @@
   line-height: 1.08;
   letter-spacing: -.05em;
 }
-.bs-enterprise h1 span { display: block; color: #9ea8c7; }
+.bs-enterprise h1 span { display: block; color: #ccd2e7; }
 .bs-enterprise h2 {
   font-size: clamp(30px, 3.1vw, 44px);
   line-height: 1.14;
   letter-spacing: -.04em;
 }
+.bs-enterprise h2 span { color: #c3cadc; }
 .bs-enterprise h3 { font-size: 20px; line-height: 1.3; letter-spacing: -.02em; }
 .bs-enterprise > section { width: var(--page); margin-inline: auto; padding-top: var(--enterprise-space); }
 .bs-enterprise-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; }
@@ -64,14 +65,16 @@
   outline-offset: 5px;
 }
 
-/* Photographs keep their native ratio, uncropped and without overlays. */
+/* Photographs keep their native ratio, uncropped and without overlays. The frame is the page's own border
+   and glow, and the colour is tempered a little, so the warm pictures sit inside the interface. */
 .bs-enterprise-photo {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid #9c766044;
+  border: 1px solid var(--enterprise-border-strong);
   border-radius: 20px;
-  box-shadow: 0 18px 60px #0005, 0 0 70px #a7783610;
+  box-shadow: 0 18px 60px #0006, 0 0 70px rgba(var(--enterprise-violet-rgb), .08);
+  filter: saturate(.84);
 }
 
 /* Hero: the offer on the left, where branespace sits in an organization on the right. */
@@ -108,7 +111,6 @@
   --map-node-gap: 20px;
   --map-infra: rgba(var(--enterprise-cyan-rgb), .42);
   --map-ai: rgba(var(--enterprise-violet-rgb), .5);
-  --map-partner: rgba(var(--enterprise-violet-rgb), .4);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   grid-template-areas:
@@ -184,11 +186,10 @@
 }
 .bs-enterprise-map__side.is-infra .bs-enterprise-map__node::after { right: -3px; }
 .bs-enterprise-map__side.is-ai .bs-enterprise-map__node::after { left: -3px; }
-/* The hub centers the core in the node row and carries the line down to the engineering node. */
+/* The hub centers the core in the node row. */
 .bs-enterprise-map__hub { grid-area: hub; display: flex; flex-direction: column; align-items: center; }
 .bs-enterprise-map__hub::before,
 .bs-enterprise-map__hub::after { content: ''; flex: 1; width: 0; }
-.bs-enterprise-map__hub::after { border-left: 1px solid var(--map-partner); }
 .bs-enterprise-map__core {
   position: relative;
   display: grid;
@@ -207,28 +208,17 @@
 .bs-enterprise-map__core strong { font-size: 15px; font-weight: 500; letter-spacing: -.02em; }
 .bs-enterprise-map__ring { position: absolute; left: -16%; top: -16%; width: 132%; height: 132%; overflow: visible; pointer-events: none; }
 .bs-enterprise-map__ring-arc { fill: none; stroke: rgba(var(--enterprise-violet-rgb), .22); vector-effect: non-scaling-stroke; }
-.bs-enterprise-map__ring text { fill: rgba(var(--enterprise-violet-rgb), .72); font-size: 9.5px; letter-spacing: 1px; }
+.bs-enterprise-map__ring text { fill: rgba(var(--enterprise-violet-rgb), .82); font-size: 13px; letter-spacing: 1.4px; }
+/* The engineering note is a caption under the map rather than a node in it: the map shows the architecture,
+   the caption says who helps build it. */
 .bs-enterprise-map__partner {
   grid-area: partner;
-  position: relative;
   justify-self: center;
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr);
   align-items: center;
-  gap: 2px 11px;
-  margin-top: 30px;
-  padding: 12px 20px 12px 13px;
-  border: 1px solid rgba(var(--enterprise-violet-rgb), .3);
-  border-radius: 12px;
-  background: #110f22;
-}
-.bs-enterprise-map__partner::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 100%;
-  height: 46px;
-  border-left: 1px solid var(--map-partner);
+  gap: 1px 11px;
+  margin-top: 24px;
 }
 .bs-enterprise-map__symbol {
   grid-row: span 2;
@@ -245,57 +235,51 @@
 .bs-enterprise-map__partner strong { color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.35; }
 .bs-enterprise-map__partner > span:last-child { color: var(--subtle); font-size: 12px; line-height: 1.4; }
 
-/* Vision: why the product around the model matters, stated once and plainly. The statement and its reasoning
-   mirror each other across the page's centre line. */
+/* Vision: why the product around the model matters, stated once and plainly. The page's one centred statement,
+   between the hero's split and the platform band; narrow screens set it left with an accent rule. */
 .bs-enterprise > .bs-enterprise-vision {
   --vision-line-top: rgba(var(--enterprise-violet-rgb), .95);
   --vision-line-end: rgba(var(--enterprise-cyan-rgb), .75);
-  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--enterprise-split-gap);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  row-gap: 32px;
   border-top: 1px solid var(--line);
+  text-align: center;
 }
-.bs-enterprise > .bs-enterprise-vision::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: var(--enterprise-space);
-  bottom: 0;
-  width: 1px;
-  background: linear-gradient(180deg, rgba(var(--enterprise-violet-rgb), 0), var(--vision-line-top) 24%, var(--vision-line-end) 76%, rgba(var(--enterprise-cyan-rgb), 0));
-  pointer-events: none;
-}
-.bs-enterprise-vision h2 { justify-self: end; max-width: 11.5em; font-size: clamp(32px, 3.7vw, 52px); line-height: 1.12; text-align: right; }
-.bs-enterprise-vision h2 span { display: block; color: #c9bcff; }
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .bs-enterprise-vision h2 span {
-    background: linear-gradient(90deg, #c9bcff, #8dcde3);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-}
-.bs-enterprise-vision__copy { min-width: 0; max-width: 540px; }
+.bs-enterprise-vision h2 { max-width: 13em; font-size: clamp(32px, 3.7vw, 52px); line-height: 1.12; }
+.bs-enterprise-vision h2 span { display: block; }
+.bs-enterprise-vision__copy { min-width: 0; max-width: 680px; }
 .bs-enterprise-vision p { margin: 0; color: var(--muted); font-size: var(--enterprise-lead); line-height: 1.75; }
 .bs-enterprise-vision p + p { margin-top: 20px; color: var(--enterprise-copy); }
 
-/* Platform principles: two halves of equal weight. The heading sits over the rules diagram and its intro over
-   the three principles the diagram draws; the text half starts where the vision's reasoning starts above it.
-   Deliberately not another row of cards; the services below are the page's one card row. */
+/* Platform principles: a full-bleed band, the page's change of pace between the centred statement and the
+   service cards. The rules diagram holds the left half; the heading and the three principles it draws share
+   the right. Deliberately not another row of cards; the services below are the page's one card row. */
 .bs-enterprise > .bs-enterprise-platform {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas: "heading intro" "diagram list";
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "diagram heading" "diagram list";
   align-items: center;
-  gap: clamp(48px, 5vw, 72px) var(--enterprise-split-gap);
-  padding-top: calc(var(--enterprise-space) * 1.3);
+  gap: clamp(28px, 3vw, 40px) var(--enterprise-split-gap);
+  margin-top: calc(var(--enterprise-space) * .85);
+  padding-block: calc(var(--enterprise-space) * .9);
 }
-.bs-enterprise-platform h2 { grid-area: heading; align-self: start; max-width: 10em; font-size: clamp(32px, 3.7vw, 52px); line-height: 1.1; }
-.bs-enterprise-platform__intro { grid-area: intro; align-self: start; min-width: 0; max-width: 600px; margin: 0; color: var(--muted); font-size: 16px; line-height: 1.7; }
+.bs-enterprise > .bs-enterprise-platform::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 50vw);
+  z-index: -1;
+  border-block: 1px solid var(--line);
+  background: var(--enterprise-surface);
+  pointer-events: none;
+}
+.bs-enterprise-platform h2 { grid-area: heading; align-self: end; max-width: 10em; font-size: clamp(32px, 3.7vw, 52px); line-height: 1.1; }
 .bs-enterprise-platform .bs-enterprise-rules { grid-area: diagram; }
-.bs-enterprise-platform__list { grid-area: list; min-width: 0; }
+.bs-enterprise-platform__list { grid-area: list; align-self: start; min-width: 0; }
 .bs-enterprise-platform__item {
   --card-accent-rgb: var(--enterprise-violet-rgb);
   display: grid;
@@ -492,16 +476,16 @@
   }
 }
 
-/* Founder: the complete portrait at its native ratio, with a named, specific introduction.
-   Portrait and note sit as one centred pair, the note set large enough to hold its side. */
+/* Founder: the complete portrait at its native ratio, with a named, specific introduction. The pair runs the
+   full page width like the sections around it: the portrait at the left edge, the introduction given the
+   larger share. */
 .bs-enterprise > .bs-enterprise-founder {
   display: grid;
-  grid-template-columns: minmax(260px, 420px) minmax(0, 560px);
-  justify-content: center;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: clamp(40px, 7vw, 112px);
   align-items: center;
 }
-.bs-enterprise-founder__image { width: 100%; max-width: 420px; justify-self: start; }
+.bs-enterprise-founder__image { width: 100%; max-width: 480px; justify-self: start; }
 .bs-enterprise-founder__image img {
   display: block;
   width: 100%;
@@ -510,10 +494,13 @@
   border-radius: 20px;
   box-shadow: 0 16px 48px #0004;
 }
-.bs-enterprise-founder__copy { min-width: 0; }
+.bs-enterprise-founder__copy { min-width: 0; max-width: 620px; }
 .bs-enterprise-founder h2 { max-width: 9.5em; font-size: clamp(32px, 3.7vw, 52px); line-height: 1.1; }
-.bs-enterprise-founder__byline { margin: 22px 0 0; color: var(--muted); font-size: var(--enterprise-body); }
+/* The byline holds the name, the role and the outbound profile link in one row. */
+.bs-enterprise-founder__byline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; margin: 22px 0 0; color: var(--muted); font-size: var(--enterprise-body); }
 .bs-enterprise-founder__byline strong { color: var(--text); font-weight: 500; }
+.bs-enterprise-founder__byline .bs-enterprise-text-link { margin-block: -11px; font-size: inherit; }
+.bs-enterprise-founder__byline .bs-enterprise-text-link .icon { width: 15px; height: 15px; }
 .bs-enterprise-founder__lead { margin: 26px 0 0; color: var(--enterprise-copy); font-size: 20px; line-height: 1.6; }
 .bs-enterprise-founder__start { margin-top: 34px; padding-top: 30px; border-top: 1px solid var(--line); }
 .bs-enterprise-founder__start h3 { font-size: 22px; }
@@ -581,9 +568,12 @@
 .bs-enterprise-cta__copy > .bs-enterprise-cta__fit { margin-top: 16px; color: var(--subtle); font-size: 14px; }
 .bs-enterprise-cta__copy > a { margin-top: 20px; }
 .bs-enterprise-cta__copy > .bs-enterprise-photo { max-width: 520px; margin-top: 32px; }
+/* Beside the form, the next step and the direct address follow the invitation; the picture closes the column. */
 @media (min-width: 901px) {
   .bs-enterprise-cta__copy { display: flex; flex-direction: column; align-items: flex-start; }
-  .bs-enterprise-cta__copy > .bs-enterprise-cta__fit { margin-top: auto; padding-top: 32px; }
+  .bs-enterprise-cta__copy > .bs-enterprise-cta__fit { margin-top: 28px; }
+  .bs-enterprise-cta__copy > a { margin-bottom: 36px; }
+  .bs-enterprise-cta__copy > .bs-enterprise-photo { order: 1; max-width: 460px; margin-top: auto; }
 }
 .bs-enterprise-form { min-width: 0; }
 .bs-enterprise-form__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 18px; }
@@ -616,7 +606,8 @@
 @media (max-width: 1100px) {
   .bs-enterprise-facts { gap: 12px 24px; }
   /* Beside a narrower diagram the principles run long, so heading, diagram and principles stack. */
-  .bs-enterprise > .bs-enterprise-platform { grid-template-columns: minmax(0, 1fr); grid-template-areas: "heading" "intro" "diagram" "list"; row-gap: 24px; }
+  .bs-enterprise > .bs-enterprise-platform { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "heading" "diagram" "list"; row-gap: 24px; }
+  .bs-enterprise-platform h2 { align-self: start; }
   .bs-enterprise-platform .bs-enterprise-rules { margin-block: 32px 16px; }
   .bs-enterprise-rules { width: min(100%, 440px); }
   .bs-enterprise-platform__list { max-width: 720px; }
@@ -627,9 +618,8 @@
   .bs-enterprise-map { justify-self: start; }
 }
 @media (max-width: 900px) {
-  .bs-enterprise > .bs-enterprise-vision { grid-template-columns: minmax(0, 1fr); row-gap: 28px; }
-  .bs-enterprise > .bs-enterprise-vision::before { display: none; }
-  .bs-enterprise-vision h2 { justify-self: start; max-width: none; text-align: left; }
+  .bs-enterprise > .bs-enterprise-vision { justify-items: start; row-gap: 28px; text-align: left; }
+  .bs-enterprise-vision h2 { max-width: none; }
   .bs-enterprise-vision__copy {
     max-width: 640px;
     padding-left: 24px;
@@ -676,10 +666,9 @@
   .bs-enterprise-map__hub::before,
   .bs-enterprise-map__hub::after { flex: none; height: 20px; }
   .bs-enterprise-map__hub::before { border-left: 1px solid var(--map-infra); }
-  .bs-enterprise-map__hub::after { border-left-color: var(--map-ai); }
+  .bs-enterprise-map__hub::after { border-left: 1px solid var(--map-ai); }
   .bs-enterprise-map__core { width: 108px; }
-  .bs-enterprise-map__partner { margin-top: 20px; }
-  .bs-enterprise-map__partner::before { height: 20px; }
+  .bs-enterprise-map__partner { margin-top: 18px; }
 }
 @media (max-width: 520px) {
   .bs-enterprise { --enterprise-space: 64px; }
@@ -717,16 +706,16 @@
    The map's core stays a dark orb in both themes so its screened logo keeps glowing. */
 :root[data-theme="light"] .bs-enterprise {
   --enterprise-border: #e3e6f0;
-  --enterprise-border-soft: #e3e6f0b3;
+  --enterprise-border-soft: #e3e6f0;
   --enterprise-border-strong: #d2d7e5;
-  --enterprise-surface: linear-gradient(150deg, #ffffff, #f8f9fd);
+  --enterprise-surface: linear-gradient(150deg, #f6f7fb, #fbfaff);
   --enterprise-node: #ffffff;
   --enterprise-violet-rgb: 108, 87, 235;
   --enterprise-cyan-rgb: 11, 134, 173;
   --enterprise-copy: #333c53;
   background: radial-gradient(ellipse at 86% 1%, #6c57eb12, transparent 25%), var(--bg);
 }
-:root[data-theme="light"] .bs-enterprise h1 span { color: var(--ink-soft); }
+:root[data-theme="light"] .bs-enterprise :is(h1, h2) span { color: var(--ink-soft); }
 :root[data-theme="light"] .bs-enterprise-button { border-color: #6c57eb; box-shadow: 0 6px 18px #5c46e638; }
 :root[data-theme="light"] .bs-enterprise-button:hover { box-shadow: 0 8px 24px #5c46e652; }
 :root[data-theme="light"] .bs-enterprise-text-link { color: var(--accent-ink); }
@@ -735,12 +724,9 @@
 :root[data-theme="light"] .bs-enterprise-lead { color: var(--ink-lead); }
 :root[data-theme="light"] .bs-enterprise-map__core { box-shadow: 0 18px 50px #4c3cbe47; }
 :root[data-theme="light"] .bs-enterprise-map__core strong { color: #edf0f9; }
-:root[data-theme="light"] .bs-enterprise-map__partner { background: #ffffff; }
 :root[data-theme="light"] .bs-enterprise > .bs-enterprise-vision { --vision-line-top: rgba(var(--enterprise-violet-rgb), .7); --vision-line-end: rgba(var(--enterprise-cyan-rgb), .55); }
-:root[data-theme="light"] .bs-enterprise-vision h2 span { color: #5b45e0; }
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  :root[data-theme="light"] .bs-enterprise-vision h2 span { background: linear-gradient(90deg, #5b45e0, #0b86ad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-}
+:root[data-theme="light"] .bs-enterprise-service-card { background: linear-gradient(180deg, rgba(var(--card-accent-rgb), .05), rgba(var(--card-accent-rgb), 0) 46%), #ffffff; box-shadow: 0 10px 30px #1016300d; }
+:root[data-theme="light"] .bs-enterprise-license-map { background: #ffffff; box-shadow: 0 10px 30px #1016300d; }
 :root[data-theme="light"] .bs-enterprise-founder__image img { box-shadow: 0 16px 44px #10163024; }
 :root[data-theme="light"] .bs-enterprise-founder__lead { color: var(--ink-lead); }
 :root[data-theme="light"] .bs-enterprise > .bs-enterprise-cta { border-color: #e0dcf7; background: radial-gradient(ellipse at 10% 0%, #6c57eb14, transparent 55%), #fbfaff; }

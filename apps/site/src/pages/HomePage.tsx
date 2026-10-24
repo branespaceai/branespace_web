@@ -103,8 +103,8 @@ export function HomePage(props: HomePageProps) {
         <h2 id="local-title">Local-first.<br /><span>Not local-only.</span></h2>
         <p class="local-lead">Your space stays yours.<br />Where intelligence runs is a separate choice.</p>
         <div class="local-choices">
-          <article><h3>On your machine.</h3><p>Your durable space lives locally by default. Locally hosted model providers can keep inference or embeddings local, too. Local use does not require braneID.</p></article>
-          <article><h3>Connected by choice.</h3><p>Selecting a cloud model or remote service is a decision about what leaves your machine. The available providers and the release’s documented boundaries determine what is supported.</p></article>
+          <article><h3>Own your workspace.</h3><p>Every part of your intelligence stack, from agentic designs and models to memory to compute, is modular, swappable, and inspectable. You can change how your AI works, what it remembers, and what it can do, without ever losing your context or artifacts. Plugins don’t just add features. They contribute new capabilities, new ways to work, or even complete applications that cooperate inside your space.</p></article>
+          <article><h3>Connect on your terms.</h3><p>Branespace's operating space is a living, extensible world where apps, agents, databases, and even the system's rules are plugins. You can run everything privately, supercharge your work with open-source models, or scale out to enterprise clouds, all without surrendering ownership or continuity. Each plugin's semantic component lets you compose full interactive apps and dashboards inside a conversation.</p></article>
         </div>
         <a class="text-link" href={`${SITE.docsOrigin}/`}>Understand the boundaries <Icon name="arrow" /></a>
       </div>
@@ -114,7 +114,7 @@ export function HomePage(props: HomePageProps) {
       <div class="enterprise-teaser page-width">
         <div class="section-heading">
           <h2 id="services-title">Enterprise services<br /><span>for what’s next.</span></h2>
-          <p>Work directly with the project’s creator. Bring one real challenge, explore the right approach, and build a clear path forward.</p>
+          <p>Work directly with us. Bring one real challenge, explore the right approach, and build a clear path forward.</p>
           <A class="text-link" href="/enterprise">Explore enterprise services <Icon name="arrow" /></A>
         </div>
         <div class="service-teaser-grid">

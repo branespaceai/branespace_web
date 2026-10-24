@@ -36,14 +36,14 @@ test('a short statement of intent explains why the product around the model matt
   assert.match(vision, /<h2 id="enterprise-vision-title">[^<]+<span>[^<]+<\/span><\/h2>/);
   const paragraphs = [...vision.matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]);
   assert.equal(paragraphs.length, 2, 'the reasoning, then the modular architecture in the founder’s own announcement words');
-  assert.match(paragraphs[1], /^Everything is a plugin \(branespace itself is an invisible, abstract kernel\)\. Even the database backend is replaceable\./);
+  assert.match(paragraphs[1], /^Everything is a plugin, and branespace itself is an invisible, abstract kernel\. Even the database backend is replaceable\./);
   assert.ok(source.indexOf('bs-enterprise-vision') < source.indexOf('bs-enterprise-platform'), 'follows the hero');
-  assert.match(css, /\.bs-enterprise-vision h2 span\s*\{[^}]*color:\s*#c9bcff/, 'readable without background-clip support');
+  assert.match(css, /\.bs-enterprise h2 span\s*\{[^}]*color:\s*#c3cadc/, 'the muted second line shared by every heading on the page');
 });
 
 test('portrait uses native dimensions without a tall forced crop', () => {
   assert.match(source, /founder-portrait\.webp[\s\S]*?width="1122" height="1402"/);
-  assert.match(css, /\.bs-enterprise-founder__image\s*\{[^}]*max-width:\s*420px/);
+  assert.match(css, /\.bs-enterprise-founder__image\s*\{[^}]*max-width:\s*480px/);
   assert.match(css, /\.bs-enterprise > section\s*\{[^}]*width:\s*var\(--page\)/);
   const imageRule = css.match(/\.bs-enterprise-founder__image img\s*\{([^}]+)\}/)[1];
   assert.match(imageRule, /height:\s*auto/);
