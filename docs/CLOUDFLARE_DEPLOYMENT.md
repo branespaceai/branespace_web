@@ -1375,3 +1375,18 @@ after the correction, including split/partial deployment and mismatched version
 refusals. These checks neither deploy Workers nor qualify a public release.
 The retained upload remains available for a separately inspected activation;
 the original failure is not automatically replayed or overwritten.
+
+
+The owner subsequently activated that exact retained version at 100%, without
+another upload. Deployment `00755e7c-19e4-4f97-a145-8f474615f309` passed active
+version, download-map and homepage readback. Its separate receipt is at
+`/private/tmp/brane-staging-active-version-20261024/activation-outcome.json`;
+the original uploaded-only receipt remains unchanged.
+
+The Windows VM then fetched the exact bootstrap from the staging URL and used
+it to acquire, authenticate and install the complete payload in a fresh
+disposable directory. Installation took 50.777 seconds; authenticated removal
+after verifying an empty consumer inventory took 6.611 seconds. The application
+and pending hold were absent afterward. No instance or database was created.
+Results are retained under `/private/tmp/brane-hosted-download-40096528681`.
+This is a focused staging delivery rehearsal, not public release qualification.
