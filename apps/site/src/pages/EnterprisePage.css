@@ -204,7 +204,7 @@
   background: radial-gradient(circle at 50% 32%, #2b2453, #111427 64%, #0b0f1c);
   box-shadow: 0 0 70px #745cf047;
 }
-.bs-enterprise-map__core img { width: 62%; height: auto; mix-blend-mode: screen; }
+.bs-enterprise-map__core img { width: 40%; height: auto; }
 .bs-enterprise-map__core strong { font-size: 15px; font-weight: 500; letter-spacing: -.02em; }
 .bs-enterprise-map__ring { position: absolute; left: -16%; top: -16%; width: 132%; height: 132%; overflow: visible; pointer-events: none; }
 .bs-enterprise-map__ring-arc { fill: none; stroke: rgba(var(--enterprise-violet-rgb), .22); vector-effect: non-scaling-stroke; }

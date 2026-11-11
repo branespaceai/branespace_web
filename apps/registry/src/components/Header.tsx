@@ -2,7 +2,7 @@ import { A, useLocation } from '@solidjs/router';
 import { Show } from 'solid-js';
 import { useAccountSession } from './AccountSession';
 import { SITE } from '../config/site';
-import { BrandSymbol } from './BrandSymbol';
+import { BrandLogo } from './BrandLogo';
 import { RegistryIcon } from './RegistryIcon';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -18,7 +18,7 @@ export function Header() {
       <a class="skip-link" href="#main-content">Skip to content</a>
       <div class="site-header-inner">
         <A href="/" class="brand" aria-label="Branespace Registry home" end>
-          <BrandSymbol /><span>branespace<span class="brand-label">Registry</span></span>
+          <BrandLogo /><span class="brand-label">Registry</span>
         </A>
         <nav class="primary-nav" aria-label="Primary navigation">
           <A href="/plugins" classList={{ 'is-current': isCatalog() }} end>Plugins</A>

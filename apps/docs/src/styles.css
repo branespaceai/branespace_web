@@ -60,7 +60,6 @@
   --selection-text: #ffffff;
   --eyebrow: #b3b7f1;
   --hero-second: linear-gradient(95deg, #c9bcff 10%, #8dcde3 90%);
-  --brand-blend: screen;
 
   --status-source: #87d9f5;
   --status-history: #a3b3d9;
@@ -146,7 +145,6 @@
   --selection-text: #0d1220;
   --eyebrow: #5440d8;
   --hero-second: linear-gradient(95deg, #5b45e0 10%, #0b86ad 90%);
-  --brand-blend: normal;
 
   --status-source: #087ca3;
   --status-history: #4e6191;
@@ -357,18 +355,27 @@ kbd {
 }
 
 .brand-symbol {
-  width: 46px;
+  width: 28px;
   height: auto;
   flex: none;
-  aspect-ratio: 624 / 360;
-  object-fit: contain;
-  mix-blend-mode: var(--brand-blend);
 }
 
-.brand-wordmark {
-  font-size: 19px;
-  font-weight: 450;
-  letter-spacing: -0.04em;
+.brand-logo {
+  display: block;
+  width: auto;
+  height: 30px;
+}
+
+.brand-logo--light {
+  display: none;
+}
+
+:root[data-theme="light"] .brand-logo--dark {
+  display: none;
+}
+
+:root[data-theme="light"] .brand-logo--light {
+  display: block;
 }
 
 .brand-section {
@@ -1902,10 +1909,6 @@ tbody tr:hover {
   gap: 12px;
 }
 
-.footer-brand .brand-symbol {
-  width: 38px;
-}
-
 .footer-inner strong {
   color: var(--muted);
   font-weight: 500;
@@ -2217,12 +2220,8 @@ tbody tr:hover {
     --header-h: 58px;
   }
 
-  .brand-symbol {
-    width: 40px;
-  }
-
-  .brand-wordmark {
-    font-size: 17.5px;
+  .brand-logo {
+    height: 27px;
   }
 
   .brand-section {

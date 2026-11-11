@@ -38,7 +38,7 @@ export function Header() {
   });
   return <header class="site-header">
     <div class="site-header-inner page-width">
-      <A href="/" class="brand" end aria-label="branespace home"><BrandMark /><span>branespace<span class="brand-domain">.ai</span></span></A>
+      <A href="/" class="brand" end aria-label="branespace home"><BrandMark /></A>
       <nav class="primary-nav" aria-label="Primary navigation"><NavigationLinks /></nav>
       <div class="header-actions">
         <ThemeToggle />

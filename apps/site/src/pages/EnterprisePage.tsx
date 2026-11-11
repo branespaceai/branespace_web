@@ -145,15 +145,15 @@ function DeploymentMap() {
               <path class="bs-enterprise-map__ring-arc" d="M17.3 130.1a88 88 0 0 0 165.4 0" />
               <text><textPath href="#enterprise-map-ring-top" startOffset="50%" text-anchor="middle">PERMISSIONS · POLICY · AUDIT</textPath></text>
             </svg>
-            <img src="/brand/brane-symbol-small.webp" width="624" height="360" alt="" decoding="async" />
+            <img src="/brand/branespace-symbol-gradient.svg" width="512" height="512" alt="" decoding="async" />
             <strong>branespace</strong>
             <span class="sr-only">Shared context with permissions, policy and audit</span>
           </div>
         </div>
         <div class="bs-enterprise-map__partner">
           <span class="bs-enterprise-map__symbol" aria-hidden="true"><Icon name="blueprint" /></span>
-          <strong>Founder-led engineering</strong>
-          <span>Architecture, integration &amp; support</span>
+          <strong>Support</strong>
+          <span>Architecture, integration, R&D</span>
         </div>
       </div>
     </div>

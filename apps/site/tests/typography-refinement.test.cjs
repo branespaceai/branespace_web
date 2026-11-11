@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { load } = require('./load-typescript.cjs');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const home = read('src/pages/HomePage.tsx');
@@ -22,10 +23,10 @@ test('original approved logo is an image rather than replacement SVG geometry', 
   const mark = read('src/components/BrandMark.tsx');
   assert.match(mark, /<img/);
   assert.doesNotMatch(mark, /<svg|<path|<defs/);
-  for (const file of ['public/brand/brane-symbol.webp','public/brand/brane-symbol-small.webp','public/favicon.png','public/favicon.ico','public/apple-touch-icon.png']) assert.ok(fs.existsSync(path.join(__dirname,'..',file)), file);
   const provenance = JSON.parse(read('public/brand/asset-provenance.json'));
-  assert.equal(provenance.logo.source, 'branespace.ai_futuristic_brand_identity.png');
-  assert.deepEqual(provenance.logo.size, [624,360]);
+  assert.equal(provenance.logo.source, 'Branespace_Letterspace_Logo_Kit_v1');
+  for (const file of ['/brand/branespace-unified-gradient-on-dark.svg','/brand/branespace-unified-gradient-on-light.svg','/favicon.png','/favicon.ico','/apple-touch-icon.png']) assert.ok(file in provenance.logo.files, file);
+  for (const [file, { sha256 }] of Object.entries(provenance.logo.files)) assert.equal(createHash('sha256').update(fs.readFileSync(path.join(__dirname,'../public',file))).digest('hex'), sha256, file);
 });
 test('the persistent-space illustration is a decorative SVG with real, accessible controls', () => {
   const component = read('src/components/SpaceStack.tsx');
@@ -42,7 +43,7 @@ test('video frame remains early on mobile and drops its small decorative labels'
   for (const token of ['film-topline', 'film-corner', 'status-dot', 'Local · Modular · Connected']) assert.ok(!film.includes(token),token);
   assert.match(css, /\.hero-media\s*\{[^}]*grid-row:\s*2/);
   assert.match(css, /\.hero-description\s*\{[^}]*grid-row:\s*3/);
-  assert.ok(film.includes('Product film coming soon'));
+  assert.doesNotMatch(film, /coming soon|on its way|upcoming/i);
   assert.ok(film.includes('This is a visual concept, not recorded product footage.'));
 });
 test('only the margins animate, with one shared accessible motion preference', () => {

@@ -36,7 +36,6 @@
   --focus: #87d9f5;
   --selection-bg: #6352a9;
   --selection-text: #ffffff;
-  --brand-blend: screen;
 
   --button-primary-text: #ffffff;
   --button-primary-bg: linear-gradient(145deg, #6c57eb 0%, #5141e6 68%, #4941c8 100%);
@@ -96,7 +95,6 @@
   --focus: #6c57eb;
   --selection-bg: #ddd6ff;
   --selection-text: #0d1220;
-  --brand-blend: normal;
 
   --button-primary-border: #6c57eb;
   --button-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 18px rgba(92, 70, 230, 0.22);
@@ -154,14 +152,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline
   gap: 16px;
 }
 .brand { display: inline-flex; align-items: center; gap: 11px; border-radius: 8px; color: var(--text); text-decoration: none; }
-.brand-symbol { display: block; width: 44px; height: auto; flex: none; aspect-ratio: 160 / 92; mix-blend-mode: var(--brand-blend); }
-/* On light backgrounds the artwork's glow would end at its rectangular crop; fade the edges instead. */
-:root[data-theme="light"] .brand-symbol {
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent), linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent), linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
-  mask-composite: intersect;
-}
+.brand-symbol { display: block; width: 36px; height: auto; flex: none; }
 .brand-wordmark { font-size: 20px; font-weight: 500; letter-spacing: -0.035em; }
 .brand-wordmark span { color: var(--accent-text); }
 .theme-toggle { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); }
@@ -331,7 +322,7 @@ main .hint ~ ul li { font-family: var(--font-mono); font-size: 13px; overflow-wr
 
 @media (max-width: 520px) {
   .id-header { width: calc(100% - 32px); min-height: 64px; }
-  .brand-symbol { width: 40px; }
+  .brand-symbol { width: 33px; }
   .brand-wordmark { font-size: 19px; }
   main,
   main:has(.session) { width: 100%; margin: 4px 0 48px; padding: 20px 16px 28px; border: 0; border-radius: 0; background: none; box-shadow: none; }

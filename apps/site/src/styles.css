@@ -63,9 +63,9 @@ p { text-wrap: pretty; }
 .icon-button:hover { background: #151b2b; border-color: var(--line); }
 .site-header { position: sticky; top: 0; z-index: 30; background: #060a11e8; backdrop-filter: blur(16px); border-bottom: 1px solid #ffffff05; }
 .site-header-inner { display: flex; align-items: center; min-height: 82px; gap: 30px; }
-.brand { display: inline-flex; align-items: center; gap: 13px; font-size: 25px; font-weight: 450; letter-spacing: -.045em; white-space: nowrap; }
-.brand-symbol { width: 64px; height: auto; aspect-ratio: 624 / 360; object-fit: contain; mix-blend-mode: screen; flex-shrink: 0; }
-.brand-domain { color: #b5a9f6; }
+.brand { display: inline-flex; align-items: center; }
+.brand-logo { display: block; width: auto; height: 40px; }
+.brand-logo--light { display: none; }
 .primary-nav { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 2.1vw, 32px); margin-left: auto; }
 .primary-nav a { padding-block: 12px; color: #c4cada; font-size: 14px; transition: color .18s; }
 .primary-nav a:hover, .primary-nav a[aria-current="page"] { color: #fff; }
@@ -91,7 +91,7 @@ p { text-wrap: pretty; }
 .mobile-nav nav a:hover { background: #181c31; }
 .site-footer { padding-block: 35px 26px; }
 .footer-top { display: flex; align-items: center; justify-content: space-between; gap: 30px; }
-.footer-top .brand { font-size: 23px; }
+.footer-top .brand-logo { height: 36px; }
 .footer-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 26px; font-size: 12px; color: #b6bfd0; }
 .footer-nav a:hover { color: var(--text); }
 .footer-nav .icon { width: 20px; height: 20px; }
@@ -105,7 +105,7 @@ p { text-wrap: pretty; }
 @media (max-width: 1100px) {
   :root { --page: calc(100% - 64px); }
   .site-header-inner { gap: 18px; }
-  .brand { font-size: 22px; }
+  .brand-logo { height: 36px; }
   .primary-nav { gap: 18px; }
   .header-actions { gap: 6px; }
   .footer-bottom > span:nth-child(2) { margin-left: 0; }
@@ -121,8 +121,7 @@ p { text-wrap: pretty; }
 }
 @media (max-width: 520px) {
   :root { --page: calc(100% - 36px); --site-header-height: 64px; }
-  .brand { font-size: 21px; gap: 9px; }
-  .brand-symbol { width: 51px; }
+  .brand-logo { height: 32px; }
   .site-header-inner { min-height: 64px; }
   .eyebrow { font-size: 9px; letter-spacing: .18em; }
   .footer-bottom { align-items: flex-start; flex-direction: column; }
@@ -181,10 +180,8 @@ html[data-motion="paused"] { scroll-behavior: auto; }
 :root[data-theme="light"] .text-link:hover { color: var(--text); }
 :root[data-theme="light"] .icon-button:hover { background: #f0f1f8; }
 :root[data-theme="light"] .site-header { background: #ffffffe0; border-bottom-color: #0d122012; }
-/* The logo is screened onto dark pages. On light ones it is shown as artwork, with its faint
-   background haze removed by the #brand-haze-cut filter in index.html. */
-:root[data-theme="light"] .brand-symbol { mix-blend-mode: normal; filter: url(#brand-haze-cut); }
-:root[data-theme="light"] .brand-domain { color: var(--accent); }
+:root[data-theme="light"] .brand-logo--dark { display: none; }
+:root[data-theme="light"] .brand-logo--light { display: block; }
 :root[data-theme="light"] .primary-nav a { color: var(--ink-lead); }
 :root[data-theme="light"] .primary-nav a:hover,
 :root[data-theme="light"] .primary-nav a[aria-current="page"] { color: var(--text); }

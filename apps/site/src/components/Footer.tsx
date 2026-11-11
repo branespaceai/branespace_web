@@ -8,7 +8,7 @@ import { ThemeToggle } from './ThemeToggle';
 export function Footer() {
   return <footer class="site-footer page-width">
     <div class="footer-top">
-      <div><A href="/" class="brand" end><BrandMark /><span>branespace.ai</span></A></div>
+      <div><A href="/" class="brand" end><BrandMark /></A></div>
       <nav class="footer-nav" aria-label="Footer navigation">
         <A href="/#principle">Product</A><a href={`${SITE.registryOrigin}/plugins`}>Plugins</a>
         <A href="/enterprise">Enterprise</A><a href={`${SITE.docsOrigin}/`}>Docs</a>

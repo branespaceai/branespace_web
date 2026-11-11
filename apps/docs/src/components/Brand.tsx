@@ -5,16 +5,14 @@ const env = import.meta.env as Record<string, string | undefined>;
 const siteOrigin = env.VITE_BRANESPACE_SITE_ORIGIN?.trim() || 'https://branespace.ai';
 const registryOrigin = env.VITE_BRANESPACE_REGISTRY_ORIGIN?.trim() || 'https://registry.branespace.ai';
 
-/** The approved two-membrane symbol, shared with the landing site (apps/site/public/brand). */
+/** The brand kit's gradient symbol, for small placements beside text. */
 export function BrandMark() {
   return (
     <img
       class="brand-symbol"
-      src="/brand/brane-symbol-small.webp"
-      srcset="/brand/brane-symbol-small.webp 312w, /brand/brane-symbol.webp 624w"
-      sizes="48px"
-      width="624"
-      height="360"
+      src="/brand/branespace-symbol-gradient.svg"
+      width="512"
+      height="512"
       alt=""
       aria-hidden="true"
       decoding="async"
@@ -22,11 +20,22 @@ export function BrandMark() {
   );
 }
 
+/** The brand kit's logo, unaltered: one file for dark pages and one for light; CSS shows the one for the theme. */
+function BrandLogo() {
+  return (
+    <>
+      <img class="brand-logo brand-logo--dark" src="/brand/branespace-unified-gradient-on-dark.svg"
+        width="1440" height="300" alt="" decoding="async" />
+      <img class="brand-logo brand-logo--light" src="/brand/branespace-unified-gradient-on-light.svg"
+        width="1440" height="300" alt="" decoding="async" />
+    </>
+  );
+}
+
 export function BrandLink() {
   return (
     <A href="/" class="brand-link" aria-label="branespace documentation home">
-      <BrandMark />
-      <span class="brand-wordmark">branespace</span>
+      <BrandLogo />
       <span class="brand-section">docs</span>
     </A>
   );

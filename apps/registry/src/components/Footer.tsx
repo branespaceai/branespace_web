@@ -1,13 +1,13 @@
 import { A } from '@solidjs/router';
 import { SITE } from '../config/site';
-import { BrandSymbol } from './BrandSymbol';
+import { BrandLogo } from './BrandLogo';
 
 export function Footer() {
   return (
     <footer class="site-footer">
       <div class="site-footer-grid">
         <div class="footer-intro">
-          <A href="/" class="brand"><BrandSymbol /><span>branespace Registry</span></A>
+          <A href="/" class="brand"><BrandLogo /><span class="brand-label">Registry</span></A>
           <p>Discover the plugins that make your operating space yours.</p>
           <a href={SITE.siteOrigin}>Explore branespace <span aria-hidden="true">↗</span></a>
         </div>

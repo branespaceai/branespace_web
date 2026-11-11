@@ -1,14 +1,9 @@
-/** The approved two-membrane artwork, not a geometric approximation. */
+/** The brand kit's logo, unaltered: one file for dark pages and one for light; CSS shows the one for the theme. */
 export function BrandMark() {
-  return <img
-    class="brand-symbol"
-    src="/brand/brane-symbol-small.webp"
-    srcset="/brand/brane-symbol-small.webp 312w, /brand/brane-symbol.webp 624w"
-    sizes="64px"
-    width="624"
-    height="360"
-    alt=""
-    aria-hidden="true"
-    decoding="async"
-  />;
+  return <>
+    <img class="brand-logo brand-logo--dark" src="/brand/branespace-unified-gradient-on-dark.svg"
+      width="1440" height="300" alt="branespace.ai" decoding="async" />
+    <img class="brand-logo brand-logo--light" src="/brand/branespace-unified-gradient-on-light.svg"
+      width="1440" height="300" alt="branespace.ai" decoding="async" />
+  </>;
 }

@@ -8,12 +8,16 @@ The two membranes and fine filaments are preserved, not redrawn. The presentatio
 text and dark matte were removed for composition on the website. This is
 conceptual art, not a claim to render a specific physical brane model.
 
-The approved purple/cyan symbol is served from `public/brand/` as transparent
-WebP artwork, with raster favicons. Crop coordinates and source SHA-256 hashes
-are recorded in `public/brand/asset-provenance.json`. No upscaling is used.
+The logo comes unaltered from the Letterspace brand kit
+(`Branespace_Letterspace_Logo_Kit_v1`, 10 November 2026). `public/brand/` holds
+the horizontal logo from the kit's `Branespace_Horizontal_Refinements`, whose
+first letter is the gradient "b", for dark and light pages, and the standalone
+gradient symbol, as SVG; the favicons and touch icon are the kit's own. Kit
+paths and SHA-256 hashes are recorded in `public/brand/asset-provenance.json`.
 
 The founder and office WebP images are unchanged from v3. The social preview
-was refreshed from the v4 source-derived browser layout.
+was recaptured on 11 November 2026 from the current hero, with the new logo, in
+a 1440 × 756 dark-theme browser window scaled to 1200 × 630.
 
 ## Earlier assets retained
 
