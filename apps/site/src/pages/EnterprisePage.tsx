@@ -14,8 +14,8 @@ const FOUNDER = {
 
 // Current source capabilities; release support remains separately qualified.
 const HERO_FACTS = [
-  'Founder-led engagements',
-  'On your network or in your cloud',
+  'Merge AI with your enterprise and teams',
+  'On your network or cloud & your operations',
   'Your own private and secure database',
   'AGPLv3 core, tailored commercial licensing',
 ];
@@ -94,7 +94,7 @@ const SERVICES: {
   {
     id: 'discovery',
     icon: 'orbit',
-    title: 'Discovery, architecture & R&D',
+    title: 'Discovery & Deployments',
     copy: 'Explore a new AI use case or plan a deployment around your databases, identity and security requirements. Test your assumptions before you commit.',
     examples: ['Deployment architecture', 'Data & security assessment', 'Feasibility experiments', 'Fit & gap assessment'],
   },
@@ -153,7 +153,7 @@ function DeploymentMap() {
         <div class="bs-enterprise-map__partner">
           <span class="bs-enterprise-map__symbol" aria-hidden="true"><Icon name="blueprint" /></span>
           <strong>Support</strong>
-          <span>Architecture, integration, R&D</span>
+          <span>Architecture, integration, Custom R&D, merging with your existing software</span>
         </div>
       </div>
     </div>
@@ -341,7 +341,7 @@ export function EnterprisePage() {
       <section class="bs-enterprise-hero" aria-labelledby="bs-enterprise-title">
         <div class="bs-enterprise-hero__copy">
           <h1 id="bs-enterprise-title">Unlock economic value <span>with modular intelligence.</span></h1>
-          <p class="bs-enterprise-lead">Integrate branespace into your organization as needed. Use our modular architecture to connect the intelligence stack to your current systems or implement a new solution. Our technical guidance, custom engineering, and ongoing support ensure your requirements become a functional system.</p>
+          <p class="bs-enterprise-lead">Integrate branespace into your organization as needed. Use our modular architecture to connect the intelligence stack to your current systems or redesign the way you operate entirely. Our technical guidance, custom engineering, and ongoing support ensure your requirements become a functional system.</p>
           <div class="bs-enterprise-actions">
             <a class="bs-enterprise-button" href="#contact">Discuss your project <Icon name="arrow" /></a>
             <a class="bs-enterprise-text-link" href="#engagements">Explore the services</a>
@@ -428,7 +428,7 @@ export function EnterprisePage() {
         <div class="bs-enterprise-licensing__copy">
           <h2 id="licensing-title">Open-source direction. <span>Clear release boundaries.</span></h2>
           <p>All of branespace is licensed under AGPL-3.0-only.</p>
-          <p>Work we do for your organization comes under separate commercial software terms. Professional services are optional and quoted individually, and we share the details after an intro call.</p>
+          <p>Work we do for your organization comes under separate commercial software terms that suit your needs. Professional services are optional and quoted individually, and we share the details after an intro call.</p>
           <a class="bs-enterprise-text-link" href={licensingUrl} target="_blank" rel="noreferrer">Read the licensing policy <Icon name="external" /></a>
         </div>
         <LicenseMap />
