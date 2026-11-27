@@ -40,6 +40,10 @@ export const conversationWorkspace: DocPage = {
       type: 'paragraph',
       text: 'Use the conversation composer with a saved Basic Inference, Agent, or Router profile. You can prepare more work while a turn is running and follow its activity without repeatedly switching between open views.',
     },
+    {
+      type: 'links',
+      items: [{ label: 'Open an app’s document chat', href: '/agent-in-apps', description: 'Ask for an edit in the document’s own conversation and review the preview in the editor.' }],
+    },
     { type: 'heading', level: 2, text: 'Paste files and images', id: 'clipboard' },
     {
       type: 'list',
@@ -53,6 +57,15 @@ export const conversationWorkspace: DocPage = {
     {
       type: 'paragraph',
       text: 'Plain text keeps normal paste behavior. When the clipboard contains actual files together with filenames or URLs, the file payload takes precedence. A copied path or image URL alone is text, not a file upload; use the attachment picker if the browser does not expose the copied file. Import failures remain visible for review.',
+    },
+    { type: 'heading', level: 2, text: 'Preview a local file or ask the model to inspect it', id: 'file-inspection' },
+    {
+      type: 'paragraph',
+      text: 'To see a file here, ask the Agent to show it and approve the local read when prompted. A folder listing supplies names. If the review offers Allow all for this request, it covers listing and local reads within the displayed folder for this prompt. Edits and sending a file to a model each need separate approval. Once the exact file is attached, a compatible plugin can show it locally beside a CRM result.',
+    },
+    {
+      type: 'paragraph',
+      text: 'To have a model describe an image, identify the file you want inspected. Use a profile with image input and Text and files. Review which file and model will be involved before sharing. If the turn offers Set up file inspection, open it, save the profile with Text and files, review its permissions, then submit your request again.',
     },
     { type: 'heading', level: 2, text: 'Queue the next prompt', id: 'prompt-queue' },
     {
@@ -79,6 +92,10 @@ export const conversationWorkspace: DocPage = {
       title: 'An uncertain acknowledgement is not a new request',
       text: 'If the queue reports that its acknowledgement was not received, inspect the current queue. While that request remains pending in the composer, Send checks the same request identity. Do not submit another copy merely because the first result has not appeared.',
     },
+    {
+      type: 'paragraph',
+      text: 'If an approval expires, expand the turn and check which actions completed. Use prompt again restores eligible text to the composer for you to review and send. If the turn included attachments, use Copy prompt text to composer and select the files you still intend to share. Resume queue lets other eligible prompts proceed.',
+    },
     { type: 'heading', level: 2, text: 'Steer a supported running job', id: 'steering' },
     {
       type: 'paragraph',
@@ -100,7 +117,7 @@ export const conversationWorkspace: DocPage = {
         ['An integer total', 'Reported input plus output tokens for the turn’s model calls. For an agentic job, the total aggregates its recorded child calls rather than counting only the final answer.'],
         ['A total followed by +', 'Some calls have missing counts. The displayed number includes only reported tokens and is a lower bound.'],
         ['Tokens so far', 'The running turn’s currently recorded usage. It can grow as more model calls settle.'],
-        ['Tokens unavailable', 'Counts were not reported or could not be read. This is not a claim that the turn used zero tokens.'],
+        ['No token badge', 'The provider supplied no numeric total for this turn. Expand activity for any available per-call details.'],
       ],
     },
     {
@@ -110,7 +127,7 @@ export const conversationWorkspace: DocPage = {
     { type: 'heading', level: 2, text: 'Approvals and desktop alerts', id: 'alerts' },
     {
       type: 'paragraph',
-      text: 'Open conversation views keep their title and approval indicators updated while another view is selected. An approval badge means the conversation needs attention: open it and review the exact request. A tool being selected in a profile does not eliminate operation-specific approval.',
+      text: 'A conversation tab shows activity while its prompt is being submitted or started. An approval badge identifies the conversation waiting for you. Open it to review the request, its scope and the response deadline.',
     },
     {
       type: 'list',
@@ -127,6 +144,15 @@ export const conversationWorkspace: DocPage = {
       tone: 'info',
       title: 'Keep the Shell page running',
       text: 'Desktop alerts require a supported browser in a secure context, such as HTTPS or localhost. They contain generic status text, not conversation content. Browser throttling, system notification settings and Do Not Disturb can delay or suppress delivery. This is not background push after the page closes, and enabling alerts does not replay every historical completion.',
+    },
+    { type: 'heading', level: 2, text: 'Find an issue after a turn', id: 'operational-status' },
+    {
+      type: 'paragraph',
+      text: 'Expand the turn activity to see which calls completed or were waiting for approval. Open System → Operational status for unresolved issues and the available recovery actions. Dismissing an issue hides that revision in this browser. The menu indicator clears when the last issue needing attention is dismissed or resolved. Show dismissed lets you inspect it again.',
+    },
+    {
+      type: 'paragraph',
+      text: 'The Notification Center keeps a separate inbox. Reading or dismissing a notification does not approve or repeat the underlying operation. If an outcome is unconfirmed, inspect its activity and the service’s current state before choosing whether to submit again.',
     },
     { type: 'heading', level: 2, text: 'Mathematical notation', id: 'math' },
     {
@@ -183,7 +209,7 @@ export const scheduledTasks: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'Open the Scheduled view from the Shell’s view menu. The first-party Local Scheduler is included in current onboarding. If no scheduling provider is available, install and activate a compatible scheduling plugin through System → Settings → Plugins Manager. A saved executable profile is also required.',
+      text: 'Open Scheduled from the Shell’s view menu. Current onboarding includes Local Scheduler. If no scheduling provider is available, install and activate a compatible plugin in System → Settings → Plugins.',
     },
     { type: 'heading', level: 2, text: 'Create a task', id: 'create' },
     {

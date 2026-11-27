@@ -23,7 +23,7 @@ export const pluginUpdates: DocPage = {
       items: [
         'Review the exact installed-to-new versions and the planned lifecycle actions, then confirm the batch.',
         'Let the batch apply and verify each operation. The supervised Shell reconnects if the runtime change requires it.',
-        'When the batch settles, continue into the combined Finish update setup review for the verified updates.',
+        'When the updates finish, open Review update changes to check the settings, profiles and permissions affected by this batch.',
       ],
     },
     {
@@ -43,24 +43,37 @@ export const pluginUpdates: DocPage = {
       type: 'paragraph',
       text: 'If a command is rejected, its result is uncertain, or a reviewed release changes during the batch, remaining updates stop. Completed changes stay applied. Inspect the offered recovery details before reviewing another batch. Reloading the page does not replay mutations or resume unfinished update commands.',
     },
-    { type: 'heading', level: 2, text: 'Finish update setup', id: 'finish-setup' },
+    { type: 'heading', level: 2, text: 'When an update prepares the database', id: 'database-preparation' },
     {
       type: 'paragraph',
-      text: 'One setup dialog covers the selected updates and dependent profiles and services. Already-current items are skipped. It reuses the existing connection, module, profile and permission dialogs rather than asking you to complete a separate wizard for each plugin.',
+      text: 'Some plugins need to prepare their record tables before activation. On a supervised personal installation, the update shows the current phase and, when the database reports a total, the number of completed steps. An accepted migration can take as long as the database needs. The current step may stay on screen while a long statement finishes.',
+    },
+    {
+      type: 'table', columns: ['What happened', 'What to do'], rows: [
+        ['You want to pause', 'Choose Stop update. The current database step finishes at a safe boundary. Later plugins in this batch also stop.'],
+        ['The browser or Core restarted', 'Reopen the update in the same paired browser. If you need a fresh browser, open the retained update from the local desktop launcher. Check status reads the existing operation. Choose Resume update when offered to continue from verified progress.'],
+        ['Preparation finished', 'Choose Reload to verify activation or Retry runtime verification when offered. If the release is installed and inactive, open its activation review. Continue updates applies the remaining reviewed items after verification.'],
+        ['The plugin or database changed', 'Open the current plugin and review the change again. Previously completed updates stay applied.'],
+      ],
+    },
+    { type: 'heading', level: 2, text: 'Review update changes', id: 'finish-setup' },
+    {
+      type: 'paragraph',
+      text: 'The combined review lists the affected module settings, connections, profiles, routing destinations and indexes. Each row shows what would change. Current items are marked, and previously revoked access stays unchecked.',
     },
     {
       type: 'list',
       ordered: true,
       items: [
-        'Select the next required item and use its primary action: Review connection, Review module settings, Review saved profile or Review permissions.',
-        'Inspect the changes and save or authorize only what you intend to use. Tool selection changes and permission changes are separate; saving an updated selection is not approval for new access.',
-        'Use Back to setup when the review is complete. Setup checks that owner’s current state again; merely opening or closing a dialog does not mark it ready.',
-        'Continue until the checked settings and permissions are current. Later leaves the remaining work available through Plugins → Resume update setup.',
+        'Review the selected rows and their recipients. Deselect any change you do not want. Review individually opens the underlying setup dialogs when you need to choose a different tool, destination or setting.',
+        'Choose Approve selected changes. The progress bar and current item stay visible as you scroll. Stop after current item lets the active change settle and leaves the remaining work for later.',
+        'If updating a tool reveals new permissions, review the newly displayed access before approving it. A removed tool, changed access or missing destination can require your choice.',
+        'Choose Done after the selected changes finish. To return to pending items later, use Resume update setup in Plugins.',
       ],
     },
     {
       type: 'paragraph',
-      text: 'Routing profiles also depend on their saved destination profiles, including destinations supplied by plugins that were not themselves updated. A complete review follows those dependencies without special rules for named providers. Router access and destination access remain separate; a text-only destination needs its Text scope, and selected-file use needs the corresponding file scope.',
+      text: 'A routing profile has its own review row. You can approve its updated destination revisions and the listed routing permissions in the same review. Destination updates are applied first. The router keeps the order, descriptions and fallback you chose. Each destination still has its own permissions.',
     },
     {
       type: 'paragraph',
@@ -88,7 +101,7 @@ export const pluginUpdates: DocPage = {
       type: 'table',
       columns: ['What you see', 'Next step'],
       rows: [
-        ['Profile tools changed', 'Review the saved selection and its differences, save the intended tools, then review the resulting permissions.'],
+        ['Profile tools changed', 'Open Review update changes. Compare the saved tool with its current definition on the same provider and account. Select a replacement when the old tool is gone.'],
         ['Routing profile needs review', 'Check the router and the saved destination revisions, then review each affected destination’s access.'],
         ['Related records unavailable', 'Inspect the small related-item status control. A temporary read failure alone does not require reindexing.'],
         ['A submitted operation has an unknown outcome', 'Inspect its existing status and recovery details. Do not resend it merely to clear the warning.'],

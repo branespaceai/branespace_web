@@ -59,6 +59,8 @@ export const sdkToday: DocPage = {
         ['plugin.json', 'A closed, inert vocabulary for identity, entrypoints, capabilities, types, projections, streams, migrations, settings, and runtime artifacts.'],
         ['register(context)', 'A host-supplied registration protocol for runtime providers and exact contract sidecars.'],
         ['Capability packages', 'Versioned semantic and schema commitments owned by a contract steward.'],
+        ['Workspace Agent SDK', 'A bridge v6 workspace declares tools for its own document conversation. Its handlers describe the draft and stage proposed changes for the user to apply.'],
+        ['Conversation file preview', 'A bridge v7 contextual view reads one saved file version for a compatible particle.'],
         ['Lifecycle CLI', 'Explicit source inspection, install, enable, preflight, activation, settings, permissions, and runtime inspection.'],
         ['Skill resources', 'The skills manifest field and ordinary runtime_artifacts package portable instructions and supporting files through the existing plugin lifecycle.'],
         ['Contextual feedback', 'Core retains generic assessment facts; relevance providers receive scoped reads and own the ranking formula.'],
@@ -145,7 +147,7 @@ branespace.plugin_api.runtime.connection_authorization_v1`,
     },
     {
       type: 'paragraph',
-      text: 'The host supplies Run-bound tool handles and releases validated results only through those handles. Plugin code cannot create approvals, change the saved tool selection, infer a risk downgrade from MCP annotations, or use this API as an arbitrary capability dispatcher. Remembered MCP approval is an explicit user choice for an exact tool, connection, and conversation or Profile. OAuth refresh and uncertain-effect reconciliation retain their independent host-owned state machines. Explicit per-turn response construction reuses the existing public-text operator package; operators receive only the transient candidate, and the host alone publishes the admitted text and content-free provenance. Installation never selects a response filter automatically.',
+      text: 'The host supplies Run-bound tool handles and releases validated results through them. It checks any request-scoped approval against the reviewed tool or connection tool set and the active prompt. Durable conversation or Profile approvals cover the exact tool and connection. OAuth refresh and uncertain-effect reconciliation have separate host-owned state. Response operators receive a transient candidate, and the host publishes admitted text. Installing an operator leaves response filter selection to the user.',
     },
     {
       type: 'table',
@@ -186,6 +188,11 @@ branespace.plugin_api.runtime.connection_authorization_v1`,
           label: 'Build an application plugin',
           href: '/frontend-extensions',
           description: 'Declare records, host-owned presentations, and a sandboxed application view.',
+        },
+        {
+          label: 'Connect an editor to the Agent',
+          href: '/workspace-agent-sdk',
+          description: 'Declare live document tools, handle a revision change and keep Apply and Save in your editor.',
         },
         {
           label: 'Publish a generic operator',
@@ -287,6 +294,10 @@ export const manifestReference: DocPage = {
         ['Provider', 'References the stewarded package and declares a matching runtime sidecar for its handler.'],
         ['Caller or operation host', 'Selects an exact compatible provider and independently supplies policy authority.'],
       ],
+    },
+    {
+      type: 'links',
+      items: [{ label: 'Declare a workspace app’s Agent tools', href: '/workspace-agent-sdk#manifest', description: 'Reference your two same-release contract packages from view_types.agent_access.' }],
     },
   ],
 };
@@ -452,9 +463,9 @@ normalized = normalize_tool_arguments_json('{count: 3,}', max_bytes=4096)
     {
       type: 'code',
       language: 'python',
-      code: `from branespace.plugin_api.contracts.tools.image_generate_v2 import (...)
-from branespace.plugin_api.contracts.tools.web_search_v1 import (...)
-from branespace.plugin_api.runtime.provider_failure_v1 import (...)`,
+      code: `from branespace.plugin_api.contracts.tools.image_generate_v2 import ImageGenerationRequest
+from branespace.plugin_api.contracts.tools.web_search_v1 import WebSearchRequest
+from branespace.plugin_api.runtime.provider_failure_v1 import CapabilityProviderFailure`,
     },
     {
       type: 'paragraph',
@@ -582,7 +593,7 @@ branespace plugin-settings replace com.example.provider.my_text_transform \
 export const frontendExtensions: DocPage = {
   slug: 'frontend-extensions',
   title: 'Application plugins and sandboxed views',
-  summary: 'Declare canonical record types, host-owned CRUD presentations, and verified application-view assets.',
+  summary: 'Declare record views, workspace editors with Agent tools, and read-only previews for files in a conversation.',
   availability: 'source',
   blocks: [
     {
@@ -597,7 +608,7 @@ export const frontendExtensions: DocPage = {
       rows: [
         ['domain_record_types', 'Closed record schema plus stable/version brane, relation, event, display, reference, and semantic-field identities.'],
         ['domain_record_presentations', 'Inert create, read, update, and delete form declarations rendered and controlled by the trusted host.'],
-        ['view_types', 'One verified local classic-JavaScript asset, optional CSS, and exact same-manifest record-access claims for a sandboxed application view.'],
+        ['view_types', 'A packaged classic-JavaScript entry and optional CSS for each sandboxed view. Workspace views can also declare file actions, workers and live Agent access.'],
         ['domain_record_authority', 'Selects one canonical authority mode. Omission is Core-local; explicit modes may also be plugin-local or external when their specialized contracts are available.'],
       ],
     },
@@ -633,9 +644,9 @@ export const frontendExtensions: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'A frontend-only application may use empty entrypoints only when runtime_artifacts is exactly the asset set selected by view_types. View assets are verified local UTF-8 classic JavaScript (up to 4 MiB) and optional CSS (up to 1 MiB), not a remote module URL. A mixed plugin can also have a Python runtime, capabilities, construction operators, or relevance providers; those are independent contributions. A web entrypoint or plugin type does not make a view a Construction History operator.',
+      text: 'A frontend-only application can use empty entrypoints and list its declared view assets and resources in runtime_artifacts. The host verifies packaged classic JavaScript and optional CSS. A mixed plugin can also contribute a Python runtime, capability providers, construction operators or relevance providers.',
     },
-    { type: 'heading', level: 2, text: 'Fixed host bridge', id: 'sandbox-view-bridge' },
+    { type: 'heading', level: 2, text: 'Record-view bridge', id: 'sandbox-view-bridge' },
     {
       type: 'code',
       language: 'text',
@@ -661,6 +672,59 @@ domain_records.present_delete`,
       title: 'Consent reduces authority; it is not process isolation',
       text: 'Record-access views require the host’s scoped in-memory consent, bound to the exact plugin release, declaration, assets and record scopes. Close, refresh, drift, disablement or revocation tears down that access. The captured-result profile described below has a separate automatic-presentation rule. The opaque sandbox and child CSP reduce ambient authority, but current source does not claim confidentiality from malicious code, main-thread availability or an OS sandbox. Install only reviewed views for sensitive records.',
     },
+    { type: 'heading', level: 2, text: 'Workspace files and workers', id: 'workspace-files' },
+    {
+      type: 'paragraph',
+      text: 'Use workspace placement and bridge_version 5 for a file-based editor. Bridge v6 retains the same file and worker APIs and adds Agent document handlers. The host supplies window.braneView. Declare just the file actions your editor uses in file_access.',
+    },
+    {
+      type: 'table', columns: ['Declaration', 'App API and ownership'],
+      rows: [
+        ['file_access', 'files.open() returns a user-selected Blob. files.save() and files.export() take a snapshot. Each disk write requires a trusted Shell action. files.release(target) forgets a previous destination.'],
+        ['resources', 'Package each named data or worker resource in runtime_artifacts. Use readAsset(resourceId) to read a verified data resource.'],
+        ['worker_access', 'Declare true and name a worker resource to use createWorker(resourceId). The worker belongs to the mounted app.'],
+        ['agent_access (v6)', 'Name a describe and a propose contract owned by the release. Open conversation creates or reopens a chat owned by this app window and document.'],
+      ],
+    },
+    {
+      type: 'links',
+      items: [{ label: 'Workspace Agent SDK', href: '/workspace-agent-sdk', description: 'Register the current draft, let the editor validate proposals and implement a human-controlled preview.' }],
+    },
+    { type: 'heading', level: 2, text: 'Preview a saved conversation file', id: 'file-previews' },
+    {
+      type: 'paragraph',
+      text: 'For a read-only file particle, declare a contextual view with bridge_version 7. Its subject_access identifies one file format. Package the script as a runtime artifact. The following example matches a Shumbark scene.',
+    },
+    {
+      type: 'code',
+      language: 'json',
+      code: `{
+  "view_type_id": "shumbark.scene.preview.v1",
+  "title": "3D scene",
+  "description": "Explore a saved Shumbark scene.",
+  "bridge_version": 7,
+  "placement": "contextual",
+  "script_path": "web/shumbark-preview.js",
+  "record_access": [],
+  "operation_access": [],
+  "subject_access": [{
+    "kind": "file_version",
+    "media_type": "application/vnd.branespace.shumbark",
+    "extensions": [".shumbark"],
+    "magic": "SHUMBARK",
+    "max_bytes": 16777216
+  }]
+}`,
+    },
+    {
+      type: 'code',
+      language: 'javascript',
+      code: 'const { name, mediaType, sizeBytes, sha256, capturedAt, blob } = await window.braneView.request("context.read");',
+    },
+    {
+      type: 'paragraph',
+      text: 'Use a nonempty printable ASCII byte prefix for magic and a size limit of up to 16 MiB. The host checks the installed renderer, conversation ownership, saved version, suffix, size and prefix. A specific stored media type must agree. Generic binary files can qualify through the other checks. Two matching renderers prevent automatic opening. The frame receives the Blob and metadata for that version. Model sharing needs separate approval.',
+    },
     { type: 'heading', level: 2, text: 'Captured tool-result views', id: 'captured-results' },
     {
       type: 'paragraph',
@@ -672,7 +736,7 @@ domain_records.present_delete`,
     },
     {
       type: 'paragraph',
-      text: 'Keep source identity separate from arbitrary settings revisions. An ordinary Core-local module settings save does not invalidate a captured snapshot; an actual source selection cannot retarget it to another dataset. Renderer release, successful capture provenance and current source authority remain checked. Supported host appearance updates carry theme values only and do not grant access or recreate a view merely because the theme changes.',
+      text: 'A compatible renderer update from the same installation can present older results automatically when the view type and read-only result contract still match. The host checks the original successful capture and current source authority. Changing a module setting cannot retarget the snapshot to another dataset. A new theme updates the mounted view in place.',
     },
     { type: 'heading', level: 2, text: 'Canonical authority is singular', id: 'record-authority' },
     {

@@ -5,6 +5,7 @@ export interface DocLink {
   href: string;
   description: string;
   external?: boolean;
+  download?: string;
 }
 
 export type DocBlock =

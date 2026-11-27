@@ -10,7 +10,7 @@ export const relevanceFederation: DocPage = {
       type: 'note',
       tone: 'info',
       title: 'Personal workflow boundary',
-      text: 'Current conversation relevance is a personal workflow. Managed Memory/Relevance and managed search/streaming extensions are deferred. Core storage selection changes canonical persistence; it does not move a provider-private index, authorize embedding disclosure or turn a remote record service into the managed Core.',
+      text: 'Conversation relevance is available in personal Core. Local Vector stores its conversation projection in the selected Core database. Embedding-model access has its own permission. Managed Memory and Relevance remain outside the first managed profile.',
     },
     {
       type: 'code',
@@ -41,24 +41,24 @@ export const relevanceFederation: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'The active message route uses one cached embedding per immutable message. Every retained eligible message in the open conversation, including newly submitted input, contributes to retrieval across other active conversations. There is no English stop-word list, length-based importance factor, or recent-conversation cutoff. Archived and deleted sources are excluded.',
+      text: 'The active message route indexes eligible text from conversations and reuses compatible stored vectors. It considers the eligible focus messages in the open conversation, including newly submitted input. Archived and deleted sources are excluded from retrieval.',
     },
     {
       type: 'paragraph',
-      text: 'The local vector provider uses an exact scan for small corpora and HNSW nominations for larger ones. It unions nominations from every focus vector and ranks each candidate by its maximum cosine against the complete focus. The winning message supplies the anchor. HNSW is approximate; the whole operation is not an exact all-pairs O(log N) search. Up to 256 ranked results are exposed in bounded pages.',
+      text: 'Local Vector selects the strongest lexical TF-IDF cosine and embedding cosine across the conversation independently. When both sides have lexical features, the score is 0.7 times lexical similarity plus 0.3 times embedding similarity. If lexical features are missing, only the dense contribution remains, normalized for the available features. The strongest dense match supplies the context anchor.',
     },
     {
       type: 'table',
       columns: ['Control', 'Effect in message relevance'],
       rows: [
         ['Thumbs up / down', 'Raise or lower this particle’s priority in this conversation.'],
-        ['Slight / Normal / Strong', 'Shift priority by 0.5 / 1 / 1.5 times the population standard deviation of the neutral candidate cosine scores.'],
+        ['Slight / Normal / Strong', 'Shift priority by 0.5 / 1 / 1.5 times the population standard deviation of neutral candidate scores.'],
         ['Clear', 'Withdraw the current assessment while retaining its durable history.'],
       ],
     },
     {
       type: 'paragraph',
-      text: 'Sigma is measured before votes and pagination. Positively assessed eligible targets may re-enter ranking without changing sigma; zero variance uses assessments to break score ties. Raw cosine remains separate from adjusted priority. Votes replace the previous assessment rather than accumulating, survive refreshes, and never restore deleted, archived, unauthorized or outdated material.',
+      text: 'Sigma is measured before votes and pagination. Positive feedback can bring eligible targets back into ranking. When scores have zero variance, assessments break ties. Votes replace the previous assessment, survive refreshes and change priority independently of the underlying match score.',
     },
     {
       type: 'paragraph',
@@ -66,7 +66,7 @@ export const relevanceFederation: DocPage = {
     },
     {
       type: 'note', tone: 'info', title: 'R&D setup and limits',
-      text: 'Onboarding activates Core Conversations and Local Vector Relevance and initializes the selected embedding target. System → Settings → Permissions controls the exact Conversation relevance and Host-managed semantic indexing scopes; model embedding authority remains separate. Cached queries reuse indexed message vectors. Indexing and refresh run in the background. Each text item must fit 32,768 characters, 64 KiB of UTF-8 text, and the chosen model’s input limit; oversized input is reported unavailable.',
+      text: 'Onboarding activates Core Conversations and Local Vector Relevance and initializes the embedding target. Under System → Settings → Permissions, check Conversation relevance and Host-managed semantic indexing. The chosen model needs separate embedding authority. Background indexing reuses compatible vectors and reports text that exceeds the source or model limits.',
     },
     { type: 'heading', level: 2, text: 'Stable contract', id: 'relevance-contract' },
     {
@@ -211,7 +211,7 @@ export const semanticRelevance: DocPage = {
       type: 'table',
       columns: ['Record authority', 'Valid placement and custody'],
       rows: [
-        ['core_local', 'host_local_projection. Core supplies bounded canonical material and owns the durable maintenance Job; the selected provider owns the algorithm and private index.'],
+        ['core_local', 'host_local_projection. Core supplies bounded canonical material and owns the maintenance Job. The selected provider owns its ranking algorithm. Local Vector uses scoped projection storage in the selected database.'],
         ['plugin_local_provider', 'Host-local projection or a same-release, connectionless authority_local_provider. The public record contract exists, but a general external runtime registration path is not yet exposed.'],
         ['external_provider', 'A same-release authority_local_provider using the exact authority connection. The remote authority keeps canonical records, embeddings, index, maintenance, and ranking beside the data.'],
         ['any mode', 'not_participating explicitly opts that authority out; there is no route fallback.'],
@@ -309,7 +309,7 @@ context.declare_relevance_provider_runtime(
     },
     {
       type: 'paragraph',
-      text: 'For Local Vector, the neutral pool is the union of up to 512 eligible nominations per focus message, or all eligible candidates under the exact-scan profile. Each candidate receives its maximum cosine against the complete focus. Priority adds direction × strength × population_sigma / 2, with sigma measured before feedback and pagination. Positively assessed eligible targets can re-enter without changing sigma; zero variance uses assessments to break ties. Claims retain raw score, adjusted priority and the winning context_match separately.',
+      text: 'The bounded exact recipe scores the eligible candidates. A native recipe nominates candidates by vector distance and adds lexical candidates before hybrid scoring. Feedback adjusts priority by direction × strength × population_sigma / 2. Claims record the underlying score, priority and winning context_match separately.',
     },
     { type: 'heading', level: 2, text: 'Register an external authority-local provider', id: 'authority-local-relevance-provider' },
     {
@@ -350,14 +350,14 @@ context.declare_relevance_authority_local_readiness(
       type: 'paragraph',
       text: 'Ordinary writes may atomically enqueue identity-only derived work, but they never synchronously perform embedding or indexing. Installation, activation, runtime load, Shell rendering, and queries do not start maintenance; queries do not mutate it. Tombstones, permission loss, disablement, authority switches, and facet drift immediately fence claims even when projection cleanup lags. An uncertain model effect remains unresolved and is not blindly retried.',
     },
-    { type: 'heading', level: 2, text: 'HNSW is an implementation choice', id: 'relevance-hnsw' },
+    { type: 'heading', level: 2, text: 'Conversation embedding storage and indexes', id: 'relevance-hnsw' },
     {
       type: 'paragraph',
-      text: 'Branespace does not globally mandate HNSW. Local Vector performs exact cosine scan through 4,096 source items and uses pinned USearch HNSW to nominate candidates from 4,097 through 1,000,000. Exact cosine determines raw similarity; contextual feedback adjusts final priority. These implementation bounds do not establish million-item performance. Current CRM and ERP Supabase examples keep vector work beside their authority and use their own pgvector/HNSW generations. Thresholds, models, dimensions and algorithms belong to providers.',
+      text: 'For conversation text, the current integration admits up to 4,096 eligible source items. A source can count multiple facets per message. Supported Oracle and PostgreSQL deployments can use a database-maintained HNSW index. Other admitted configurations use the bounded exact recipe. A selected native recipe requires its original index to be available.',
     },
     {
       type: 'paragraph',
-      text: 'Local Vector’s process-local HNSW cache is rebuilt from its private SQLite projection after restart. Compatible successor generations copy the index and update changed vectors. Periodic bounded storage consolidation preserves vector bytes and tombstone watermarks without model calls. Interrupted copying before model dispatch can be abandoned; uncertain dispatched embedding effects retain the existing recovery quarantine. Ordinary prompts do not require re-embedding the complete retained conversation.',
+      text: 'On Oracle, the table name starts with MESSAGE_EMBEDDINGS_ and includes the model, vector width and a space identifier. Setup or offline maintenance prepares one table per configured conversation space. Oracle updates its index as rows change. A published generation identifies the source versions eligible for search. Incremental updates and migration to the stable table preserve compatible vectors without model calls. Private Memory has a separate storage contract.',
     },
     { type: 'heading', level: 2, text: 'Validate at the public boundary', id: 'relevance-validation' },
     {

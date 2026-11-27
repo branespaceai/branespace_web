@@ -15,7 +15,7 @@ export const security: DocPage = {
         ['Secrets', 'Store references, not values, in Branespace settings. Keep values out of prompts, URLs, logs, fixtures, snapshots, and evidence.'],
         ['Models', 'Provider selection is a data-egress decision. Send only the minimum content required.'],
         ['MCP tools', 'Source, client, catalog, tool, model, and connection bindings remain exact. Remote descriptions, annotations, and results cannot grant authority or lower risk.'],
-        ['Remembered approvals', 'An explicit choice covers one exact MCP tool and connection in a conversation or selected Profile. Revocation blocks new admission; it cannot undo a call already admitted.'],
+        ['Remembered approvals', 'A request approval ends with the current prompt and covers the displayed tool or listed tools on one connection. A saved conversation or Profile approval covers one exact MCP tool and connection. Revoking it prevents future use.'],
         ['OAuth', 'Credentials stay in the OS vault; settings carry references. Metadata discovery and service authorization require separate reviews. Refresh and local reconciliation never authorize automatic replay of an uncertain external effect.'],
         ['Relevance', 'Query content and derived query vectors are separate sensitive disclosures. Routes, destinations, egress, and grants remain exact; scores are not universal confidence.'],
         ['Skills', 'Enabled skill instructions may be disclosed to the selected model under Run authority. Importing or reading scripts does not execute them; allowed-tools metadata grants no tool or credential access.'],
@@ -58,7 +58,7 @@ export const security: DocPage = {
         {
           label: 'MCP and OAuth setup and recovery',
           href: '/mcp-tools-oauth',
-          description: 'Follow client registration, the two Connect reviews, approval scopes, and outcome inspection.',
+          description: 'Follow client setup, sign-in, tool approval scopes and outcome inspection.',
         },
       ],
     },
@@ -154,6 +154,8 @@ export const privacy: DocPage = {
         'Managed resources remain private to their authorized principal. Team membership and a shared database do not reveal another person’s conversations. Service, database and backup operators remain trusted infrastructure custodians.',
         'Joining a managed context does not copy personal conversations or attachments into it. Importing a file and disclosing it to a model are separate authorized operations.',
         'Cloud model providers receive the exact request content sent to them; genuinely local providers can keep that path local.',
+        'An app window and document have their own conversation. Review the recipients before sharing its draft. The app can stage changes for you to apply. A conversation that used the draft retains the recipients approved for its history.',
+        'A verified file-preview plugin can receive the exact saved version of a matching file already in the conversation. Sending the same file to a model requires separate approval.',
         'Every Construction History operator reveal is a disclosure and requires current authority before invocation.',
         'MCP sends the admitted arguments to the selected service. Tool definitions and validated results may also be disclosed to the selected model within its Run. Signing in alone does not authorize those disclosures.',
         'Response filters run after model and Memory processing. They control final conversation publication and cannot undo earlier disclosures; the original Run response and Memory facts remain unchanged.',
@@ -171,6 +173,10 @@ export const privacy: DocPage = {
     {
       type: 'paragraph',
       text: 'A privacy claim is only as strong as the selected providers, host configuration, operating-system boundary, and exact data sent. Branespace does not market “local-first” as a substitute for reviewing those choices.',
+    },
+    {
+      type: 'links',
+      items: [{ label: 'Review app and chat sharing', href: '/agent-in-apps#sharing', description: 'See who can receive a draft and what happens when a later turn introduces another recipient.' }],
     },
   ],
 };

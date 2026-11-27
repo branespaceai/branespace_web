@@ -54,9 +54,9 @@ export function DocBlockView(props: DocBlockViewProps) {
       return (
         <div class="link-card-grid">
           <For each={block.items}>{(item) => (
-            item.external ? (
-              <a class="link-card" href={item.href} rel="noreferrer">
-                <strong><span>{item.label}</span><Icon name="arrow-up-right" /></strong>
+            item.external || item.download ? (
+              <a class="link-card" href={item.href} download={item.download} rel="noreferrer">
+                <strong><span>{item.label}</span><Icon name={item.download ? 'file' : 'arrow-up-right'} /></strong>
                 <span class="link-card-description">{item.description}</span>
               </a>
             ) : (

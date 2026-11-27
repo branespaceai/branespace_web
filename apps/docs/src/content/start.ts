@@ -27,7 +27,7 @@ export const overview: DocPage = {
         ['Relation', 'A typed link between two branes.'],
         ['Event', 'A permanent record that something happened. Events are the source of truth.'],
         ['Capability', 'Something a plugin or agent can do. It’s registered with the kernel and governed by permissions.'],
-        ['Projection', 'A view built from events, such as a search index, summary, layout or embedding. It can always be rebuilt.'],
+        ['Projection', 'A derived view of retained source data, such as a search index or summary. Its owner manages how it is refreshed or rebuilt.'],
         ['Plugin', 'A replaceable module that provides real behavior through the kernel’s contracts.'],
       ],
     },
@@ -78,6 +78,11 @@ export const overview: DocPage = {
           description: 'Paste files, queue prompts, check activity, turn on alerts and restart.',
         },
         {
+          label: 'Work with the Agent in an app',
+          href: '/agent-in-apps',
+          description: 'Ask for changes to an open document and preview them in the editor.',
+        },
+        {
           label: 'Schedule a task',
           href: '/scheduled-tasks',
           description: 'Pick instructions, a profile, a time and how conversations are reused.',
@@ -110,7 +115,7 @@ export const statusAndSupport: DocPage = {
   blocks: [
     {
       type: 'paragraph',
-      text: 'branespace runs on macOS, Linux and Windows. Install it with the script for your system or with your package manager; the package is called branespace everywhere.',
+      text: 'The source preview includes work for macOS, Linux and Windows. Start with the source instructions for development. For a packaged build, use the installation instructions and platform requirements supplied with that release.',
     },
     { type: 'heading', level: 2, text: 'At a glance' },
     {
@@ -119,8 +124,8 @@ export const statusAndSupport: DocPage = {
       rows: [
         ['Personal use', 'Works offline with a local identity and SQLite. You choose the models, agents, tools and plugins for each profile.'],
         ['Operating systems', 'macOS, Linux and Windows.'],
-        ['Installation', 'Install scripts for macOS, Linux and Windows, plus Homebrew, Chocolatey, APT and DNF.'],
-        ['Plugins', 'Hundreds of plugins, plus an open SDK for building your own.'],
+        ['Installation', 'Source checkout for development. Installer and package-manager availability depends on the release and platform.'],
+        ['Plugins', 'Browse the releases available from your configured sources. The SDK describes how to build your own.'],
         ['Databases', 'SQLite by default, or PostgreSQL, Oracle, SQL Server or MySQL.'],
         ['Team deployments', 'Private conversations, model runs, attachments and queues, with sign-in run by your administrator. Tools, computer use, Memory, related messages, channels and schedules are personal features for now.'],
         ['Identity', 'braneID is optional. Personal use needs no account; team deployments use accounts that the administrator creates.'],
@@ -150,21 +155,21 @@ export const statusAndSupport: DocPage = {
 export const sourceInstallation: DocPage = {
   slug: 'source-installation',
   title: 'Install branespace',
-  summary: 'Install with a script or a package manager, or build from source for development.',
+  summary: 'Build a personal instance from source and see which installer formats the project prepares.',
   availability: 'source',
   blocks: [
     {
       type: 'paragraph',
-      text: 'branespace is published as a package called branespace on every channel. Choose the one that suits your system.',
+      text: 'The steps below run the source preview. The table describes formats used by the packaging project. For a packaged install, use the coordinates and verification instructions supplied for that release. A successful staging build alone does not publish a package.',
     },
     // TODO(launch): add the exact install command for each channel once the script URLs, tap name and repository URLs are final.
     {
       type: 'table',
-      columns: ['Channel', 'How it works'],
+      columns: ['Packaging format', 'Purpose'],
       rows: [
         ['Install script (macOS and Linux)', 'A small bootstrap script that picks the right release for your system and verifies it before installing.'],
         ['PowerShell (Windows)', 'The same installer for Windows, including the Windows runtime and service setup.'],
-        ['Homebrew', 'Installs from the branespace tap, which we maintain.'],
+        ['Homebrew', 'Installs a packaged build using the tap supplied with that release.'],
         ['Chocolatey', 'A Chocolatey package built from the same release files.'],
         ['APT and DNF', 'Signed repositories with .deb and .rpm packages.'],
       ],
@@ -172,7 +177,7 @@ export const sourceInstallation: DocPage = {
     { type: 'heading', level: 2, text: 'Build from source' },
     {
       type: 'paragraph',
-      text: 'For development, you can run branespace straight from a checkout of its source. You’ll need macOS or Linux and CPython 3.14 (>=3.14,<3.15). Use a fresh home for this, and keep it separate from any home with real data.',
+      text: 'These commands use a macOS or Linux shell and CPython 3.14 (>=3.14,<3.15). Start from a source checkout and give the preview its own temporary home.',
     },
     { type: 'heading', level: 3, text: 'Create a disposable home' },
     {
@@ -341,7 +346,7 @@ export const coreStorage: DocPage = {
       type: 'note',
       tone: 'info',
       title: 'Three separate storage choices',
-      text: 'Your Core database holds the event history and Core’s own records. Each plugin can choose where its own data lives, which is its Data Authority. Files, plugin-private stores and passwords in your OS vault are kept separately again. So moving Core to a remote database doesn’t move everything in your home, and it doesn’t turn it into a shared team service.',
+      text: 'The selected Core database holds events, Core-local plugin records and the Local Vector conversation-search projection. For example, Simple CRM in Core-local mode keeps accounts as typed records there. A plugin can also use a separately selected data authority. File bytes and OS-vault credentials have their own storage. Selecting a remote database for personal Core does not create a managed team service.',
     },
     { type: 'heading', level: 2, text: 'Supported databases', id: 'engines' },
     {

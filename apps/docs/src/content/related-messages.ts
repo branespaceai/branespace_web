@@ -10,7 +10,7 @@ export const relatedMessages: DocPage = {
       type: 'note',
       tone: 'info',
       title: 'Personal relevance and particles',
-      text: 'The workflows on this page apply to personal Core. Managed Memory/Relevance, contextual feedback and tool-result presentation are not enabled by the first managed profile. Selecting a remote personal Core database is separate from selecting a relevance provider, its private index and embedding destination.',
+      text: 'These workflows apply to personal Core. The Local Vector relevance plugin stores the conversation-search projection in the selected instance database. You choose the embedding provider and review the text it may receive separately.',
     },
     {
       type: 'paragraph',
@@ -50,24 +50,37 @@ export const relatedMessages: DocPage = {
     },
     {
       type: 'paragraph',
+      text: 'When two or more interactive cards are visible, drag the six-dot grip beside Card size onto another card to change their order. You can also select the two grips in turn or focus a grip and use the arrow keys. The browser remembers the order for this conversation. Your chart filter, selected tab and 3D view stay in place.',
+    },
+    {
+      type: 'paragraph',
       text: 'Eligible captured-result mini-apps open automatically using their verified installed assets. To require a click for one particle, choose Revoke automatic view from its options menu. This closes the frame and saves a browser-local preference for that particle; it then uses the explicit Allow and open interactive view action. This preference is not a durable permission grant and does not automatically apply in another browser.',
     },
     {
       type: 'paragraph',
-      text: 'A captured result is historical: filtering its chart or table does not change source records or rerun the query. Record-editing views have a different permission path and still require their own host review before writes. Automatic captured-result presentation does not grant general access to CRM records, tools or connections.',
+      text: 'In a Simple CRM card, Chart groups the captured rows. Table shows their fields. Search filters that saved selection and opens the matching rows in Table. For older captures, names can come from the saved record revisions when available. Clear filters to return to the full selection. These actions make no changes to CRM records.',
     },
     {
       type: 'paragraph',
-      text: 'Ordinary module settings saves do not change the identity of a Core-local record dataset or invalidate a captured result just because settings were saved. Actual authority selection, source accessibility or installed view-release changes still matter. If a particle is missing, check the tool’s outcome, the installed view, source access and the relevance threshold rather than assuming that every settings edit requires reauthorization.',
+      text: 'The conversation shows each distinct captured result once. The same query can produce a new card if its result changes. A compatible update to the same installed plugin can display its own older results with the updated chart. Opening a card uses the saved result and its checked source.',
+    },
+    { type: 'heading', level: 2, text: 'Preview a file beside the conversation', id: 'file-previews' },
+    {
+      type: 'paragraph',
+      text: 'Attach the file to a submitted message or approve the Agent’s request to read it. When one installed preview matches the saved version, the first eligible card can open automatically. For a Shumbark scene, choose 3D to explore it or Text to switch back. Only one 3D file card is open at a time. Your choice is saved for that file version in this conversation and browser.',
+    },
+    {
+      type: 'paragraph',
+      text: 'The preview receives the saved file. It can open beside a CRM chart without reading other files or sending the scene to a model. To have a model inspect an image, request that separately and review the file and recipient.',
     },
     { type: 'heading', level: 2, text: 'How messages are selected', id: 'selection' },
     {
       type: 'paragraph',
-      text: 'The default Local Vector provider caches one compatible embedding per immutable message. It compares candidate vectors with the whole conversation and uses each candidate’s highest cosine similarity as its raw score. The matching message in the current conversation supplies the anchor. Short messages and greetings remain eligible; there are no language-specific stop words, length-based importance factors, or recent-conversation cutoffs.',
+      text: 'Local Vector combines shared words and phrases with embedding similarity. It considers the eligible text throughout the open conversation. The strongest embedding match identifies which message a result relates to. Archived conversations drop out of related results.',
     },
     {
       type: 'paragraph',
-      text: 'Small corpora use an exact scan. For larger corpora, HNSW finds candidate neighbors for every focus message, and the provider reranks their union against the complete focus. HNSW is approximate; it does not calculate every pair of vectors in O(log N). Ranking is performed before the Shell’s limit of 256 results and pages of up to 24.',
+      text: 'The provider searches its bounded index in the selected database. Oracle and PostgreSQL can use an admitted native vector index to find candidates. The provider scores those candidates together with lexical matches before the Shell displays them.',
     },
     { type: 'heading', level: 2, text: 'Tell the system what is useful', id: 'feedback' },
     {
@@ -92,16 +105,16 @@ export const relatedMessages: DocPage = {
     {
       type: 'code',
       language: 'text',
-      code: `raw cosine = maximum similarity to any message in the current conversation
+      code: `base score = combined lexical and embedding similarity
 sigma = population standard deviation of the neutral candidate scores
-priority = raw cosine + direction × strength × sigma / 2
+priority = base score + direction × strength × sigma / 2
 
 direction: -1 (down) or +1 (up)
 strength: 1 (Slight), 2 (Normal), 3 (Strong)`,
     },
     {
       type: 'paragraph',
-      text: 'The neutral candidate pool is measured before votes and pagination. With HNSW, this is the union of its nominations, not just the visible cards. Eligible positively assessed targets may re-enter ranking without changing sigma. When sigma is zero, assessments break score ties. The raw cosine stays separate from priority; positive feedback cannot restore an archived, deleted, unauthorized, or outdated target.',
+      text: 'Votes change the order in which eligible results appear. The provider measures score variation across the neutral candidates before voting or pagination. With equal scores, feedback breaks ties. Archived, deleted and inaccessible items stay out of the results.',
     },
     {
       type: 'paragraph',
@@ -113,7 +126,7 @@ strength: 1 (Slight), 2 (Normal), 3 (Strong)`,
       ordered: true,
       items: [
         'Use matching development Core and Local Vector plugin sources. Fresh onboarding activates the inert Core Conversations source and Local Vector Relevance, and initializes the relevance embedding target from your selection. Existing provider settings are preserved.',
-        'For an existing home, check those plugins in System → Settings → Plugins Manager and review Local Vector Relevance’s embedding_target settings. Choose the actual model.embed provider and model you intend to use.',
+        'For an existing home, check the plugins in System → Settings → Plugins and review Local Vector Relevance’s embedding target. Choose the model.embed provider and model you intend to use.',
         'With a conversation open, go to System → Settings → Permissions. Review the Core Conversations route under Conversation relevance and its separate Host-managed semantic indexing scope. The selected embedding provider also requires its exact model embedding authority.',
         'Return to the conversation. Authorized background indexing catches up with the eligible corpus, and related messages refresh asynchronously after prompts and source changes.',
       ],
@@ -139,14 +152,14 @@ strength: 1 (Slight), 2 (Normal), 3 (Strong)`,
       items: [
         'Keep two active conversations with related material. Open a conversation containing several topics and inspect matches to an older topic as well as the latest one.',
         'Submit a new prompt and watch the background refresh. Previously loaded cards become stale while their replacement is being checked.',
-        'Vote on a particle, change its strength, reload, and clear it. Observe priority changes rather than expecting the raw cosine to change.',
+        'Vote on a particle, change its strength, reload, and clear it. Compare its priority with the underlying match score.',
         'Archive the particle’s source conversation and confirm its messages disappear. Restore it and allow indexing to catch up before checking again.',
       ],
     },
     { type: 'heading', level: 2, text: 'Plugin updates and existing vectors', id: 'index-updates' },
     {
       type: 'paragraph',
-      text: 'An ordinary plugin update does not automatically require embedding every record again. Existing vectors remain reusable when their owner verifies compatible embedding semantics and provenance. A changed model revision, dimension, preprocessing or indexing recipe can require a new generation and an explicit rebuild. Newly added or archived records are handled through normal background catch-up; a temporary read failure alone is not evidence that vectors need rebuilding.',
+      text: 'A generation identifies which source versions belong in a published search result. Adding or archiving a conversation updates membership and reuses compatible vectors. On Oracle, each configured conversation embedding space has a stable table and database-maintained index. Normal chat does not create tables. Changing the embedding model or dimensions can require an explicitly reviewed rebuild.',
     },
     { type: 'heading', level: 2, text: 'If related messages are unavailable', id: 'troubleshooting' },
     {
@@ -161,7 +174,7 @@ strength: 1 (Slight), 2 (Normal), 3 (Strong)`,
         ['Related records unavailable', 'Open the information button and refresh the affected read when available. This does not by itself require reindexing or a new permission grant.'],
         ['Reindexing needed', 'Review the affected indexes and the owner’s reason. Start a rebuild only when the current embedding or index generation is incompatible.'],
         ['Permission or provider unavailable', 'Inspect the exact query, indexing, and model grants, provider settings, and runtime state. A saved API key alone is insufficient.'],
-        ['Oversized message', 'Each text item must fit 32,768 characters, 64 KiB of UTF-8 text, and the chosen model’s input limit. Oversized material is reported unavailable rather than silently truncated. Image-only retrieval is outside this text path.'],
+        ['Oversized message', 'Text must fit the source and embedding model input limits. The provider reports oversized material as unavailable. This search covers text.'],
         ['Authorize this profile before sending', 'Review the Agent Profile’s current required grants. Its model, Memory and context permissions are separate from relevance permissions.'],
         ['An old answer still looks wrong', 'Stored answers retain their original text. Submit a fresh turn to test updated Agent behavior; a source update does not rewrite conversation history.'],
       ],
@@ -169,6 +182,7 @@ strength: 1 (Slight), 2 (Normal), 3 (Strong)`,
     {
       type: 'links',
       items: [
+        { label: 'Local file inspection', href: '/conversation-workspace#file-inspection', description: 'Preview a file or share one selected image for model inspection.' },
         { label: 'Provider-neutral relevance', href: '/relevance', description: 'Read the authority, coverage, score and presentation contracts.' },
         { label: 'Build a relevance provider', href: '/semantic-relevance#focus-and-feedback', description: 'Use bounded focus and feedback reads, with provider-owned interpretation.' },
         { label: 'Profiles and Memory', href: '/agent-profiles#profile-memory', description: 'Manage Memory collection, embeddings and Agent roles independently.' },

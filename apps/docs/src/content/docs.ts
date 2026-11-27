@@ -1,4 +1,7 @@
 import { agentProfilesAndTools } from './agent-use';
+import { agentInApps } from './agent-in-apps';
+import { workspaceAgentSdk } from './workspace-agent-sdk';
+import { workspaceAgentExample } from './workspace-agent-example';
 import { conversationWorkspace, scheduledTasks } from './conversation-workflows';
 import { routingProfiles } from './routing-profiles';
 import { pluginUpdates } from './plugin-updates';
@@ -36,12 +39,12 @@ export const DOC_GROUPS: readonly DocGroup[] = [
   },
   {
     title: 'Use branespace',
-    description: 'Conversations, scheduled tasks, profiles, routers, tools, skills and related messages.',
-    items: [conversationWorkspace, scheduledTasks, agentProfilesAndTools, routingProfiles, pluginUpdates, mcpToolsAndOAuth, skillsAsPlugins, relatedMessages],
+    description: 'Conversations, working with the Agent in apps, scheduled tasks, profiles, tools and skills.',
+    items: [conversationWorkspace, agentInApps, scheduledTasks, agentProfilesAndTools, routingProfiles, pluginUpdates, mcpToolsAndOAuth, skillsAsPlugins, relatedMessages],
   },
   {
     title: 'Build plugins',
-    description: 'Manifests, contracts, providers, the plugin lifecycle and sandboxed app views.',
+    description: 'Manifests, contracts, providers, sandboxed workspace apps and the Agent SDK.',
     items: [
       sdkToday,
       pluginAnatomy,
@@ -49,6 +52,8 @@ export const DOC_GROUPS: readonly DocGroup[] = [
       runtimeProviders,
       pluginLifecycle,
       frontendExtensions,
+      workspaceAgentSdk,
+      workspaceAgentExample,
     ],
   },
   {

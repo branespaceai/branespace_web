@@ -45,7 +45,7 @@ export const routingProfiles: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'Accurate descriptions matter. A profile name is not evidence that its model can search, generate images or access files. Classification quality depends on the chosen model and descriptions; Core checks the selected identity and permissions, not whether the model’s choice is semantically ideal. The router can choose a different destination for a follow-up while remaining selected in the composer.',
+      text: 'Describe what each destination can do. For example, a forecast illustration needs both Web search and image generation. For a lasting personal detail, the first-party router prefers a compatible saved destination with Memory observation when available. That destination still needs its existing grants, and its Memory provider decides what to retain.',
     },
     { type: 'heading', level: 2, text: 'Review both permission layers', id: 'permissions' },
     {
@@ -54,18 +54,18 @@ export const routingProfiles: DocPage = {
       rows: [
         ['Router access', 'The routing disclosure and the explicitly selected classifier model. This does not authorize any destination.'],
         ['Destination profile permissions', 'Each destination’s model, conversation context, tools, Memory and computer access, as applicable. Review permissions opens that destination’s existing review.'],
-        ['Conversation content', 'Text and Text and selected files are distinct scopes. Review the scope needed for the messages you intend to send.'],
+        ['Conversation content', 'Text and selected files covers ordinary messages and messages with selected files. The review preselects it for a model reporting image input support. Text is the default when that support is absent or unknown. Review the scopes before allowing access.'],
         ['Operation approval', 'Any additional approval required for a particular tool or effect during execution. Saving a profile does not approve these operations.'],
       ],
     },
     {
       type: 'paragraph',
-      text: 'After completing a destination review, use Back to router to return to the main review; its destination status is checked again. Refresh routing review checks current readiness, but does not grant permissions or repair a missing provider or connection. Profile edits, changed module settings or updated tools can require another review of the saved destination revisions.',
+      text: 'Use Back to router after a destination review. Following a plugin update, Review update changes can renew affected destinations and the router together. If a destination was deleted, use Edit routing profile to choose its replacement. Refresh routing review checks the saved setup.',
     },
     { type: 'heading', level: 2, text: 'What the classifier receives', id: 'disclosure' },
     {
       type: 'paragraph',
-      text: 'Branespace Task Router receives bounded current-task text, authorized recent conversation text, candidate labels and descriptions, attachment media type and size, and an optional previous selection. It does not receive attachment contents, names or paths, destination configuration, credentials, learned Memory or raw tool transcripts. The previous selection is context, not an instruction to use the same destination again.',
+      text: 'The classifier receives the current task, authorized conversation context prepared under the router’s context strategy, and descriptions of the saved candidates. Candidate descriptions can say whether a destination can observe or recall Memory. Attachment metadata can include media type and size. File contents, paths, credentials and saved memories stay outside the routing request.',
     },
     { type: 'heading', level: 2, text: 'Uncertainty and failed routing', id: 'recovery' },
     {

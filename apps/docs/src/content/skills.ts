@@ -26,7 +26,7 @@ export const skillsAsPlugins: DocPage = {
       "type": "list",
       "ordered": true,
       "items": [
-        "Open System → Settings → Plugins Manager, then use the Skills section. New skill opens a SKILL.md editor with name, description, and workflow instructions.",
+        "Open System → Settings → Plugins, then select Skills. New skill opens a SKILL.md editor with name, description and workflow instructions.",
         "Import folder retains SKILL.md, scripts, references, and assets. A folder containing several independent skill folders becomes one plugin. Import SKILL.md imports instructions alone; unrelated repository files should be excluded.",
         "Open edits a managed skill plugin; Copy makes an independent local plugin. Editing one SKILL.md preserves other skills and supporting files. Saving creates a new version and activation.",
         "Disable the owning plugin in the normal Plugins inventory to remove its skills from future Runs. Re-enable and activate it there to restore availability. Managed instruction-only changes need no runtime restart."

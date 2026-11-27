@@ -10,7 +10,7 @@ export const agentProfilesAndTools: DocPage = {
       type: 'note',
       tone: 'info',
       title: 'Personal Agent profiles',
-      text: 'This guide covers personal Core. Managed service model profiles are a separate, bounded path: managed tools/computer actions, Memory/Relevance and routing are deferred from the first profile. The selected Core database does not itself enable or disable a plugin’s independent Memory store or grant model access.',
+      text: 'This guide covers personal Core. Managed service model profiles have their own access rules. Local Vector Memory keeps its collection in the selected Core database. The profile and its permissions determine which Memory and model providers can receive data.',
     },
     {
       type: 'paragraph',
@@ -43,8 +43,21 @@ export const agentProfilesAndTools: DocPage = {
       ],
     },
     {
+      type: 'links',
+      items: [{ label: 'Use the Agent in an app', href: '/agent-in-apps', description: 'Choose a tool-capable Agent to review and refine an unsaved document in its editor.' }],
+    },
+    {
       type: 'paragraph',
       text: 'Load available models or compatible capabilities before saving. Provider labels distinguish providers that expose the same model ID. “Make default” changes the default for Basic Inference or Agent. All Agent profiles share one default, including those with selected tools. Adding tools preserves the profile identity, creation history, existing selections and default, while current Runs retain their original configuration.',
+    },
+    { type: 'heading', level: 3, text: 'Model choice and reasoning effort', id: 'model-preferences' },
+    {
+      type: 'paragraph',
+      text: 'In Agent & model, fetch the models available on your connection or enter an exact model ID to check. For an app editor, choose a model that can use tools. For image inspection, use an image-input model and save Text and files. The wizard can suggest file input when the model reports support. Web search and image generation use separate roles.',
+    },
+    {
+      type: 'paragraph',
+      text: 'Where the provider offers Reasoning effort, set a default under Settings → Connections. To use a different level for one saved profile, open its details in Settings → Profiles, choose Reasoning effort and select Save reasoning effort. Use connection setting restores inheritance. The preference applies to new requests. Models that cannot use the selected level use their own default.',
     },
     {
       type: 'note',
@@ -68,7 +81,7 @@ export const agentProfilesAndTools: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'A collection holds learned memories shared by profiles that use the same Memory plugin and collection name. Use default to share the existing collection, choose another existing name, or enter a new name for a separate collection. Conversation history and related-message embeddings are separate. Changing the embedding target preserves the current index until an explicitly approved rebuild succeeds. Querying Memory and forgetting one exact item are provider-private manager operations; logical forget removes the item from active query, recall, and future revectorization, but is not physical or forensic erasure and does not prevent a later distinct observation from being learned.',
+      text: 'Profiles using the same Memory plugin and collection can recall the same retained facts. Choose a separate collection to keep them apart. A provider with observation enabled can retain lasting details from new turns. Earlier chats are not retrospectively processed when you enable Memory.',
     },
     {
       type: 'note',
@@ -78,6 +91,15 @@ export const agentProfilesAndTools: DocPage = {
     },
     {"type": "heading", "level": 2, "text": "Rebuild a Memory collection", "id": "rebuild-memory"},
     {"type": "list", "items": ["In Profiles → Memory collections, review the current index model and selected embedding model.", "To change the target, select a saved Embedding profile and click Use embedding profile for Memory. This updates that Memory plugin’s setting for all its collections; each existing index remains intact until its own rebuild succeeds. Merely creating an Embedding profile does not change Memory’s target.", "If a rebuild is needed, review the collection and target, then choose Approve and rebuild collection. Local providers and OpenAI/cloud providers use their existing saved connections. Cloud rebuilding sends this collection’s learned memories to the selected provider and may incur usage charges.", "That approval also authorizes the Memory plugin to use the exact selected embedding model. It creates one durable rebuild Job; individual batches do not require more clicks. Progress and cancellation remain available after reload, and Core can recover the Job after restart.", "The current index remains preserved until the replacement is complete. Cancel stops further batches; already transmitted data cannot be unsent. If a start response is interrupted, Check the previous start reuses its original request identity. Uncertain dispatched embedding batches are not automatically retried."]},
+    { type: 'heading', level: 3, text: 'Browse and forget saved memories', id: 'saved-memories' },
+    {
+      type: 'paragraph',
+      text: 'Open System → Modules → Local Vector Memory → Open Saved memories. Review access to the installed view if prompted. Search the table or page through it, newest first. Expand a group of identical entries on the page to inspect each copy. Forget asks you to confirm the specific revision before removing it from active recall. Private history can remain.',
+    },
+    {
+      type: 'paragraph',
+      text: 'When this plugin observes a recognized wording of a fact already active in the same collection, it keeps the first wording. Different people, owners and conflicting details can have separate entries. Similar wording alone does not authorize replacing a fact. If a new detail is missing, check which destination handled that turn and whether it had Memory observation enabled.',
+    },
     { type: 'heading', level: 2, text: 'Skills available to the Profile', id: 'profile-skills' },
     {
       type: 'paragraph',
@@ -102,6 +124,10 @@ export const agentProfilesAndTools: DocPage = {
       ],
     },
     { type: 'heading', level: 2, text: 'Image generation and Web search', id: 'native-agent-tools' },
+    {
+      type: 'paragraph',
+      text: 'In Tools & connections, choose a model for each tool you want. Suggestions come from the provider. For an unverified choice, Check and use model sends a real compatibility request with synthetic content and may incur a provider charge. You can cancel the choice or keep the tool off.',
+    },
     {
       type: 'paragraph',
       text: 'Current conversation-capable autonomous profiles can expose exact image.generate.v2 and web.search.v1 roles when Core has bound compatible providers. The Agent may choose those tools for the current submitted goal; earlier conversation, Memory, artifacts, and tool evidence are context only and cannot reactivate old work.',
@@ -135,7 +161,7 @@ export const agentProfilesAndTools: DocPage = {
       columns: ['Provider', 'Current source roles and boundary'],
       rows: [
         ['OpenAI', 'Inference, embeddings, image generation, and Web search through separately bound contracts. Credentials are connection secret references.'],
-        ['Ollama', 'Local-process inference and embeddings against an already-running compatible daemon and already-installed models. Branespace does not start Ollama or download models.'],
+        ['Ollama', 'Local inference and embeddings. Use an existing daemon and model, or review runtime installation and model downloads in personal onboarding on a supported host. Setup starts after your approval.'],
         ['Brave Search', 'Exact web.search.v1 service role through one configured API-key connection. It is independent of the selected inference provider.'],
       ],
     },
@@ -146,7 +172,7 @@ export const agentProfilesAndTools: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'At MCP call review, choose Allow once, Allow for this conversation, Remember for this Profile, or Deny. Remembered approval covers future arguments to the exact tool and connection within that scope; initial Run consent, current grants, readiness, and limits still apply. Inspect or revoke choices under Profile permissions → Remembered MCP approvals.',
+      text: 'Allow once covers the displayed call. When offered, Allow for this request covers the reviewed tool and source for this prompt. Allow all for this request covers the selected tools listed on one MCP connection, including any shown as able to make changes. Approval details contains the longer-lived conversation and profile choices. Review or revoke those choices under the profile’s remembered approvals.',
     },
     {
       type: 'paragraph',

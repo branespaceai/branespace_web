@@ -65,8 +65,8 @@ export const mcpToolsAndOAuth: DocPage = {
       items: [
         'Open System → Settings → Connections. The local MCP Connections, MCP Gateway, and Core Connection Authorization plugins must be activated and loaded for the corresponding setup paths. Source-development installations also need the inert Core Remote Tool Catalog Caller plugin activated before catalog discovery.',
         'Choose Add connection. Follow Service → Connection details → Review → Finish. Select the MCP service type and enter a name and Server URL. A Bearer value belongs in its credential field, never in endpoint settings, Profile text, or a prompt.',
-        'For OAuth, select MCP with OAuth and choose OAuth sign-in as authentication. The wizard saves the connection and source, then opens Sign-in and tools. Follow Sign in → Connection method → Tools. Choose Connect and review the sign-in steps. A compatible existing client skips registration; supported new services can register a public client here.',
-        'The single Connections grid holds accounts, providers and MCP servers. Use Setup to reopen sign-in and tools, or Details, Edit and Delete to manage a row. After sign-in, confirm the compatible gateway with Next; a sole gateway is preselected but is not saved automatically. The Tools step reads the current access review. Allow catalog access, discover tools, then choose Finish. Previous returns to an earlier step.',
+        'For OAuth, choose MCP with OAuth and OAuth sign-in. Save the connection, open Sign-in and tools, and choose Sign in. Once the account shows Signed in, choose Continue to tools. Review the connection method there if prompted, then discover and select tools.',
+        'Use Setup on the saved connection to return to Sign-in and tools. If its gateway choice needs confirmation, review it. In Tools, review catalog access and its recipient, discover the tools, then choose a Run Profile to select the tools you intend to use.',
       ],
     },
     {
@@ -83,7 +83,7 @@ export const mcpToolsAndOAuth: DocPage = {
       type: 'note',
       tone: 'info',
       title: 'Client identity is an explicit setup step',
-      text: "For a new OAuth server, choose Connect → Read sign-in settings. If multiple sign-in services are advertised, select the issuer for your account. Choose an advertised client identity method: public client metadata, native-client registration or a supplied public client ID. Review scopes and choose Review client setup → Confirm client setup. Then Continue to sign-in, choose a client or adapter when a choice is offered, review the lookup and browser ceremony, and authorize your account at the provider. Existing compatible clients skip creation. Client setup alone does not sign in or authorize tools.",
+      text: 'For a new OAuth server, choose Sign in and review the sign-in settings. If the service advertises multiple issuers, pick the one for your account. Review the offered public client identity and scopes, confirm the client setup when required, then continue to the provider to sign in. A compatible existing client can proceed directly to sign-in.',
     },
     {
       type: 'paragraph',
@@ -95,7 +95,7 @@ export const mcpToolsAndOAuth: DocPage = {
     },
     {
       type: 'paragraph',
-      text: "To change an existing custom connection’s issuer, client ID or scopes, open the Sign in step → Sign-in options → Change client setup. Review the replacement and sign in again. Registration history remains inspectable; credentials are never reused across issuer identities. A 401/403 does not silently broaden permissions or replay the current tool call.",
+      text: 'To change the issuer, client ID or scopes, open the Sign in step, expand Manage sign-in and choose Edit client settings. Review the replacement and sign in again. The existing registration history remains available. Changing issuers requires new credentials.',
     },
     {
       type: 'paragraph',
@@ -123,11 +123,11 @@ export const mcpToolsAndOAuth: DocPage = {
       type: 'note',
       tone: 'info',
       title: 'Sign-in needs attention',
-      text: 'Provider consent and a confirmed local credential are separate steps. Choose Check sign-in result to inspect and reconcile the saved attempt. If no usable result can be recovered, choose Sign in again to start a fresh reviewed attempt. The old authorization code is never replayed. Disconnect, manual status refresh and client configuration are under Sign-in options.',
+      text: 'If you return from the provider and the outcome is unclear, choose Check sign-in result. If Core cannot recover a usable credential, choose Sign in again. Refresh sign-in status beside the account badge reads the saved state. Open Manage sign-in for client settings or Disconnect.',
     },
     {
       type: 'paragraph',
-      text: 'For source-development updates, the opaque-token interoperability fix requires current Core and MCP Gateway 0.1.2. Replace and activate the gateway through its plugin lifecycle, then restart the development Core with the same home and catalog roots. A restart alone keeps the previous saved plugin copy. Existing uncertain sign-ins are preserved; check recovery, then sign in again. Conversations do not need to be deleted.',
+      text: 'For a source installation, update the installed MCP Gateway through the plugin manager. If a previous sign-in attempt shows an uncertain result, check that attempt before starting another. Your existing conversations can stay in place.',
     },
     {
       type: 'heading',
@@ -139,10 +139,10 @@ export const mcpToolsAndOAuth: DocPage = {
       type: 'list',
       ordered: true,
       items: [
-        'Open Connections → Setup → Sign-in and tools for the saved connection and choose Connect. Review any offered metadata-adapter selection; an adapter only normalizes public documents and cannot choose an issuer or grant access.',
+        'Open Connections → Setup → Sign-in and tools and choose Sign in. Review any metadata adapter offered for the service.',
         'The first approval permits bounded public metadata discovery only.',
         'The second review shows the verified service, client, requested scopes, destination, and optional refresh access. Approve it before opening the browser and completing sign-in.',
-        'Returning to Branespace refreshes local sign-in status automatically. Once Core confirms the local credential, the wizard advances to Connection method. Refreshing status only reads saved state; it never repeats sign-in or authorizes tools.',
+        'Returning to Branespace refreshes the local sign-in status. When it shows Signed in, choose Continue to tools and review the catalog recipient before allowing discovery.',
       ],
     },
     {
@@ -218,7 +218,15 @@ export const mcpToolsAndOAuth: DocPage = {
           'Only the exact reviewed call.',
         ],
         [
-          'Allow for this conversation',
+          'Allow for this request',
+          'When offered, this covers later arguments to the reviewed tool on this connection until the current prompt finishes.',
+        ],
+        [
+          'Allow all for this request',
+          'When offered, review the listed tools and their ability to change data. This covers those selected tools on this connection for this prompt.',
+        ],
+        [
+          'Always allow for this conversation',
           'Future arguments to this exact MCP tool and connection in this conversation and selected Profile.',
         ],
         [
@@ -233,11 +241,11 @@ export const mcpToolsAndOAuth: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'For example, five database updates through the same selected MCP tool can use one remembered approval. A different tool or connection needs its own decision. Initial Run consent, current grants, argument checks, OAuth readiness, and Run budgets still apply. Changed tool definitions, authority, model, connection, or provider identity require fresh consent.',
+      text: 'A grant for one tool covers later arguments only within its displayed scope. For a connection-wide request approval, check every listed tool, especially tools that can write. A new prompt needs its own request approval. Profile permissions, current tool definitions, OAuth status and Run limits still apply.',
     },
     {
       type: 'paragraph',
-      text: 'These are durable local choices. Inspect or revoke them in Profile permissions → Remembered MCP approvals, including records whose old binding is no longer available. Revocation prevents new admission; it cannot undo a call already admitted or alter past receipts.',
+      text: 'Conversation and Profile approvals persist. Inspect or revoke them in the profile’s Remembered approvals. Revocation takes effect for future calls. An expired prompt approval means the local review deadline passed. Check the turn activity and submit again if appropriate. Reauthorize OAuth when the connection itself reports a sign-in problem.',
     },
     {
       type: 'code',
