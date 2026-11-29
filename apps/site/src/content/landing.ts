@@ -22,3 +22,40 @@ export const SPACE_LABELS = [
   { id: 'conversations', name: 'Conversations', layer: 'persistent', description: 'The conversations that give your work context.' },
   { id: 'artifacts', name: 'Artifacts', layer: 'persistent', description: 'Files and outputs, connected to their origin and related work.' },
 ] as const;
+
+/** The "why" of branespace, in the founder's launch wording. One chapter per arrangement of the story stage;
+ *  ids match src/lib/storyStage.ts. */
+export const STORY_HEADING = { lead: 'Welcome to', accent: 'modular intelligence.' } as const;
+
+export const STORY_STEPS = [
+  { id: 'worlds', title: 'Today’s software is fragmented.', copy: 'On one side, you have non-AI software, SaaS, business apps, and databases scattered across orgs and users. On the other side, you have the modern AI paradigm and its assistants. Attempts to adopt and unify these two worlds are often messy or painfully slow.' },
+  { id: 'space', title: 'A single, unified experience.', copy: 'That’s what branespace wants to solve. Think of it as a universal, highly customizable AI-native assistant that gives you the modern agentic stack and replaces or merges with most legacy software.' },
+  { id: 'modular', title: 'Truly modular, down to the last component.', copy: 'From agents and harnesses to memory architectures, open/local or closed model providers, compute resources, tools, MCPs, channels, AI model routers, and full-blown applications. Everything is a plugin (branespace itself is an invisible, abstract kernel). You can configure and switch the entire intelligence stack at any time with a single-click profile system.' },
+  { id: 'compose', title: 'Composing software like building blocks.', copy: 'Built from the ground up around intelligence. AI is native to any module you install, and you can install as many plugins as you want and switch between them at any time without losing data. You can compose dashboards and fully working interfaces, like an interactive building-block GUI, using natural language.' },
+] as const;
+
+/** The twelve tiles of the story stage: everyday software on one side, the AI stack on the other. */
+export const STORY_TILES = [
+  { id: 'saas', label: 'SaaS' },
+  { id: 'crm', label: 'CRM' },
+  { id: 'apps', label: 'Business apps' },
+  { id: 'databases', label: 'Databases' },
+  { id: 'erp', label: 'ERP' },
+  { id: 'email', label: 'Email' },
+  { id: 'models', label: 'Models' },
+  { id: 'agents', label: 'Agents' },
+  { id: 'memory', label: 'Memory' },
+  { id: 'compute', label: 'Compute' },
+  { id: 'tools', label: 'Tools' },
+  { id: 'mcps', label: 'MCPs' },
+] as const;
+
+export const STORY_LABELS = {
+  software: 'Non-AI software',
+  ai: 'Modern AI',
+  space: 'One operating space',
+  kernel: 'kernel',
+  profile: 'Profile',
+  profiles: { local: 'Local', remote: 'Remote', combined: 'Combined' },
+  runsOn: { local: 'Local', remote: 'Remote' },
+} as const;

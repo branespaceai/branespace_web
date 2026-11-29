@@ -7,6 +7,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { ProductFilm } from '../components/ProductFilm';
 import { SpaceStack } from '../components/SpaceStack';
 import { AmbientMargins } from '../components/AmbientMargins';
+import { ModularStory } from '../components/ModularStory';
 import './HomePage.css';
 
 export interface HomePageProps { heroVideoUrl?: string; heroPosterUrl?: string; }
@@ -55,6 +56,8 @@ export function HomePage(props: HomePageProps) {
         </div>
       </div>
     </section>
+
+    <ModularStory />
 
     <section class="principle-section chapter" id="principle" aria-labelledby="principle-title">
       <div class="ambient-field principle-ambient" aria-hidden="true" />

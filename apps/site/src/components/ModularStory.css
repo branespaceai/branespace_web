@@ -1,0 +1,287 @@
+/* The "modular intelligence" story: a stage of twelve tiles beside four chapters of copy.
+   Tile geometry comes from src/lib/storyStage.ts as percentages of the stage width (cqw), so one set of numbers
+   serves every viewport. Colours are variables; the light theme at the end of this file only swaps them. */
+.story-section {
+  --story-ease: cubic-bezier(.22, .8, .2, 1);
+  --story-soft-line: rgba(141, 205, 227, .36);
+  --story-soft-bg: linear-gradient(150deg, #131c2e, #0c1420);
+  --story-soft-icon: #8dcde3;
+  --story-ai-line: rgba(182, 167, 251, .5);
+  --story-ai-bg: linear-gradient(150deg, #1e1a40, #13112b);
+  --story-ai-icon: #c9bcff;
+  --story-local-line: rgba(141, 205, 227, .62);
+  --story-local-bg: linear-gradient(150deg, #12263a, #0c1826);
+  --story-tile-text: #dfe5f3;
+  --story-tile-muted: #98a4bd;
+  --story-tile-shadow: 0 14px 34px #02040a8c;
+  --story-rail: #232d42;
+  --story-tab: #8f9bb4;
+  --story-tab-hover: #dfe5f3;
+  --story-tangle: #9aa3c4;
+  --story-space-fill: #0b0f1dcc;
+  --story-space-glow: #5b46c73d;
+  --story-space-edge: linear-gradient(120deg, rgba(178, 164, 255, .85), rgba(135, 217, 245, .7));
+  --story-link: rgba(182, 167, 251, .55);
+  --story-pulse: #e9e3ff;
+  --story-kernel-line: rgba(201, 188, 255, .55);
+  --story-kernel-text: #aab2d2;
+  --story-kernel-bg: #0a0e1b;
+  --story-skeleton: #cfd6ea;
+  --story-bar: #87d9f5;
+  --story-switch-active: #1a2036;
+}
+.story-ambient::before { background: radial-gradient(ellipse at 30% 48%, #4b3a9a26, transparent 46%), radial-gradient(ellipse at 74% 62%, #244d721f, transparent 42%); }
+
+.story-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  grid-template-areas: "stage head" "stage tabs" "stage panels";
+  column-gap: clamp(36px, 5vw, 80px);
+  align-items: start;
+}
+.story-grid h2 { grid-area: head; font-size: clamp(34px, 3.4vw, 52px); }
+.story-grid h2 span { white-space: nowrap; }
+
+/* Chapters: a plain index on a rail. The selected line is marked by the rail itself, not by a badge. */
+.story-tabs { grid-area: tabs; display: grid; margin-top: 34px; border-left: 1px solid var(--story-rail); }
+.story-tabs button {
+  position: relative; min-height: 48px; padding: 10px 0 10px 22px; border: 0; background: none;
+  color: var(--story-tab); font-size: 19px; line-height: 1.4; letter-spacing: -.015em; text-align: left;
+  transition: color .2s;
+}
+.story-tabs button::before {
+  content: ''; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 2px; border-radius: 2px;
+  background: linear-gradient(180deg, #b2a4ff, #87d9f5); opacity: 0; transform: scaleY(.35);
+  transition: opacity .25s, transform .4s var(--story-ease);
+}
+.story-tabs button:hover { color: var(--story-tab-hover); }
+.story-tabs button[aria-selected="true"] { color: var(--text); }
+.story-tabs button[aria-selected="true"]::before { opacity: 1; transform: none; }
+.story-tabs button:focus-visible { outline-offset: -2px; }
+
+/* Every chapter's copy shares one cell, so the column keeps the height of the longest and nothing jumps. */
+.story-panels { grid-area: panels; display: grid; margin-top: 26px; }
+.story-panel { grid-area: 1 / 1; visibility: hidden; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .45s var(--story-ease), visibility 0s .3s; }
+.story-panel.is-active { visibility: visible; opacity: 1; transform: none; transition-delay: .1s, .1s, 0s; }
+.story-panel p { max-width: 540px; margin: 0; color: var(--muted); font-size: 18px; line-height: 1.8; }
+
+/* Stage ------------------------------------------------------------------- */
+.story-stage {
+  grid-area: stage; align-self: center; position: relative; container-type: inline-size;
+  aspect-ratio: 100 / var(--stage-h, 64);
+  --story-font: clamp(11.5px, 1.85cqw, 14px);
+  --story-radius: clamp(9px, 1.7cqw, 14px);
+}
+.story-stage.is-compact { --story-font: clamp(10.5px, 3.3cqw, 13px); --story-radius: clamp(9px, 2.8cqw, 13px); }
+.story-art { position: absolute; inset: 0; }
+.story-box {
+  position: absolute; left: 0; top: 0;
+  width: calc(var(--w) * 1cqw); height: calc(var(--h) * 1cqw);
+  transform: translate(calc(var(--x) * 1cqw), calc(var(--y) * 1cqw));
+}
+
+/* Attempted integrations between the two worlds: crossing, and never quite steady. */
+.story-tangle { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: 0; transition: opacity .45s; }
+.story-tangle path {
+  fill: none; stroke: var(--story-tangle); stroke-width: 1.1; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  stroke-opacity: .5; animation: story-flicker 6.5s ease-in-out infinite; animation-delay: calc(var(--i) * -1.7s); animation-play-state: paused;
+}
+.story-stage[data-chapter="worlds"] .story-tangle { opacity: 1; transition-delay: .25s; }
+.story-stage.is-running[data-chapter="worlds"] .story-tangle path { animation-play-state: running; }
+@keyframes story-flicker { 0%, 100% { stroke-opacity: .55; } 38% { stroke-opacity: .14; } 62% { stroke-opacity: .7; } 80% { stroke-opacity: .22; } }
+
+/* The one operating space. Its edge borrows the logo's violet-to-cyan run. */
+.story-space { border-radius: clamp(14px, 3.2cqw, 26px); background: var(--story-space-fill); opacity: 0; scale: .95; }
+.story-space::before {
+  content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: var(--story-space-edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.story-space::after { content: ''; position: absolute; inset: -9% -6%; z-index: -1; background: radial-gradient(ellipse at 50% 50%, var(--story-space-glow), transparent 68%); }
+.story-stage:not([data-chapter="worlds"]) .story-space { opacity: 1; scale: 1; }
+
+/* Joined neighbours exchange context: a short link in every gap, and a signal crossing it now and then. */
+.story-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: 0; transition: opacity .3s; }
+.story-links line { stroke: var(--story-link); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.story-stage[data-chapter="space"] .story-links { opacity: 1; transition: opacity .5s .85s; }
+.story-pulse {
+  position: absolute; left: 0; top: 0; width: 1.1cqw; height: 1.1cqw; min-width: 6px; min-height: 6px; margin: -.55cqw 0 0 -.55cqw; border-radius: 50%;
+  background: radial-gradient(circle, var(--story-pulse) 0 34%, transparent 70%); opacity: 0;
+  translate: calc(var(--x1) * 1cqw) calc(var(--y1) * 1cqw);
+}
+.story-stage.is-running[data-chapter="space"] .story-pulse { animation: story-pulse 5.6s linear infinite; animation-delay: calc(1.2s + var(--i) * .83s); }
+@keyframes story-pulse {
+  0% { translate: calc(var(--x1) * 1cqw) calc(var(--y1) * 1cqw); opacity: 0; }
+  6%, 94% { opacity: 1; }
+  100% { translate: calc(var(--x2) * 1cqw) calc(var(--y2) * 1cqw); opacity: 0; }
+}
+
+.story-kernel { opacity: 0; transition: opacity .4s; }
+.story-kernel::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, transparent, var(--story-kernel-line) 16%, var(--story-kernel-line) 84%, transparent); }
+.story-kernel span {
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); padding: 0 1.1em; background: var(--story-kernel-bg);
+  color: var(--story-kernel-text); font-size: calc(var(--story-font) * .9); line-height: 1; letter-spacing: .06em;
+}
+.story-stage[data-chapter="modular"] .story-kernel { opacity: 1; transition-delay: .5s; }
+
+.story-caption { display: flex; align-items: center; justify-content: center; margin: 0; color: var(--subtle); font-size: calc(var(--story-font) * 1.04); line-height: 1.3; text-align: center; opacity: 0; transition: opacity .35s; }
+.story-stage[data-chapter="worlds"] :is(.story-caption.is-software, .story-caption.is-ai) { opacity: 1; transition-delay: .35s; }
+.story-stage[data-chapter="space"] .story-caption.is-space { opacity: 1; transition-delay: .6s; }
+
+/* A request in natural language: drawn, not written, so the illustration promises no particular sentence. */
+.story-prompt {
+  display: flex; align-items: center; gap: .9em; padding-inline: 1.2em; border: 1px solid var(--story-ai-line); border-radius: var(--story-radius);
+  background: var(--story-ai-bg); color: var(--story-ai-icon); font-size: var(--story-font); opacity: 0; scale: .96; transition: opacity .35s, scale .45s var(--story-ease);
+}
+.story-prompt .icon { width: 1.4em; height: 1.4em; }
+.story-prompt i { flex: 1; height: .5em; border-radius: 99px; background: linear-gradient(90deg, var(--story-skeleton), transparent); opacity: .5; transform-origin: left; transform: scaleX(0); transition: transform 0s .4s; }
+.story-stage[data-chapter="compose"] .story-prompt { opacity: 1; scale: 1; transition-delay: .1s; }
+.story-stage[data-chapter="compose"] .story-prompt i { transform: scaleX(.78); transition: transform 1s .3s cubic-bezier(.3, .1, .3, 1); }
+
+/* Tiles ------------------------------------------------------------------- */
+.story-tile { transform: translate(calc(var(--x) * 1cqw), calc(var(--y) * 1cqw)) rotate(calc(var(--r) * 1deg)); }
+.story-tile.is-software { --tile-line: var(--story-soft-line); --tile-bg: var(--story-soft-bg); --tile-icon: var(--story-soft-icon); }
+.story-tile.is-ai { --tile-line: var(--story-ai-line); --tile-bg: var(--story-ai-bg); --tile-icon: var(--story-ai-icon); }
+.story-tile.is-ai[data-mode="slot"][data-runs="local"] { --tile-line: var(--story-local-line); --tile-bg: var(--story-local-bg); --tile-icon: var(--story-soft-icon); }
+.story-stage:not(.is-seen) :is(.story-tile, .story-tangle, .story-caption) { opacity: 0; }
+.story-stage.is-ready :is(.story-tile, .story-space) {
+  transition: transform .95s var(--story-ease), width .95s var(--story-ease), height .95s var(--story-ease), opacity .6s, scale .8s var(--story-ease);
+  transition-delay: calc(var(--i, 0) * 26ms);
+}
+.story-tile__body {
+  position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; overflow: hidden;
+  border: 1px solid var(--tile-line); border-radius: var(--story-radius); background: var(--tile-bg); box-shadow: var(--story-tile-shadow);
+  color: var(--story-tile-text); transition: border-color .45s;
+}
+.story-stage.is-running[data-chapter="worlds"] .story-tile__body { animation: story-float 7s ease-in-out infinite; animation-delay: calc(var(--i) * -1.3s); }
+@keyframes story-float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-.9cqw) rotate(.8deg); } }
+
+.story-tile__head { display: flex; flex-direction: column; align-items: center; gap: .55em; min-width: 0; max-width: 100%; padding-inline: .45em; font-size: var(--story-font); font-weight: 500; line-height: 1.25; }
+.story-tile__head .icon { width: 1.55em; height: 1.55em; color: var(--tile-icon); transition: color .45s; }
+.story-tile__text { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.story-tile__label { text-align: center; text-wrap: balance; }
+.story-tile:not([data-mode="brick"]) .story-tile__label { white-space: nowrap; }
+.story-tile__runs { display: none; }
+/* The label snaps to its new place when a tile changes shape, so each chapter fades the labels in afresh.
+   One animation name per chapter is what restarts it. */
+.story-stage[data-chapter="worlds"] .story-tile__head { animation: story-head-a .5s .12s both; }
+.story-stage[data-chapter="space"] .story-tile__head { animation: story-head-b .5s .12s both; }
+.story-stage[data-chapter="modular"] .story-tile__head { animation: story-head-c .5s .12s both; }
+.story-stage[data-chapter="compose"] .story-tile__head { animation: story-head-d .5s .12s both; }
+@keyframes story-head-a { from { opacity: 0; } }
+@keyframes story-head-b { from { opacity: 0; } }
+@keyframes story-head-c { from { opacity: 0; } }
+@keyframes story-head-d { from { opacity: 0; } }
+
+/* Slot: one replaceable part of the stack, with where it currently runs. */
+.story-tile[data-mode="slot"] .story-tile__body { justify-content: flex-start; padding-inline: 2.3cqw; }
+.story-tile[data-mode="slot"] .story-tile__head { flex-direction: row; gap: 1.7cqw; padding-inline: 0; }
+.story-tile[data-mode="slot"] .story-tile__head .icon { width: 1.9em; height: 1.9em; }
+.story-tile[data-mode="slot"] .story-tile__text { align-items: flex-start; gap: .3em; }
+.story-tile[data-mode="slot"] .story-tile__label { color: var(--story-tile-muted); font-size: .9em; font-weight: 400; }
+.story-tile[data-mode="slot"] .story-tile__runs { display: grid; font-size: 1.08em; }
+.story-tile__runs > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: .5em; transition: opacity .3s, transform .45s var(--story-ease); transition-delay: calc((var(--i) - 6) * 45ms); }
+.story-tile__runs i { width: .55em; height: .55em; border-radius: 50%; border: 1.5px solid var(--tile-icon); }
+.story-tile__runs .is-local i { background: var(--tile-icon); }
+.story-tile[data-runs="local"] .story-tile__runs .is-remote { opacity: 0; transform: translateY(.8em); }
+.story-tile[data-runs="remote"] .story-tile__runs .is-local { opacity: 0; transform: translateY(-.8em); }
+
+/* Switching the profile re-seats every part of the stack. One animation name per profile restarts it. */
+.story-stage[data-profile="local"] .story-tile[data-mode="slot"] .story-tile__body { animation: story-plug-a .5s calc((var(--i) - 6) * 45ms) var(--story-ease); }
+.story-stage[data-profile="remote"] .story-tile[data-mode="slot"] .story-tile__body { animation: story-plug-b .5s calc((var(--i) - 6) * 45ms) var(--story-ease); }
+.story-stage[data-profile="combined"] .story-tile[data-mode="slot"] .story-tile__body { animation: story-plug-c .5s calc((var(--i) - 6) * 45ms) var(--story-ease); }
+@keyframes story-plug-a { 40% { transform: translateY(-.7cqw); } }
+@keyframes story-plug-b { 40% { transform: translateY(-.7cqw); } }
+@keyframes story-plug-c { 40% { transform: translateY(-.7cqw); } }
+
+/* Mini: still plugged in, out of the way. */
+.story-tile[data-mode="mini"] .story-tile__text { display: none; }
+.story-tile[data-mode="mini"] .story-tile__body { border-radius: calc(var(--story-radius) * .8); }
+
+/* Widget: an application contributing a live component to the composed interface. */
+.story-tile[data-mode="widget"] .story-tile__body { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 1.3cqw; padding: 1.6cqw 1.8cqw 1.8cqw; }
+.story-tile[data-mode="widget"] .story-tile__head { flex-direction: row; gap: .6em; padding-inline: 0; color: var(--story-tile-muted); font-size: calc(var(--story-font) * .96); }
+.story-tile[data-mode="widget"] .story-tile__head .icon { width: 1.3em; height: 1.3em; }
+.story-widget { display: none; flex: 1; min-height: 0; }
+.story-tile[data-mode="widget"] .story-widget { display: flex; animation: story-widget-in .55s .5s both; }
+@keyframes story-widget-in { from { opacity: 0; transform: translateY(8px); } }
+.story-widget i { display: block; }
+.story-widget.is-bars { align-items: flex-end; gap: 4%; }
+.story-widget.is-bars i { flex: 1; height: calc(var(--v) * 1%); border-radius: 3px 3px 0 0; background: linear-gradient(180deg, var(--story-bar), transparent 135%); opacity: .8; transform-origin: bottom; animation: story-grow .7s calc(.55s + var(--n) * 45ms) var(--story-ease) both; }
+@keyframes story-grow { from { transform: scaleY(0); } }
+.story-widget.is-table { flex-direction: column; gap: 9%; }
+.story-widget.is-table i { flex: 1; border-radius: 3px; opacity: .2; background: linear-gradient(90deg, var(--story-skeleton) 0 26%, transparent 26% 31%, var(--story-skeleton) 31% 62%, transparent 62% 67%, var(--story-skeleton) 67% 100%); }
+.story-widget.is-table i:first-child { opacity: .42; }
+.story-widget.is-list, .story-widget.is-run { flex-direction: column; justify-content: space-around; }
+.story-widget.is-list i, .story-widget.is-run i { position: relative; height: .5em; margin-left: 1.3em; width: calc(var(--v) * 1% - 1.3em); border-radius: 99px; background: var(--story-skeleton); opacity: .26; font-size: var(--story-font); }
+.story-widget.is-list i::before, .story-widget.is-run i::before { content: ''; position: absolute; left: -1.3em; top: 50%; width: .62em; height: .62em; border-radius: 50%; transform: translateY(-50%); background: var(--story-soft-icon); }
+.story-widget.is-run i { opacity: .3; }
+.story-widget.is-run i::before { background: var(--story-ai-icon); }
+.story-widget.is-run i:last-child::before { background: none; border: 1.5px solid var(--story-ai-icon); }
+.story-stage.is-running .story-widget.is-run i:last-child { animation: story-working 1.8s ease-in-out infinite; }
+@keyframes story-working { 50% { opacity: .62; } }
+
+/* Profile switch: the one real control on the stage. */
+.story-profiles { display: flex; align-items: center; justify-content: center; gap: 14px; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+.story-stage[data-chapter="modular"] .story-profiles { opacity: 1; visibility: visible; transition-delay: .4s, 0s; }
+.story-profiles__label { color: var(--subtle); font-size: 13px; }
+.story-profiles__options { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
+.story-profiles button { height: 34px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--subtle); font-size: 13px; transition: color .18s, background-color .18s; }
+.story-profiles button:hover { color: var(--text); }
+.story-profiles button[aria-checked="true"] { color: var(--text); background: var(--story-switch-active); }
+.story-profiles button:focus-visible { outline-offset: 2px; }
+
+/* The site's pause control freezes animations; one-shot arrivals must not freeze half-way in. */
+html[data-motion="paused"] :is(.story-tile__head, .story-tile[data-mode="slot"] .story-tile__body, .story-widget, .story-widget i) { animation: none !important; }
+
+@media (max-width: 1100px) {
+  .story-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "head" "stage" "tabs" "panels"; width: min(760px, var(--page)); }
+  .story-grid h2 { font-size: clamp(38px, 5.7vw, 58px); text-align: center; }
+  .story-grid h2 span { white-space: normal; }
+  .story-stage { margin-top: 44px; }
+  .story-tabs { margin-top: 40px; }
+  .story-panel p { max-width: none; }
+}
+@media (max-width: 760px) {
+  .story-grid h2 { font-size: clamp(36px, 6.9vw, 53px); }
+  .story-stage { margin-top: 34px; }
+  .story-tabs { margin-top: 30px; }
+  .story-tabs button { font-size: 17px; padding-left: 18px; }
+  .story-panels { margin-top: 22px; }
+  .story-panel p { font-size: 17px; }
+  .story-profiles button { height: 40px; }
+}
+
+/* Light theme ---------------------------------------------------------------
+   The same stage on paper: white tiles, inked edges. Only the variables change. */
+:root[data-theme="light"] .story-section {
+  --story-soft-line: #0b86ad66;
+  --story-soft-bg: linear-gradient(150deg, #ffffff, #f1f9fc);
+  --story-soft-icon: var(--cyan-ink);
+  --story-ai-line: #6c57eb73;
+  --story-ai-bg: linear-gradient(150deg, #ffffff, #f3f0ff);
+  --story-ai-icon: var(--accent-ink);
+  --story-local-line: #0b86ad99;
+  --story-local-bg: linear-gradient(150deg, #ffffff, #e9f6fb);
+  --story-tile-text: var(--ink-strong);
+  --story-tile-muted: var(--ink-soft);
+  --story-tile-shadow: 0 10px 26px #1016301a;
+  --story-rail: var(--line-strong);
+  --story-tab: var(--ink-soft);
+  --story-tab-hover: var(--text);
+  --story-tangle: #6f7a99;
+  --story-space-fill: #fbfaffd9;
+  --story-space-glow: #6c57eb24;
+  --story-space-edge: linear-gradient(120deg, #6c57ebb3, #0b86ad99);
+  --story-link: #6c57eb80;
+  --story-pulse: #5440d8;
+  --story-kernel-line: #6c57eb73;
+  --story-kernel-text: var(--ink-soft);
+  --story-kernel-bg: #fbfaff;
+  --story-skeleton: #59627c;
+  --story-bar: #0b86ad;
+  --story-switch-active: #eef0f8;
+}
+:root[data-theme="light"] .story-ambient::before { background: radial-gradient(ellipse at 30% 48%, #6c57eb12, transparent 46%), radial-gradient(ellipse at 74% 62%, #0b86ad0d, transparent 42%); }
+:root[data-theme="light"] .story-tabs button::before { background: linear-gradient(180deg, #6c57eb, #0b86ad); }

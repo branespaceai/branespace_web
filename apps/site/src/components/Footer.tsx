@@ -10,7 +10,7 @@ export function Footer() {
     <div class="footer-top">
       <div><A href="/" class="brand" end><BrandMark /></A></div>
       <nav class="footer-nav" aria-label="Footer navigation">
-        <A href="/#principle">Product</A><a href={`${SITE.registryOrigin}/plugins`}>Plugins</a>
+        <a href={`${SITE.registryOrigin}/plugins`}>Plugins</a>
         <A href="/enterprise">Enterprise</A><a href={`${SITE.docsOrigin}/`}>Docs</a>
         <a href={SITE.githubUrl} target="_blank" rel="noreferrer" aria-label="Source on GitHub"><Icon name="github" /></a>
       </nav>
