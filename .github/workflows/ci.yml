@@ -56,6 +56,9 @@ jobs:
       - name: Build all four applications without deployment
         run: npm run build
 
+      - name: Test the landing site
+        run: npm test --workspace @branespace/site
+
       - name: Verify Registry package fixtures
         run: npm run registry:verify:fixtures
 

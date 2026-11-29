@@ -67,6 +67,10 @@ export const conversationWorkspace: DocPage = {
       type: 'paragraph',
       text: 'To have a model describe an image, identify the file you want inspected. Use a profile with image input and Text and files. Review which file and model will be involved before sharing. If the turn offers Set up file inspection, open it, save the profile with Text and files, review its permissions, then submit your request again.',
     },
+    {
+      type: 'paragraph',
+      text: 'If you stop a turn during file review, wait for cancellation to be confirmed. That closes any outstanding review for the turn. Expand its activity to see any file reads or disclosures that already took place.',
+    },
     { type: 'heading', level: 2, text: 'Queue the next prompt', id: 'prompt-queue' },
     {
       type: 'paragraph',
@@ -95,6 +99,10 @@ export const conversationWorkspace: DocPage = {
     {
       type: 'paragraph',
       text: 'If an approval expires, expand the turn and check which actions completed. Use prompt again restores eligible text to the composer for you to review and send. If the turn included attachments, use Copy prompt text to composer and select the files you still intend to share. Resume queue lets other eligible prompts proceed.',
+    },
+    {
+      type: 'paragraph',
+      text: 'A turn can finish a tool action and then reach the profile’s context limit on its next model request. Check the completed steps in activity and inspect any resulting preview before deciding what to ask next.',
     },
     { type: 'heading', level: 2, text: 'Steer a supported running job', id: 'steering' },
     {
@@ -153,6 +161,11 @@ export const conversationWorkspace: DocPage = {
     {
       type: 'paragraph',
       text: 'The Notification Center keeps a separate inbox. Reading or dismissing a notification does not approve or repeat the underlying operation. If an outcome is unconfirmed, inspect its activity and the service’s current state before choosing whether to submit again.',
+    },
+    {
+      type: 'links', items: [
+        { label: 'Recover a paused Memory rebuild', href: '/agent-profiles#rebuild-recovery', description: 'Check an unconfirmed database step or cancel an unfinished embedding batch.' },
+      ],
     },
     { type: 'heading', level: 2, text: 'Mathematical notation', id: 'math' },
     {

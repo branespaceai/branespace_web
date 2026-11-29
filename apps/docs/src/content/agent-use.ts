@@ -89,8 +89,24 @@ export const agentProfilesAndTools: DocPage = {
       title: 'Embedding-generation mismatch recovery',
       text: 'Open System → Settings → Profiles and choose Memory collections from the category menu. Select the collection used by your Run profile and refresh its status. Compatible embeddings need no rebuild: retry your message. An unrelated provider code update preserves the stored vector identity when all declared embedding semantics match. A real model, revision, dimension or preprocessing change needs a rebuild; deleting conversations or inventing a new collection is unnecessary.',
     },
-    {"type": "heading", "level": 2, "text": "Rebuild a Memory collection", "id": "rebuild-memory"},
-    {"type": "list", "items": ["In Profiles → Memory collections, review the current index model and selected embedding model.", "To change the target, select a saved Embedding profile and click Use embedding profile for Memory. This updates that Memory plugin’s setting for all its collections; each existing index remains intact until its own rebuild succeeds. Merely creating an Embedding profile does not change Memory’s target.", "If a rebuild is needed, review the collection and target, then choose Approve and rebuild collection. Local providers and OpenAI/cloud providers use their existing saved connections. Cloud rebuilding sends this collection’s learned memories to the selected provider and may incur usage charges.", "That approval also authorizes the Memory plugin to use the exact selected embedding model. It creates one durable rebuild Job; individual batches do not require more clicks. Progress and cancellation remain available after reload, and Core can recover the Job after restart.", "The current index remains preserved until the replacement is complete. Cancel stops further batches; already transmitted data cannot be unsent. If a start response is interrupted, Check the previous start reuses its original request identity. Uncertain dispatched embedding batches are not automatically retried."]},
+    { type: 'heading', level: 2, text: 'Rebuild a Memory collection', id: 'rebuild-memory' },
+    {
+      type: 'list', ordered: true,
+      items: [
+        'In Profiles → Memory collections, review the current index and selected embedding model. To change the target, select a saved Embedding profile and choose Use embedding profile for Memory. The setting applies to all collections using that plugin. Each collection keeps its current index until its replacement is ready.',
+        'When the collection needs a rebuild, check the collection and recipient, then choose Approve and rebuild collection. This authorizes one job and its batches using the named model and saved connection. A cloud provider receives the learned memories in that collection and may charge for the work.',
+        'Return to Memory collections after a reload or restart and choose Refresh collection to see the saved progress. If starting the job was interrupted, choose Check the previous start to look up the original request.',
+      ],
+    },
+    { type: 'heading', level: 3, text: 'Recover an interrupted rebuild', id: 'rebuild-recovery' },
+    {
+      type: 'table', columns: ['What you see', 'What to do'],
+      rows: [
+        ['Paused (embedding outcome unconfirmed)', 'The model may already have processed a batch. Core pauses to avoid sending it twice. Choose Cancel rebuild to discard the unfinished index. Once cancellation finishes, review and approve a fresh rebuild if you still want one. It can send those memories again.'],
+        ['Waiting for verification', 'The database has yet to confirm the replacement table, its access permissions or its index. Choose Check again when offered. It inspects the existing database state. A confirmed step allows the rebuild to continue. If the check is inconclusive, the current index stays in use and you can check later or cancel.'],
+        ['Check recovery outcome', 'A previous verification request has an uncertain result. Use this action to inspect that request before deciding whether another check is needed.'],
+      ],
+    },
     { type: 'heading', level: 3, text: 'Browse and forget saved memories', id: 'saved-memories' },
     {
       type: 'paragraph',

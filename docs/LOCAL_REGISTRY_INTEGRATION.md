@@ -1,24 +1,137 @@
-# Local Registry Integration
+# Local Registry integration
 
-The local registry endpoint expected by a local branespace node is:
+On startup the local Registry serves its descriptor at `http://127.0.0.1:5179/.well-known/branespace-registry.json`. Read the descriptor to discover its catalog endpoints. In the Web Shell, review and confirm the source before requesting plugin updates. [Local development](LOCAL_DEVELOPMENT.md)
 
-```text
-http://127.0.0.1:5179/.well-known/branespace-registry.json
+
+The Registry opens directly into the plugin catalog. Search, category, execution
+mode, publisher and featured filters are encoded in the URL, so refresh and
+browser Back restore the same view. Search submits with Enter or the arrow
+button; switching a filter resets pagination. Plugin pages expose descriptions,
+permissions, release history and compatibility, with installation availability
+shown inline. The public catalog can be empty; failed requests show a retry
+state and never imply that demo releases are available.
+
+Run the focused catalog URL checks with
+`npm run test:catalog --workspace @branespace/registry`. Populated design
+previews must use isolated local data; never promote quarantined fixtures just
+to populate staging. See [Cloudflare deployment](CLOUDFLARE_DEPLOYMENT.md)
+for the existing staging build and deployment procedure.
+
+## Registry commands
+
+```bash
+npm run registry:db:prepare:local
+npm run registry:db:inspect:local
+npm run registry:db:import:local -- /absolute/path/to/development-listing.sql
+npm run registry:verify:fixtures
 ```
 
-The public registry app (`apps/registry`) also serves:
+Migration `0004` quarantines the exact historical demo packages while retaining
+those rows as evidence. Fresh and upgraded normal catalogs therefore start
+without prototype release advertisements. Independently imported releases are
+preserved. The explicit `static` fixture mode remains for prototype tests; it
+is not a release catalog. The homepage never substitutes demo versions for an
+empty or unavailable API.
 
-- `/.well-known/branespace-registry.json`
-- `/api/registry/v1/*`
-- a fail-closed install-intent route that returns
-  `501 plugin_acquisition_unavailable`; package acquisition is not admitted
-  in this milestone
+### Import real local development plugins
 
-This repository intentionally keeps registry discovery and browse behavior as
-a prototype for backend reconciliation. It does not implement package
-acquisition or backend-side discovery policy.
+Catalog preparation and import are explicit operations. Starting the Registry
+never scans sibling repositories or fetches plugins. Create a reviewed source
+selection JSON file; paths are absolute or relative to that file:
 
-## Confirm local integration
+```json
+{
+  "schemaVersion": 1,
+  "plugins": [
+    { "path": "/absolute/path/to/provider.ollama", "nonPublishable": true },
+    { "path": "/absolute/path/to/agentic_engine", "nonPublishable": true }
+  ]
+}
+```
 
-- Open the URL above in a browser to verify discovery payload.
-- The registry homepage remains a normal browser page and returns discovery URLs from request origin in local mode.
+From the monorepo root, use the selected Core checkout's Python 3.14 environment:
+
+```bash
+npm run registry:catalog:prepare -- \
+  --core-root /absolute/path/to/branespace \
+  --sources /absolute/path/to/sources.json \
+  --output /absolute/path/to/new-review-bundle
+
+# Inspect catalog.json and its selected IDs, versions, hashes and source coordinates.
+npm run registry:catalog:import:local -- \
+  --core-root /absolute/path/to/branespace \
+  --bundle /absolute/path/to/new-review-bundle
+```
+
+Preparation uses Core's manifest validator and declared-file snapshot boundary;
+it never imports or executes plugin code. The private bundle records Git commit
+and dirty state when available, exact manifest bytes, declared runtime/migration
+files, and their digests. Unversioned/dirty checkouts remain explicitly
+non-publishable. Keep bundles outside public assets and version control.
+`--python` may select another prepared Core Python environment explicitly.
+
+Import always selects Wrangler's `development` environment and `--local` D1/R2.
+It uploads exact content-addressed objects before one transactional D1 import.
+A failed upload cannot expose partial listings; a failed D1 batch rolls back.
+An interruption can leave unreferenced local objects. No command retries itself.
+Inspect the error and stored state before choosing an explicit retry.
+
+Existing `(plugin ID, version)` coordinates must retain identical manifest and
+package bytes. Changed bytes produce `registry_catalog_conflict`; bump the
+source plugin version and prepare a new bundle. A publisher/catalog ownership
+conflict also fails closed. Reimporting identical bytes is supported, upgrades
+retain older versions, and unrelated entries are preserved. The catalog does
+not automatically advance when a checkout is edited.
+
+Before testing a changed plugin workspace, compare its explicit source selection
+with the bundle you last imported:
+
+```bash
+npm run registry:catalog:check -- \
+  --core-root /absolute/path/to/branespace \
+  --sources /absolute/path/to/sources.json \
+  --bundle /absolute/path/to/last-imported-review-bundle
+```
+
+The check is read-only and makes no network requests. Exit status 0 means the
+selected sources match that reviewed bundle; status 1 reports drift or invalid
+input. It reports newly selected or removed IDs, version changes, changed bytes
+at the same version, and changed listing descriptions. This compares your
+sources with the selected bundle, not with a running Registry; retain the exact
+bundle after its successful import. A same-version byte change needs a source
+version bump before import. For other changes, prepare a new bundle, inspect its
+inventory, then import it explicitly. Include every plugin you intend this
+Registry to advertise; Core source roots do not populate the Registry.
+
+Import rejects an older reviewed snapshot for any selected entry changed by a
+later snapshot, so replay cannot roll back its current advertisement. Prepare a
+fresh bundle if that conflict occurs. Description-only changes advance the
+catalog snapshot revision without changing the executable release identity.
+After updating this importer, prepare a fresh bundle for import; the read-only
+check can still inspect the source coordinates in an older bundle.
+
+After a successful import, use **Check for updates** in the Web Shell. This
+updates Registry advertisements only; local source discovery, installation,
+activation, authorization and runtime loading remain Core-owned operations.
+
+For a disposable rehearsal, pass `--persist-to /absolute/disposable/state` to
+import and set `BRANESPACE_REGISTRY_PERSIST_TO` to that same directory when
+starting Vite. Select an isolated strict port explicitly. A working-tree catalog
+is served only with `ai.branespace.registry.localdev` on a loopback origin; an
+attempt to serve it with a production identity fails closed.
+
+Focused verification (no model calls):
+
+```bash
+/absolute/path/to/branespace/.venv/bin/python -B \
+  apps/registry/scripts/verify_development_catalog.py /absolute/path/to/branespace
+npm run typecheck:registry
+node apps/registry/scripts/verify-core-metadata.mjs --source
+/absolute/path/to/branespace/.venv/bin/python -B \
+  apps/registry/scripts/verify_development_http.py \
+  --core-root /absolute/path/to/branespace \
+  --bundle /absolute/path/to/new-review-bundle \
+  --origin http://127.0.0.1:5189
+```
+
+The last check requires the disposable Worker and only that bundle’s catalog. Local imports advertise development releases to the configured local Registry. Public package publishing follows the separate [contributor workflow](../apps/registry/docs/CONTRIBUTORS.md).

@@ -9,7 +9,7 @@ export function GetStartedPage() {
   const [acquisition] = createResource(() => registryApi.getAcquisitionStatus());
   usePageMeta(() => ({
     title: 'Get Started - branespace',
-    description: 'Review the current branespace launch and installation status.',
+    description: 'Connect a registry, verify its signing root and install a plugin in your local Core.',
   }));
 
   if (SITE.isDevelopment) {
@@ -80,12 +80,11 @@ branespace serve \\
     <section class="content-page page-width narrow-page">
       <p class="eyebrow">Get Started</p>
       <h1>Install plugins into your Branespace.</h1>
-      <p class="page-lead">Catalog browsing requires no account. Optional Registry sign-in uses an operator-configured issuer; public release and hosted ID availability are separate.</p>
+      <p class="page-lead">Browse the catalog without an account. Your local Core verifies and installs the release you choose.</p>
 
-      <p>Use the current development version of Core with registry installation support. A qualified public macOS distribution is still being prepared.</p>
       <h2>Connect this registry</h2>
       <ol>
-        <li>Open your trusted local Shell and go to System → Registries.</li>
+        <li>Open your trusted local Shell and choose Registries in Branespace Settings.</li>
         <li>Add the registry URL below and confirm the identity shown by Core.</li>
         <li>Browse its catalog, check the package signing root, and confirm the fingerprint below.</li>
         <li>Open a plugin and choose Install. Enable and configure it when you are ready.</li>
@@ -104,7 +103,7 @@ branespace plugin-registries inspect SOURCE_ID`} />
       <p>Each plugin page supplies its exact versioned installation command. Use the new source revision returned after trust or installation. Core leaves installed plugins disabled and keeps your selected database.</p>
 
       <div class="next-links">
-        <A href="/plugins">Browse registry-claimed official plugins →</A>
+        <A href="/plugins">Browse plugins →</A>
         <A href={SITE.docsHrefFor('/status-and-support')}>Read current availability and support →</A>
       </div>
     </section>

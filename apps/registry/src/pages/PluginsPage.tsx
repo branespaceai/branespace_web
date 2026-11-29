@@ -81,7 +81,7 @@ export function PluginsPage() {
                   <RegistryIcon name={filtered() ? 'search' : 'package'} />
                   <h2>{filtered() ? 'No plugins match this search.' : result().total > 0 ? 'No plugins on this page.' : 'A little space for what comes next.'}</h2>
                   <p>{filtered() ? 'Try another search or clear your filters to explore all plugins.' : result().total > 0 ? 'Return to the first page to see the current listings.' : 'There are no public plugin releases in this Registry yet. Explore the plugin guide while the catalog takes shape.'}</p>
-                  <Show when={filtered() || result().total > 0} fallback={<a class="secondary-button" href={SITE.docsHrefFor('/plugins')}>Explore the plugin guide <RegistryIcon name="arrow" /></a>}>
+                  <Show when={filtered() || result().total > 0} fallback={<a class="secondary-button" href={SITE.docsHrefFor('/plugin-architecture')}>Explore the plugin guide <RegistryIcon name="arrow" /></a>}>
                     <button type="button" class="secondary-button" onClick={reset}>View all plugins <RegistryIcon name="arrow" /></button>
                   </Show>
                 </div>
@@ -101,11 +101,11 @@ export function PluginsPage() {
 
       <Show when={home()}>
         <section class="registry-build page-width" aria-labelledby="build-title">
-          <div class="registry-build-copy"><span class="eyebrow">For the builders</span><h2 id="build-title">Give your ideas a place to run.</h2><p>Build a plugin that brings a new capability to branespace. Start with the SDK, then explore the path to publishing.</p><a class="primary-button" href={SITE.docsHrefFor('/sdk-quickstart')}>Start building <RegistryIcon name="arrow" /></a></div>
+          <div class="registry-build-copy"><span class="eyebrow">For the builders</span><h2 id="build-title">Give your ideas a place to run.</h2><p>Build a plugin that brings a new capability to branespace. Start with the SDK, then explore the path to publishing.</p><a class="primary-button" href={SITE.docsHrefFor('/sdk-today')}>Start building <RegistryIcon name="arrow" /></a></div>
           <div class="registry-build-links">
-            <a href={SITE.docsHrefFor('/plugins')}><RegistryIcon name="layers" /><div><h3>Understand plugins</h3><p>Capabilities, contributions and how they fit together.</p></div><RegistryIcon name="arrow" /></a>
-            <a href={SITE.docsHrefFor('/sdk-quickstart')}><RegistryIcon name="code" /><div><h3>Build your first plugin</h3><p>Get started with the plugin SDK and local workflow.</p></div><RegistryIcon name="arrow" /></a>
-            <A href="/publish"><RegistryIcon name="package" /><div><h3>Prepare to publish</h3><p>See the publishing roadmap and current availability.</p></div><RegistryIcon name="arrow" /></A>
+            <a href={SITE.docsHrefFor('/plugin-architecture')}><RegistryIcon name="layers" /><div><h3>Understand plugins</h3><p>Capabilities, contributions and how they fit together.</p></div><RegistryIcon name="arrow" /></a>
+            <a href={SITE.docsHrefFor('/sdk-today')}><RegistryIcon name="code" /><div><h3>Build your first plugin</h3><p>Get started with the plugin SDK and local workflow.</p></div><RegistryIcon name="arrow" /></a>
+            <A href="/publish"><RegistryIcon name="package" /><div><h3>Prepare to publish</h3><p>Submit a package and follow its review.</p></div><RegistryIcon name="arrow" /></A>
           </div>
         </section>
       </Show>

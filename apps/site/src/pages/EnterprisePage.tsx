@@ -225,7 +225,7 @@ function RulesDiagram(props: { onLayer: (layer?: PlatformLayer) => (event: Point
 
 // The licensing at a glance: branespace itself is AGPL; work done for an organization is licensed to it commercially.
 const LICENSE_TERMS: { icon: IconName; scope: string; license: string; note?: string; tone: 'open' | 'yours' }[] = [
-  { icon: 'rings', scope: 'All of branespace', license: 'AGPL-3.0-only', note: 'Open source', tone: 'open' },
+  { icon: 'rings', scope: 'Branespace Core', license: 'AGPL-3.0-only', note: 'Open source', tone: 'open' },
   { icon: 'blueprint', scope: 'Work we do for your organization', license: 'Commercial license', tone: 'yours' },
 ];
 
@@ -427,7 +427,7 @@ export function EnterprisePage() {
       <section class="bs-enterprise-licensing" aria-labelledby="licensing-title">
         <div class="bs-enterprise-licensing__copy">
           <h2 id="licensing-title">Open-source direction. <span>Clear release boundaries.</span></h2>
-          <p>All of branespace is licensed under AGPL-3.0-only.</p>
+          <p>Branespace Core uses AGPL-3.0-only. Individual packages declare their own license where applicable.</p>
           <p>Work we do for your organization comes under separate commercial software terms that suit your needs. Professional services are optional and quoted individually, and we share the details after an intro call.</p>
           <a class="bs-enterprise-text-link" href={licensingUrl} target="_blank" rel="noreferrer">Read the licensing policy <Icon name="external" /></a>
         </div>

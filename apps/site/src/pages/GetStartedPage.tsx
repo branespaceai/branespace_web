@@ -15,46 +15,30 @@ const PLATFORMS: Record<Platform, { icon: IconName; label: string; shell: string
   windows: { icon: 'windows', label: 'Windows', shell: 'PowerShell', prompt: '>' },
 };
 
-// Every channel installs the same release of the package called branespace. The commands live here, in one
-// place: confirm the Homebrew tap, the PowerShell script path and the APT/DNF repository setup before release.
-const INSTALL = {
-  // Where an installed branespace opens on the user's own computer. Confirm against the installer's default port.
-  localUrl: 'http://127.0.0.1:5173',
-  script: `${SITE.origin}/install/script.sh`,
-  powershell: `${SITE.origin}/install/script.ps1`,
-  homebrew: 'brew install branespaceai/tap/branespace',
-  apt: 'sudo apt install branespace',
-  dnf: 'sudo dnf install branespace',
-  chocolatey: 'choco install branespace',
+// Relative paths select the checkout's virtual environment without changing the user's shell policy.
+const POSIX_SETUP = 'python3.14 -m venv .venv\n.venv/bin/python -m pip install -e ".[server]"';
+const SOURCE_SETUP: Record<Platform, string> = {
+  macos: POSIX_SETUP,
+  linux: POSIX_SETUP,
+  windows: 'py -3.14 -m venv .venv\n.\\.venv\\Scripts\\python.exe -m pip install -e ".[server]"',
 };
 
-const PRIMARY: Record<Platform, { command: string; script: string }> = {
-  macos: { command: `curl -fsSL ${INSTALL.script} | sh`, script: INSTALL.script },
-  linux: { command: `curl -fsSL ${INSTALL.script} | sh`, script: INSTALL.script },
-  windows: { command: `irm ${INSTALL.powershell} | iex`, script: INSTALL.powershell },
+const PACKAGES: Record<Platform, string> = {
+  macos: 'The project prepares macOS disk images and Homebrew packaging.',
+  linux: 'The project prepares Debian packages for APT and RPM packages for DNF.',
+  windows: 'The project prepares Windows installers and Chocolatey packages.',
 };
 
-const MANAGERS: { id: string; name: string; platforms: Platform[]; command: string; note: string }[] = [
-  { id: 'homebrew', name: 'Homebrew', platforms: ['macos', 'linux'], command: INSTALL.homebrew, note: 'From the branespace tap, which we maintain.' },
-  { id: 'apt', name: 'APT', platforms: ['linux'], command: INSTALL.apt, note: 'Debian and Ubuntu, from the signed branespace repository.' },
-  { id: 'dnf', name: 'DNF', platforms: ['linux'], command: INSTALL.dnf, note: 'Fedora and the RHEL family, from the signed branespace repository.' },
-  { id: 'chocolatey', name: 'Chocolatey', platforms: ['windows'], command: INSTALL.chocolatey, note: 'Built from the same release files.' },
-];
-
-const STEPS: { title: string; copy: string; open?: { url: string; help: { label: string; href: string } } }[] = [
-  { title: 'Run the installer.', copy: 'It picks the right release for your system and verifies it before anything is installed. Package managers deliver the same release.' },
-  {
-    title: 'Open your space.',
-    copy: 'branespace runs on your own computer. Open it in your browser at the address below. It works offline with a bundled SQLite database and a local identity, so there is no account to create.',
-    open: { url: INSTALL.localUrl, help: { label: 'How to set a custom port', href: `${SITE.docsOrigin}/` } },
-  },
-  { title: 'Add what you need.', copy: 'Browse the plugin registry for models, agents, Memory, tools and complete applications. Swap any of them later without losing your conversations or data.' },
+const STEPS = [
+  { title: 'Create your space.', copy: 'Follow the Core installation guide to initialize a personal home and check it with branespace doctor. A personal instance uses a local identity and bundled SQLite.' },
+  { title: 'Open the Web Shell.', copy: 'Follow the source launch instructions and open the one-time browser link printed by Core.' },
+  { title: 'Add your tools.', copy: 'Choose your model and plugins, then review the permissions for the work you want them to do.' },
 ];
 
 const NEXT: { title: string; copy: string; href: string; external?: boolean }[] = [
-  { title: 'Documentation', copy: 'Supported platforms, storage, security and every workflow.', href: `${SITE.docsOrigin}/`, external: true },
-  { title: 'Plugin registry', copy: 'Hundreds of plugins, and an SDK for building your own.', href: `${SITE.registryOrigin}/`, external: true },
-  { title: 'Source on GitHub', copy: 'All of branespace, licensed under AGPL-3.0-only.', href: SITE.githubUrl, external: true },
+  { title: 'Documentation', copy: 'Set up storage, run a personal instance and explore the plugin SDK.', href: `${SITE.docsOrigin}/overview`, external: true },
+  { title: 'Plugin registry', copy: 'Browse plugin releases, compatibility and permissions.', href: `${SITE.registryOrigin}/`, external: true },
+  { title: 'Core on GitHub', copy: 'Read the source, setup guide and licensing terms. Repository access is required during preview.', href: SITE.repositoryUrl, external: true },
   { title: 'Enterprise', copy: 'Private deployments on your database, identity and network.', href: '/enterprise' },
 ];
 
@@ -105,9 +89,9 @@ function Command(props: { command: string; prompt: string; large?: boolean }) {
 
 export function GetStartedPage() {
   usePageMeta(() => ({
-    title: 'Install branespace on macOS, Linux and Windows',
+    title: 'Get started with Branespace',
     path: '/get-started',
-    description: 'Install branespace with one command on macOS, Linux or Windows, or use Homebrew, APT, DNF or Chocolatey. The package is called branespace everywhere.',
+    description: 'Set up Branespace from a Core source checkout with Python 3.14 on macOS, Linux or Windows.',
   }));
 
   const [platform, setPlatform] = createSignal<Platform>('macos');
@@ -122,7 +106,6 @@ export function GetStartedPage() {
   });
 
   const current = () => PLATFORMS[platform()];
-  const managers = () => MANAGERS.filter((manager) => manager.platforms.includes(platform()));
   const onTabKey = (event: KeyboardEvent) => {
     const index = PLATFORM_ORDER.indexOf(platform());
     let next: number | undefined;
@@ -140,8 +123,8 @@ export function GetStartedPage() {
   return (
     <div class="bs-start">
       <header class="bs-start-hero">
-        <h1>Install branespace. <span>One command. Your machine.</span></h1>
-        <p class="bs-start-lead">branespace runs on macOS, Linux and Windows. Pick your system and copy the line. The installer chooses the right release for your machine and verifies it before anything is installed.</p>
+        <h1>Get started with Branespace.</h1>
+        <p class="bs-start-lead">The source preview runs on your computer. With access to the Core repository, open its checkout in a terminal and install it with Python 3.14.</p>
       </header>
 
       <section class="bs-start-installer" aria-labelledby="bs-start-installer-title">
@@ -172,25 +155,14 @@ export function GetStartedPage() {
 
         <div class="bs-start-panel" id="bs-start-panel" role="tabpanel" aria-labelledby={`bs-start-tab-${platform()}`}>
           <p class="bs-start-panel__label"><Icon name="terminal" />{current().shell}</p>
-          <Command command={PRIMARY[platform()].command} prompt={current().prompt} large />
+          <Command command={SOURCE_SETUP[platform()]} prompt={current().prompt} large />
           <p class="bs-start-panel__meta">
-            <a class="bs-start-link" href={PRIMARY[platform()].script} target="_blank" rel="noreferrer">Read the script first <Icon name="external" /></a>
-            <span>Every channel installs the same release.</span>
+            <a class="bs-start-link" href={`${SITE.repositoryUrl}#install-from-source`} target="_blank" rel="noreferrer">Open the Core installation guide <Icon name="external" /></a>
           </p>
 
           <div class="bs-start-managers">
-            <h3>Prefer a package manager? The package is called branespace everywhere.</h3>
-            <ul>
-              <For each={managers()}>
-                {(manager) => (
-                  <li class="bs-start-manager">
-                    <strong>{manager.name}</strong>
-                    <span>{manager.note}</span>
-                    <Command command={manager.command} prompt={current().prompt} />
-                  </li>
-                )}
-              </For>
-            </ul>
+            <h3>Packaged installations</h3>
+            <p>{PACKAGES[platform()]} Public install instructions will accompany a published release.</p>
           </div>
         </div>
       </section>
@@ -203,14 +175,6 @@ export function GetStartedPage() {
               <li>
                 <h3>{step.title}</h3>
                 <p>{step.copy}</p>
-                <Show when={step.open}>
-                  {(open) => (
-                    <p class="bs-start-steps__open">
-                      <a class="bs-start-local" href={open().url} target="_blank" rel="noreferrer">{open().url}</a>
-                      <a class="bs-start-link" href={open().help.href} target="_blank" rel="noreferrer">{open().help.label} <Icon name="external" /></a>
-                    </p>
-                  )}
-                </Show>
               </li>
             )}
           </For>

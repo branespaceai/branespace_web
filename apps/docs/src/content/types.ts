@@ -38,8 +38,8 @@ export interface DocGroup {
 
 export const AVAILABILITY = {
   source: {
-    label: 'Available',
-    description: 'Ready to use today, as described on the page.',
+    label: 'Available in source',
+    description: 'Implemented in the source version described on this page.',
   },
   'qualified-preview': {
     label: 'Historical',

@@ -6,7 +6,7 @@ const { load } = require('./load-typescript.cjs');
 const { HERO_COPY, SPACE_LABELS, PLUGIN_CATEGORIES } = load('src/content/landing.ts');
 
 test('approved hero paragraph is preserved verbatim', () => {
-  assert.equal(HERO_COPY, 'branespace is designed to keep your conversations, artifacts, agentic work and all data connected - even as models, memory systems, agentic harnesses, local or remote computing infrastructure, devices, MCPs, tools and applications change. A personal, local-first AI operating space where plugins provide anything from a new AI capability to a complete application.');
+  assert.equal(HERO_COPY, 'A personal, local-first AI operating space where plugins provide everything from new AI capabilities to complete applications. It is designed to keep your conversations, artifacts, agentic work, databases, and all data connected - even as models, memory systems, agentic harnesses, local or remote computing infrastructure, devices, MCPs, tools, channels, routers, and applications change. Everything is a module plugged into a universal latent space, letting you compose working apps and features alongside the agentic AI conversations. It\'s open to everyone, from hobbyists to large-scale enterprises on private networks that require strong safety measures and a system of permissions.');
 });
 test('the persistent-space illustration keeps all eight approved labels, split into two layers', () => {
   assert.equal(SPACE_LABELS.length, 8);
@@ -20,7 +20,7 @@ test('Computer replaces CRM, while Custom Apps remains a distinct category', () 
   assert.equal(PLUGIN_CATEGORIES.length, 6);
   assert.equal(PLUGIN_CATEGORIES[0].title, 'Computer');
   assert.ok(!PLUGIN_CATEGORIES.some(x => x.title === 'CRM'));
-  assert.ok(PLUGIN_CATEGORIES.some(x => x.title === 'Custom Apps'));
+  assert.ok(PLUGIN_CATEGORIES.some(x => x.id === 'apps' && x.title === 'Custom Apps & DBs'));
 });
 test('all category illustrations and primary art are present', () => {
   for (const file of [...PLUGIN_CATEGORIES.map(x => x.image + '.webp'), 'film-poster.webp', 'horizon.webp', 'social-preview.jpg', 'enterprise-office.webp', 'founder-portrait.webp', 'enterprise-city.webp']) assert.ok(fs.existsSync(path.join(__dirname, '../public/visuals', file)), file);

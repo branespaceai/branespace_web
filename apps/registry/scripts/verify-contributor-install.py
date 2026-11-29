@@ -6,6 +6,7 @@ closed, non-executable record fixture produced by contributors.test.ts.
 
 import base64
 import json
+import subprocess
 import sys
 import tempfile
 import threading
@@ -31,7 +32,6 @@ from branespace.app.services.extensions.registry_sources import (
 )
 from branespace.app.services.extensions.management.lifecycle.commands import (
     enable_plugin,
-    activate_plugin,
 )
 from branespace.app.services.extensions.domain_records.catalog import (
     list_activated_domain_record_types,
@@ -132,8 +132,22 @@ try:
             storage_provider=storage,
         )
         assert enable_plugin(**values).enabled
-        activation = activate_plugin(**values)
-        assert activation.activated, activation
+        # The public command coordinates schema preparation before activation.
+        subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-m",
+                "branespace",
+                "plugins",
+                "activate",
+                proof["pluginId"],
+                "--home",
+                str(home),
+                *(arg for root in roots for arg in ("--plugin-source-root", str(root))),
+            ],
+            check=True,
+        )
         # A fresh selected-database composition sees the admitted record contract.
         storage = select_core_storage(home).conversation_storage()
         with storage.session(readonly=True) as session, session.read_snapshot():

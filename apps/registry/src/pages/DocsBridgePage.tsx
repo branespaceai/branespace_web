@@ -13,9 +13,9 @@ export function DocsBridgePage() {
     return (
       <section class="content-page page-width narrow-page">
         <p class="eyebrow">Documentation</p>
-        <h1>Documentation lives at docs.branespace.ai.</h1>
-        <p class="page-lead">The Registry and documentation are independently deployed applications.</p>
-        <a href={SITE.docsOrigin}>Open the authoritative documentation →</a>
+        <h1>Branespace documentation</h1>
+        <p class="page-lead">Read the plugin SDK guide, Registry protocol and installation instructions.</p>
+        <a href={SITE.docsOrigin}>Open documentation →</a>
       </section>
     );
   }

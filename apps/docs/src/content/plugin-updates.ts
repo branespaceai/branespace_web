@@ -14,7 +14,7 @@ export const pluginUpdates: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'Use Update all in System → Settings → Plugins to review available updates as one batch. The current source workflow uses releases discovered from the configured local plugin roots. A Registry announcement by itself does not provide installable runtime files.',
+      text: 'Use Update all in System → Settings → Plugins to review releases from your configured local sources as one batch. For a signed remote release, use the separate Registry installation workflow.',
     },
     { type: 'heading', level: 2, text: 'Update all', id: 'update-all' },
     {
@@ -110,6 +110,7 @@ export const pluginUpdates: DocPage = {
     {
       type: 'links',
       items: [
+        { label: 'Signed Registry releases', href: '/registry-status', description: 'Review the signing root and exact release before installing a remote package.' },
         { label: 'Routing profiles', href: '/routing-profiles#permissions', description: 'Review routing and destination permissions separately.' },
         { label: 'MCP tool approvals', href: '/agent-profiles#mcp-approvals', description: 'Understand remembered approval scopes and current grants.' },
         { label: 'Related messages and existing vectors', href: '/related-messages#index-updates', description: 'Distinguish read failures from a confirmed need to rebuild.' },

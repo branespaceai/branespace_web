@@ -1,7 +1,8 @@
-# ID: first private identity and portability slice
+# braneID operator guide
 
-Status: R&D implementation. The application is private and unpublished; its own
-license remains undecided. This is not production or release qualification.
+The public staging service and local development steps are listed in the
+[braneID README](../README.md). This guide covers operating an issuer and the
+R&D evidence for its Worker/D1 and Node/PostgreSQL runtimes.
 
 ID is independently built with `npm run build:id` from the monorepo root. It
 shares its Better Auth configuration, HTTP behavior and Solid UI between Workers

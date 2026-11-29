@@ -86,7 +86,7 @@ test('sections size to their content rather than to the viewport', () => {
 test('the founder is named, and licensing and pricing are stated once, briefly', () => {
   assert.match(source, /<strong>\{FOUNDER\.name\}<\/strong>/);
   const licensing = source.match(/<section class="bs-enterprise-licensing"[\s\S]*?<\/section>/)[0];
-  for (const phrase of ['AGPL-3.0-only', 'without buying a support contract', 'quoted individually', 'separate commercial software terms']) assert.ok(licensing.includes(phrase), phrase);
+  for (const phrase of ['AGPL-3.0-only', 'Professional services are optional', 'quoted individually', 'separate commercial software terms']) assert.ok(licensing.includes(phrase), phrase);
 });
 
 test('contact remains explicit about preparing a draft rather than sending it', () => {

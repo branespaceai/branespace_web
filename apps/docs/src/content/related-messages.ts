@@ -38,6 +38,17 @@ export const relatedMessages: DocPage = {
         ['Compact feedback footer', 'Vote on contextual usefulness and adjust or clear the assessment. These controls change feedback, not the source content.'],
       ],
     },
+    { type: 'heading', level: 2, text: 'Explore the spatial view', id: 'spatial-view' },
+    {
+      type: 'list', ordered: true,
+      items: [
+        'Choose Enter spatial on the particle rail. The sphere groups items by source. Its labels distinguish conversations from modules with related records, so the number of sources can exceed the number of open conversations.',
+        'Select a source on the sphere to focus its satellite. The selected path and its two endpoints stay lit as you hover another source. In the dark theme, ivory marks your selection and cyan marks the hover.',
+        'Select a message or record in the satellite or in the source list. For a long list, use Next page and Previous page. Load more related items appears at the end when more results are available.',
+        'Read the selection in the corner panel. Open an available image or PDF there. A selected turn can also show its interactive CRM chart or Shumbark scene. If it has several cards, use Preview from this turn to switch between them.',
+        'Close the file preview, then choose Back to source to return to the list. An incoming result preserves your place while the selected item is still available. Back to overview returns to the sphere.',
+      ],
+    },
     { type: 'heading', level: 2, text: 'Images in message cards', id: 'images' },
     {
       type: 'paragraph',
@@ -63,6 +74,10 @@ export const relatedMessages: DocPage = {
     {
       type: 'paragraph',
       text: 'The conversation shows each distinct captured result once. The same query can produce a new card if its result changes. A compatible update to the same installed plugin can display its own older results with the updated chart. Opening a card uses the saved result and its checked source.',
+    },
+    {
+      type: 'paragraph',
+      text: 'To create a 3D scene in chat, add the installed Shumbark scene tool (shumbark_show_scene) to your Agent profile and review its permissions. Ask for a scene, for example a checkerboard cube. A successful tool result keeps the scene description with that turn and opens an interactive, read-only card. Creating the card leaves the files in your workspace untouched.',
     },
     { type: 'heading', level: 2, text: 'Preview a file beside the conversation', id: 'file-previews' },
     {

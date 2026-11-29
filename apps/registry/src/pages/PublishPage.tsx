@@ -54,8 +54,8 @@ export function PublishPage() {
               <li>
                 <strong>Validate and review</strong>
                 <span>
-                  The supported declarative profile can pass automatically. Executable or sensitive
-                  plugins need additional evidence and human review.
+                  The record-title profile supports automatic validation or license review. Other
+                  profiles, including executable plugins, stay private pending additional checks.
                 </span>
               </li>
               <li>

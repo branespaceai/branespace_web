@@ -73,7 +73,7 @@ export const sdkToday: DocPage = {
       title: 'No broad internal import surface',
       text: 'Plugin authors must not treat branespace.kernel, branespace.app, bootstrap services, or data-layer modules as an SDK. Only an explicitly documented versioned plugin_api leaf is stable for import.',
     },
-    { type: 'heading', level: 2, text: 'Stable import leaves' },
+    { type: 'heading', level: 2, text: 'Examples of versioned SDK imports', id: 'stable-import-leaves' },
     {
       type: 'code',
       language: 'text',
@@ -112,7 +112,7 @@ branespace.plugin_api.runtime.connection_authorization_v1`,
     },
     {
       type: 'paragraph',
-      text: 'That list is intentionally closed. Parent packages provide no convenience re-exports, and there is no stable imported RuntimeRegistrationContext or generic brane, event, projection, route, database, capability-invocation, or UI framework API. The host passes a narrow registration context to the entrypoint; use only the methods admitted for the exact contract and never import its private implementation type.',
+      text: 'Each contract defines the supported imports for its version. Parent packages provide no convenience re-exports, and there is no stable imported RuntimeRegistrationContext or generic brane, event, projection, route, database, capability-invocation, or UI framework API. The host passes a narrow registration context to the entrypoint; use only the methods admitted for the exact contract and never import its private implementation type.',
     },
     {
       type: 'paragraph',
@@ -257,7 +257,7 @@ export const pluginAnatomy: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'Optional current fields are metadata_facet_schemas, connection_types, connection_authorization_declarations, skills, domain_record_types, domain_record_presentations, domain_record_authority, semantic_facets, relevance_routes, view_types, runtime_artifacts, provider_runtime_artifacts, and settings_actions. Unknown fields are rejected. The separate public-registry prototype manifest is not interchangeable with Core plugin.json.',
+      text: 'Optional current fields are metadata_facet_schemas, connection_types, connection_authorization_declarations, skills, domain_record_types, domain_record_presentations, domain_record_authority, semantic_facets, relevance_routes, view_types, runtime_artifacts, provider_runtime_artifacts, and settings_actions. Unknown fields are rejected. The Registry release descriptor describes a distribution package. Keep the Core plugin.json in the package so Core can validate its runtime declarations.',
     },
   ],
 };

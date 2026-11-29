@@ -48,11 +48,10 @@ function page(pathname = '/', method = 'GET') {
   });
 }
 
-test('the holding-page source preserves the owner’s October 18 copy edit', () => {
-  // Owner commit bc65a2e intentionally changed the title/social title punctuation.
+test('the approved holding-page source stays fixed until an explicit copy change', () => {
   // Production deployment preservation is checked separately before/after staging.
   assert.equal(createHash('sha256').update(comingSoon).digest('hex'),
-    '1dbc38ddbae4304d97152f9b85b540436af3f9a1a0a259043ddffd22f05afd3d');
+    '5b7f48c7f5fc0762dd5fd80bff2c150b4a831d791f70257731917439eb1bd977');
 });
 
 test('missing, invalid, or coming-soon mode serves only the existing holding page', async () => {

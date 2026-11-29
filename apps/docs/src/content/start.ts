@@ -53,7 +53,7 @@ export const overview: DocPage = {
         'Find relevant context across plugins and data sources, with each source ranking its own data where it lives.',
         'Pass responses through a chain of plugin operators before they’re saved (Construction History).',
         'Use the local HTTP API that the Web Shell is built on, with authenticated routes for commands and private data.',
-        'Back up, verify and restore a local SQLite home.',
+        'Back up a personal instance’s selected database and referenced files. Verify the backup and review an explicit restore to the same instance.',
       ],
     },
     { type: 'heading', level: 2, text: 'Databases and team deployments', id: 'storage-identity-and-managed-use' },
@@ -90,7 +90,7 @@ export const overview: DocPage = {
         {
           label: 'Use related messages and feedback',
           href: '/related-messages',
-          description: 'Set up embeddings, see how ranking works, and rate what’s useful.',
+          description: 'Explore messages and records in the spatial view, preview results, and rate what’s useful.',
         },
         {
           label: 'Import or create skills',
@@ -128,7 +128,7 @@ export const statusAndSupport: DocPage = {
         ['Plugins', 'Browse the releases available from your configured sources. The SDK describes how to build your own.'],
         ['Databases', 'SQLite by default, or PostgreSQL, Oracle, SQL Server or MySQL.'],
         ['Team deployments', 'Private conversations, model runs, attachments and queues, with sign-in run by your administrator. Tools, computer use, Memory, related messages, channels and schedules are personal features for now.'],
-        ['Identity', 'braneID is optional. Personal use needs no account; team deployments use accounts that the administrator creates.'],
+        ['Identity', 'Personal use needs no online account. A team member signs in with the deployment’s configured identity provider and needs separate access to join.'],
       ],
     },
     { type: 'heading', level: 2, text: 'Good to know' },
@@ -137,7 +137,7 @@ export const statusAndSupport: DocPage = {
       items: [
         'Personal branespace listens only on your own computer. A team deployment is a separate service with TLS and sign-in, so opening your personal instance to the network won’t turn it into one.',
         'Interrupted work stays visible, so you can always see what happened. If branespace can’t tell whether an action went through, it never repeats it on its own, whether after a reconnect, a new sign-in, a restore or a queue resume.',
-        'Personal SQLite snapshots, team-deployment restores and braneID recovery are separate procedures with different owners. A backup of a remote database alone doesn’t cover your whole branespace home.',
+        'Personal instance backups include the selected database and referenced files. Team deployments and braneID each have a separate operator recovery procedure.',
       ],
     },
     {
@@ -167,11 +167,11 @@ export const sourceInstallation: DocPage = {
       type: 'table',
       columns: ['Packaging format', 'Purpose'],
       rows: [
-        ['Install script (macOS and Linux)', 'A small bootstrap script that picks the right release for your system and verifies it before installing.'],
-        ['PowerShell (Windows)', 'The same installer for Windows, including the Windows runtime and service setup.'],
+        ['Install script (macOS and Linux)', 'A script prepared for a specific release checks your platform and verifies the selected macOS image or Linux package before installation.'],
+        ['PowerShell (Windows)', 'PowerShell verifies the selected release and runs its signed Windows installer. First installation adds the application and bundled runtime. Set up your instance and any automatic startup separately.'],
         ['Homebrew', 'Installs a packaged build using the tap supplied with that release.'],
         ['Chocolatey', 'A Chocolatey package built from the same release files.'],
-        ['APT and DNF', 'Signed repositories with .deb and .rpm packages.'],
+        ['APT and DNF5', 'Signed repositories for the supported Debian and RPM-based Linux targets.'],
       ],
     },
     { type: 'heading', level: 2, text: 'Build from source' },
@@ -430,11 +430,16 @@ export const coreStorage: DocPage = {
       type: 'table',
       columns: ['Setup', 'How recovery works'],
       rows: [
-        ['Personal SQLite', 'Create, verify and restore snapshots while branespace is stopped. Snapshots respect the boundaries between your home, its files and plugin-private stores, and keep any unresolved work visible.'],
-        ['Personal remote database', 'branespace doesn’t coordinate backups for a personal remote database yet. Your database vendor’s tools can back up the database itself, but that won’t include branespace files, vault passwords, plugin state, or actions that happened outside the database.'],
+        ['Personal instance', 'Use branespace backup create with SQLite, PostgreSQL, Oracle, SQL Server or MySQL. The backup includes the selected database, referenced files and required non-secret startup configuration. Keep the recovery directory, secret vault and any separate plugin-owned databases under their own backup arrangements.'],
+        ['Registered background instance', 'Backup pauses an idle instance and then restarts it. An active job postpones backup. A stopped instance stays stopped. Registered macOS instances also offer Back up… in the native app.'],
+        ['Development instance', 'Stop the instance. On first backup, supply --admission-directory with a new private location outside the instance home and backup. Keep this directory for verification and recovery. Remote adapters need their configured maintenance access and native utilities.'],
         ['Team deployment', 'The operator restores the same deployment during maintenance. branespace starts a new history generation, keeps newer or unresolved work for review, and needs fresh access before reopening. A restore never repeats actions that already happened. The exact tools vary by database.'],
         ['braneID', 'Recovered separately by its operator. Restoring Core doesn’t restore braneID. Passwords are kept only when current records confirm them, and old sessions, one-time codes and signing keys never come back from a backup.'],
       ],
+    },
+    {
+      type: 'paragraph',
+      text: 'Verify a backup with branespace backup verify while the instance is stopped. To restore to the same instance and database, use backup restore prepare to take a safety copy, inspect the saved attempt and all review pages, then apply with the review digest. If replacement is unconfirmed, use backup restore reconcile on the same attempt. A successful restore starts a new history and requires fresh browser pairing.',
     },
     {
       type: 'links',

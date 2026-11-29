@@ -73,26 +73,26 @@ export const security: DocPage = {
 export const identity: DocPage = {
   slug: 'identity',
   title: 'Identity and private access',
-  summary: 'Personal use stays account-free. The first private braneID application and managed sign-in are implemented in source.',
+  summary: 'Personal use stays account-free. Learn how accounts, email verification and sign-in work on a configured braneID deployment.',
   availability: 'source',
   blocks: [
     {
       type: 'note',
       tone: 'info',
-      title: 'Private implementation, no public account service',
-      text: 'braneID is an independently buildable application in apps/id. The current private slice has focused R&D evidence; it is not a published or release-qualified identity service. An intended domain does not establish that a hosted service is live. Personal Branespace, including default SQLite and a deliberately selected personal remote database, requires no online account.',
+      title: 'Use the issuer for your deployment',
+      text: 'Use the sign-in page provided by your managed host or Registry. The operator configures its identity service and chooses how people enroll. Personal Branespace works without an online account, including when you choose a remote database.',
     },
     { type: 'heading', level: 2, text: 'What exists now', id: 'current-identity' },
     {
       type: 'table',
       columns: ['Area', 'Current boundary'],
       rows: [
-        ['Accounts', 'An operator provisions email/password accounts. Email is an unverified attribute, not account-linking or ownership evidence. Public signup, email verification and email recovery, GitHub login, passkeys and MFA are not implemented by this slice.'],
+        ['Accounts', 'Private deployments default to operator-created accounts. With self-service email enrollment enabled, choose Create an account, follow the verification link in your inbox, then sign in. The same sign-in page offers password recovery and a fresh verification link.'],
         ['Account interface', 'Sign in, explicitly consent to scopes, inspect or revoke browser sessions, and sign out. Operator password recovery uses the authentication library and revokes ID browser sessions.'],
         ['Runtime and persistence', 'One Better Auth configuration serves Worker/native D1 and Node/PostgreSQL paths. Core’s five database adapters do not imply five ID adapters.'],
         ['Pinned implementation', 'better-auth and @better-auth/oauth-provider 1.7.7; Node >=24.16.0 <25 and pg 8.23.1 for the private PostgreSQL path. These are source pins, not an immutable public release.'],
         ['OIDC', 'An operator configures the exact issuer and registered clients. Managed native clients use authorization code with S256 PKCE; dynamic registration, refresh/offline access and machine grants are disabled in this slice.'],
-        ['Registry', 'Optional sign-in establishes only a Registry session. Anonymous catalog browsing remains available; publisher membership, namespace claims and publishing authority remain separate and unavailable.'],
+        ['Registry', 'Browse the catalog anonymously or sign in to the configured Registry. With your consent, a verified email address can be used for private notifications. On a contributor-enabled Registry, create a publisher profile to receive a namespace. Reviewer access is granted separately.'],
       ],
     },
     { type: 'heading', level: 2, text: 'Identity is separate from authority', id: 'identity-authority' },
@@ -128,7 +128,7 @@ export const identity: DocPage = {
     { type: 'heading', level: 2, text: 'What remains future work', id: 'future-identity' },
     {
       type: 'paragraph',
-      text: 'Global public identity, broad publisher self-service and peer-to-peer human/agent collaboration remain future work. The private account slice does not deliver sync, public profiles, shared conversations or universal enterprise-issuer compatibility. ID licensing and production operations still need explicit decisions before publication or customer distribution.',
+      text: 'The current private braneID implementation supports password accounts and explicitly registered clients. GitHub login, passkeys, MFA and peer-to-peer collaboration remain future work. Production deployment and licensing still require separate decisions.',
     },
     {
       type: 'links',
