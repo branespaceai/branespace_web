@@ -74,12 +74,10 @@ an accessibility certification.
 
 ## Preserved publication boundaries
 
-The intended first public release remains macOS, Windows and Linux; actions
-continue to lead to the documented source preview rather than fictional
-installers. No universal model-compatibility or remote-execution guarantee is
-introduced. The fourth benefit now names privacy, explicit permissions and
-professional services instead of making an unqualified “enterprise grade”
-security assertion.
+The installation guide covers macOS, Windows and Linux. It includes release
+downloads, package-manager commands and instructions for installing from source.
+The fourth benefit describes privacy, explicit permissions and professional
+services.
 
 The enterprise enquiry still prepares a mail draft. It does not send through a
 Worker, store submissions, or report successful delivery. The configured

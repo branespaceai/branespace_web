@@ -123,7 +123,7 @@ No form, mailbox or booking integration is fabricated or deployed.
 
 On desktop, the film sits beside the headline. At narrow widths it moves
 between the headline and the long paragraph so visitors see it immediately.
-The source preview and platform context remain available below. Cards adapt
+Links to the source code and platform information sit below the introduction. Cards adapt
 from six columns to three and then two.
 
 Navigation has a native disclosure menu on small screens, with Escape and
