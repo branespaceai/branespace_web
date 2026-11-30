@@ -526,3 +526,44 @@ test('aliases reject missing, ambiguous, unavailable and staging inputs without 
     publicMacInstaller, macImage, second, second.replace('install.sh','Branespace.dmg'),
   ]))).status, 503);
 });
+
+
+test('production R2 map above 5 KB is verified once for the bootstrap and accepts the native Linux architecture aliases', async () => {
+  const armLinux = publicLinuxInstaller.replace('x86_64', 'arm64');
+  const files = [armLinux, publicLinuxInstaller, '/downloads/linux/production/application-key.asc', publicMacInstaller,
+    publicMacInstaller.replace('install.sh','Branespace.dmg')];
+  for (let version = 1; version <= 40; version++) files.push('/downloads/0.0.' + version + '/macos-27.0.1/arm64/1/Branespace.dmg');
+  const env = publicRelease(files);
+  const full = env.APPLICATION_DOWNLOADS, body = Buffer.from(full), mapDigest = createHash('sha256').update(body).digest('hex');
+  assert.ok(body.length > 5120);
+  env.APPLICATION_DOWNLOADS = 'sha256:' + mapDigest;
+  const get = env.APPLICATION_RELEASES.get;
+  let mapReads = 0, observedBody = body;
+  env.APPLICATION_RELEASES.get = async key => {
+    if (key !== 'sha256/' + mapDigest) return get(key);
+    mapReads++;
+    return { size: body.length, checksums: { sha256: Uint8Array.from(Buffer.from(mapDigest,'hex')).buffer },
+      body: new Response(observedBody).body };
+  };
+  const reply = await worker.fetch(page('/install.sh'), env);
+  assert.equal(reply.status,200);
+  assert.equal(mapReads,1);
+  const script = await reply.text();
+  const dispatch = script.match(/case "\$system\/\$\(uname -m\)" in[\s\S]+?\nesac/)[0];
+  const bash = require('node:child_process').spawnSync;
+  for (const [system,arch,installer] of [['Linux','arm64',armLinux],['Linux','aarch64',armLinux],
+    ['Linux','amd64',publicLinuxInstaller],['Linux','x86_64',publicLinuxInstaller],['Darwin','arm64',publicMacInstaller]]) {
+    const selected = bash('/bin/bash',['-c','system=$1; arch=$2; uname() { printf "%s" "$arch"; }; ' + dispatch +
+      '\nprintf "%s" "$url"','test',system,arch], { encoding:'utf8' });
+    assert.equal(selected.status,0);
+    assert.equal(selected.stdout,'https://branespace.ai'+installer);
+  }
+  assert.equal((await worker.fetch(page(publicMacInstaller), env)).status,200);
+  observedBody = Buffer.alloc(body.length);
+  assert.equal((await worker.fetch(page('/install.sh'),env)).status,503);
+  assert.equal((await worker.fetch(page(publicMacInstaller),env)).status,503);
+  env.APPLICATION_RELEASE_CHANNEL='staging';
+  const count=mapReads;
+  assert.equal((await worker.fetch(page(publicMacInstaller),env)).status,503);
+  assert.equal(mapReads,count);
+});

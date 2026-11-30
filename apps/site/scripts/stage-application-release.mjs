@@ -14,19 +14,27 @@ const json = value => JSON.stringify(value, null, 2) + '\n';
 const stop = code => Object.assign(new Error(code), { code });
 
 export function publicationPlan(planText, baseText) {
+  return buildPlan(planText, baseText, 'staging');
+}
+
+export function productionPublicationPlan(planText, baseText) {
+  return buildPlan(planText, baseText, 'production');
+}
+
+function buildPlan(planText, baseText, channel) {
   let plan, base, selected;
   try {
     plan = JSON.parse(planText);
     if (!plan || Object.keys(plan).sort().join() !== 'channel,files,schemaVersion' ||
-        plan.schemaVersion !== 1 || plan.channel !== 'staging' || !Array.isArray(plan.files) ||
+        plan.schemaVersion !== 1 || plan.channel !== channel || !Array.isArray(plan.files) ||
         !plan.files.length || plan.files.length > 256 || plan.files.some(file =>
           !file || Object.keys(file).sort().join() !== 'file,path,sha256,size' ||
           typeof file.file !== 'string' || !isAbsolute(file.file) || file.file !== resolve(file.file))) {
-      throw stop('invalid_staging_plan');
+      throw stop('invalid_' + channel + '_plan');
     }
-    base = parseDownloadManifest(baseText, 'staging');
-    selected = parseDownloadManifest(JSON.stringify({ schemaVersion: 1, files: plan.files.map(publicFields) }), 'staging');
-  } catch { throw stop('invalid_staging_plan'); }
+    base = parseDownloadManifest(baseText, channel);
+    selected = parseDownloadManifest(JSON.stringify({ schemaVersion: 1, files: plan.files.map(publicFields) }), channel);
+  } catch { throw stop('invalid_' + channel + '_plan'); }
   const merged = new Map(base);
   for (const [path, file] of selected) {
     const previous = base.get(path);
@@ -40,7 +48,7 @@ export function publicationPlan(planText, baseText) {
   }
   const candidate = { schemaVersion: 1, files: [...merged.values()].map(publicFields).sort((a, b) => a.path.localeCompare(b.path)) };
   const candidateText = JSON.stringify(candidate);
-  try { parseDownloadManifest(candidateText, 'staging'); }
+  try { parseDownloadManifest(candidateText, channel); }
   catch { throw stop('combined_download_map_invalid'); }
   const objects = new Map();
   const ordered = [...selected.values()].sort((a, b) => Number(b.immutable) - Number(a.immutable) || a.path.localeCompare(b.path));

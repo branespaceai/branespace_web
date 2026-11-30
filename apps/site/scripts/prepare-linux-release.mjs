@@ -6,7 +6,7 @@ import { open, realpath, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { publicationPlan } from './stage-application-release.mjs';
+import { productionPublicationPlan, publicationPlan } from './stage-application-release.mjs';
 import { readPrivateControl, verifySource } from './stage-application-object.mjs';
 
 const ORIGIN = 'https://branespace-site-staging.ivansivak.workers.dev';
@@ -32,8 +32,12 @@ function selectedPackage(report) {
     Object.entries(expected).every(([key, value]) => record[key] === value));
 }
 
-export function linuxPlan(report, publicRoot) {
-  if (!report || report.mode !== 'R&D' || report.channel !== 'staging' ||
+export function linuxPlan(report, publicRoot, channel = 'staging') {
+  const production = channel === 'production';
+  if ((!production && channel !== 'staging') || !report ||
+      report.mode !== (production ? 'production-signing' : 'R&D') || report.channel !== channel ||
+      (production && (report.package !== 'branespace' || !/^\d+\.\d+\.\d+$/.test(report.package_coordinates?.release_version) ||
+        !hex(report.compatibility_sha256) || !hex(report.package_format === 'deb' ? report.apt_hook_sha256 : report.dnf_plugin_sha256))) ||
       !selectedPackage(report) || !['deb', 'rpm'].includes(report.package_format) ||
       !['arm64', 'x86_64'].includes(report.architecture) || report.archive_payload_verified !== true ||
       report.release_admission_executed !== true || report.release_qualified !== false ||
@@ -44,25 +48,25 @@ export function linuxPlan(report, publicRoot) {
     throw fail('unsupported_linux_preparation_record');
   }
   const manager = report.package_format === 'deb' ? 'apt' : 'dnf';
-  const prefix = `staging/${manager}/${report.architecture}/`;
+  const prefix = `${channel}/${manager}/${report.architecture}/`;
   const files = report.objects.map(object => {
     if (!object || Object.keys(object).sort().join() !== 'path,role,sha256,size' ||
         typeof object.path !== 'string' ||
-        (object.path !== 'staging/application-key.asc' && !object.path.startsWith(prefix)) ||
+        (object.path !== channel + '/application-key.asc' && !object.path.startsWith(prefix)) ||
         !['immutable', 'index-alias', 'catalog'].includes(object.role)) {
       throw fail('invalid_linux_preparation_inventory');
     }
     return { path: `/downloads/linux/${object.path}`, file: join(publicRoot, object.path),
       sha256: object.sha256, size: object.size };
   });
-  const plan = { schemaVersion: 1, channel: 'staging', files };
+  const plan = { schemaVersion: 1, channel, files };
   // The delivery handler owns URL admission. No independent permissive regex or
   // caller-supplied storage key may turn a relative inventory path into egress.
-  publicationPlan(JSON.stringify(plan), JSON.stringify({ schemaVersion: 1, files: [] }));
+  (production ? productionPublicationPlan : publicationPlan)(JSON.stringify(plan), JSON.stringify({ schemaVersion: 1, files: [] }));
   const names = new Set(report.objects.map(object => object.path));
-  const catalogs = manager === 'apt' ? ['dists/staging/InRelease'] : ['repodata/repomd.xml', 'repodata/repomd.xml.asc'];
+  const catalogs = manager === 'apt' ? ['dists/' + channel + '/InRelease'] : ['repodata/repomd.xml', 'repodata/repomd.xml.asc'];
   const packages = report.objects.filter(object => object.path.startsWith(prefix + (manager === 'apt' ? 'pool/' : 'packages/')));
-  if (!names.has('staging/application-key.asc') || catalogs.some(path => !names.has(prefix + path)) || packages.length !== 1 ||
+  if (!names.has(channel + '/application-key.asc') || catalogs.some(path => !names.has(prefix + path)) || packages.length !== 1 ||
       (manager === 'apt' && packages[0].sha256 !== report.input_package_sha256)) {
     throw fail('incomplete_linux_preparation_inventory');
   }
@@ -71,16 +75,18 @@ export function linuxPlan(report, publicRoot) {
   return plan;
 }
 
-function linuxInstallerPlan(report, script, { installer, 'installer-url': installerUrl }, plan) {
+export function linuxInstallerPlan(report, script, { installer, 'installer-url': installerUrl }, plan) {
   if (!selectedPackage(report) || report.package !== 'branespace' || typeof script !== 'string') {
     throw fail('explicit_linux_release_required_for_installer');
   }
   const labels = report.package_coordinates;
   const url = new URL(installerUrl);
-  const path = `/downloads/linux/staging/install/${labels.release_version}/${report.architecture}/install.sh`;
-  if (url.href !== installerUrl || url.href !== ORIGIN + path) throw fail('explicit_staging_installer_url_required');
-  const pins = { CHANNEL: 'staging', BASE_URL: ORIGIN + '/downloads/linux/staging',
-    REPOSITORY_HOST: new URL(ORIGIN).hostname, KEY_FINGERPRINT: report.fingerprint,
+  const production = plan.channel === 'production';
+  const origin = production ? 'https://branespace.ai' : ORIGIN;
+  const path = `/downloads/linux/${plan.channel}/install/${labels.release_version}/${report.architecture}/install.sh`;
+  if (url.href !== installerUrl || url.href !== origin + path) throw fail('explicit_' + plan.channel + '_installer_url_required');
+  const pins = { CHANNEL: plan.channel, BASE_URL: origin + '/downloads/linux/' + plan.channel,
+    REPOSITORY_HOST: new URL(origin).hostname, KEY_FINGERPRINT: report.fingerprint,
     ARCHITECTURE: report.architecture, RELEASE_VERSION: labels.release_version,
     DEB_VERSION: labels.deb_version, RPM_VERSION: labels.rpm_version,
     RPM_RELEASE: labels.rpm_release, PACKAGE: labels.name };
@@ -94,7 +100,7 @@ function linuxInstallerPlan(report, script, { installer, 'installer-url': instal
   const files = [...plan.files, { path, file: installer, sha256: createHash('sha256').update(script).digest('hex'),
     size: Buffer.byteLength(script, 'utf8') }];
   const result = { ...plan, files };
-  publicationPlan(JSON.stringify(result), JSON.stringify({ schemaVersion: 1, files: [] }));
+  (production ? productionPublicationPlan : publicationPlan)(JSON.stringify(result), JSON.stringify({ schemaVersion: 1, files: [] }));
   return result;
 }
 

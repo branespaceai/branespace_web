@@ -299,7 +299,7 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
   return [...references.values()];
 }
 
-async function indexBytes(object: DownloadObject, file: DownloadFile): Promise<Uint8Array> {
+async function verifiedMetadataBytes(object: DownloadObject, file: Pick<DownloadFile, 'size' | 'sha256'>): Promise<Uint8Array> {
   const reader = object.body!.getReader(), chunks: Uint8Array[] = [];
   let size = 0;
   try {
@@ -324,6 +324,24 @@ function hex(checksum: ArrayBuffer | undefined): string | undefined {
   return checksum && Array.from(new Uint8Array(checksum), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** Production can pin a full bounded map in R2 when it exceeds one Worker text binding. */
+export async function loadDownloadMap<E extends DownloadEnvironment>(env: E): Promise<E> {
+  const reference = env.APPLICATION_DOWNLOADS;
+  if (!reference?.startsWith('sha256:')) return env;
+  if (env.APPLICATION_RELEASE_CHANNEL !== 'production' || !/^sha256:[a-f0-9]{64}$/.test(reference)) {
+    throw new Error('Invalid production download map reference.');
+  }
+  const digest = reference.slice(7);
+  const object = await env.APPLICATION_RELEASES?.get('sha256/' + digest);
+  if (!object?.body || !Number.isSafeInteger(object.size) || object.size < 1 || object.size > 65536 ||
+      hex(object.checksums.sha256) !== digest) {
+    await object?.body?.cancel();
+    throw new Error('Production download map unavailable.');
+  }
+  const bytes = await verifiedMetadataBytes(object, { size: object.size, sha256: digest });
+  return { ...env, APPLICATION_DOWNLOADS: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+}
+
 function failure(request: Request, status: number): Response {
   const message = status === 404 ? 'This download is not available.\n' :
     status === 405 ? 'Use GET or HEAD for downloads.\n' : 'This download is temporarily unavailable.\n';
@@ -344,6 +362,7 @@ export async function applicationDownload(request: Request, env: DownloadEnviron
   if (url.search) return failure(request, 404);
   let object: DownloadObject | null = null;
   try {
+    env = await loadDownloadMap(env);
     const downloads = parseDownloadManifest(env.APPLICATION_DOWNLOADS, env.APPLICATION_RELEASE_CHANNEL);
     const file = downloads.get(url.pathname);
     if (!file) return failure(request, 404);
@@ -360,7 +379,7 @@ export async function applicationDownload(request: Request, env: DownloadEnviron
     }
     let body: BodyInit | null = object.body ?? null;
     if (update) {
-      const bytes = await indexBytes(object, file);
+      const bytes = await verifiedMetadataBytes(object, file);
       const references = parseUpdateIndex(new TextDecoder('utf-8', { fatal: true }).decode(bytes),
         file.path, env.APPLICATION_RELEASE_CHANNEL, downloads);
       // HEAD checks the same publication invariant. Images remain streamed on

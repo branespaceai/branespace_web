@@ -1,4 +1,4 @@
-/** Operator-only staging transport. Does not sign, publish a URL, or admit a release. */
+/** Immutable native object storage. The standalone CLI remains staging-only. */
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open, realpath, stat } from 'node:fs/promises';
@@ -9,8 +9,11 @@ import { parseArgs } from 'node:util';
 import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
 export const STAGING_BUCKET = 'branespace-app-releases-staging';
-const ENDPOINT = 'https://ac41b93d510977ab50ab06e6d28535ce.r2.cloudflarestorage.com';
+export const PRODUCTION_BUCKET = 'branespace-app-releases';
+export const APPLICATION_ACCOUNT = 'ac41b93d510977ab50ab06e6d28535ce';
+const ENDPOINT = 'https://' + APPLICATION_ACCOUNT + '.r2.cloudflarestorage.com';
 const PROFILE = 'branespace-releases-staging';
+const PRODUCTION_PROFILE = 'branespace-releases-production';
 const CHUNK = 65536;
 const SCOPE = 'staging-application-object';
 
@@ -19,11 +22,11 @@ class UploadError extends Error {
 }
 function fail(code) { return new UploadError(code); }
 
-function selection(sha256, size) {
+function selection(sha256, size, bucket = STAGING_BUCKET) {
   if (!/^[a-f0-9]{64}$/.test(sha256) || !Number.isSafeInteger(size) || size < 1 || size > 2 * 1024 ** 3) {
     throw fail('invalid_object_selection');
   }
-  return { bucket: STAGING_BUCKET, key: `sha256/${sha256}`, sha256, size };
+  return { bucket, key: `sha256/${sha256}`, sha256, size };
 }
 
 function unchanged(before, after) {
@@ -106,7 +109,7 @@ export async function verifySource({ file, sha256, size }) {
   finally { await input.handle.close(); }
 }
 
-async function journal(path, facts) {
+async function journal(path, facts, scope) {
   const parent = dirname(resolve(path));
   const info = await stat(parent);
   if (await realpath(parent) !== parent || info.uid !== process.getuid() || (info.mode & 0o022)) {
@@ -116,7 +119,7 @@ async function journal(path, facts) {
   let namespaceFlushed = false;
   return {
     async note(phase, detail = {}) {
-      await handle.writeFile(JSON.stringify({ schemaVersion: 1, scope: SCOPE, ...facts,
+      await handle.writeFile(JSON.stringify({ schemaVersion: 1, scope, ...facts,
         at: new Date().toISOString(), phase, ...detail }) + '\n');
       await handle.sync();
       if (!namespaceFlushed) {
@@ -130,15 +133,27 @@ async function journal(path, facts) {
 }
 
 export async function createStagingClient() {
+  return createClient(join(homedir(), '.aws/credentials'), PROFILE);
+}
+
+export function createProductionClient(credentialsFile) {
+  return createClient(credentialsFile, PRODUCTION_PROFILE);
+}
+
+function createClient(credentialsFile, profile) {
   // A specific local profile; no environment/default/instance-role fallback.
   return new S3Client({ endpoint: ENDPOINT, region: 'auto', forcePathStyle: true,
-    credentials: () => readStagingCredentials(join(homedir(), '.aws/credentials')),
+    credentials: () => readCredentials(credentialsFile, profile),
     maxAttempts: 1, followRegionRedirects: false,
     requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED',
   });
 }
 
 export async function readStagingCredentials(filepath) {
+  return readCredentials(filepath, PROFILE);
+}
+
+async function readCredentials(filepath, profile) {
   const secret = await ownedFile(filepath, true);
   try {
     const text = await readControl(secret.handle, secret.info);
@@ -150,7 +165,7 @@ export async function readStagingCredentials(filepath) {
       if (!line || line.startsWith('#') || line.startsWith(';')) continue;
       const section = /^\[([^\]]+)\]$/.exec(line);
       if (section) {
-        selected = section[1] === PROFILE;
+        selected = section[1] === profile;
         if (selected && found) throw fail('repeated_staging_credential_profile');
         found ||= selected;
       } else if (selected) {
@@ -198,14 +213,23 @@ export async function inspectObject({ sha256, size }, suppliedClient) {
 
 /** A supplied client is a test seam. The CLI always uses the fixed staging client. */
 export async function stageObject({ file, sha256, size, receipt }, suppliedClient) {
-  const facts = selection(sha256, size);
+  return writeObject({ file, sha256, size, receipt }, STAGING_BUCKET, SCOPE, suppliedClient);
+}
+
+export function storeProductionObject(object, client) {
+  if (!client) throw fail('production_store_client_required');
+  return writeObject(object, PRODUCTION_BUCKET, 'production-application-object', client);
+}
+
+async function writeObject({ file, sha256, size, receipt }, bucket, scope, suppliedClient) {
+  const facts = selection(sha256, size, bucket);
   const input = await ownedFile(file);
   let record;
   let client = suppliedClient;
   let stream;
   try {
     await verifyInput(input.handle, input.info, facts);
-    record = await journal(receipt, facts);
+    record = await journal(receipt, facts, scope);
     await record.note('input_verified');
     client ??= await createStagingClient();
     const existing = await head(client, facts);
@@ -254,6 +278,15 @@ export async function stageObject({ file, sha256, size, receipt }, suppliedClien
 }
 
 export async function inspectReceipt(path, suppliedClient) {
+  return inspectScopedReceipt(path, STAGING_BUCKET, SCOPE, suppliedClient);
+}
+
+export function inspectProductionReceipt(path, client) {
+  if (!client) throw fail('production_store_client_required');
+  return inspectScopedReceipt(path, PRODUCTION_BUCKET, 'production-application-object', client);
+}
+
+async function inspectScopedReceipt(path, bucket, scope, suppliedClient) {
   const input = await ownedFile(path, true);
   let records;
   try {
@@ -262,8 +295,8 @@ export async function inspectReceipt(path, suppliedClient) {
     records = text.trimEnd().split('\n').map(line => JSON.parse(line));
   } finally { await input.handle.close(); }
   const first = records[0];
-  const facts = selection(first.sha256, first.size);
-  if (records.some(item => item.schemaVersion !== 1 || item.scope !== SCOPE ||
+  const facts = selection(first.sha256, first.size, bucket);
+  if (records.some(item => item.schemaVersion !== 1 || item.scope !== scope ||
       Object.entries(facts).some(([key, value]) => item[key] !== value))) throw fail('invalid_upload_receipt');
   const client = suppliedClient ?? await createStagingClient();
   try {

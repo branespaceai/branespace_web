@@ -1,4 +1,4 @@
-import { applicationDownload, parseDownloadManifest, type DownloadEnvironment, type DownloadFile } from './downloads';
+import { applicationDownload, loadDownloadMap, parseDownloadManifest, type DownloadEnvironment, type DownloadFile } from './downloads';
 
 export interface InstallerEnvironment extends DownloadEnvironment {
   /** Exact public application version and packaging revision, for example 0.1.0/1. */
@@ -64,6 +64,7 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
   if (!RELEASE.test(env.APPLICATION_INSTALL_RELEASE)) return unavailable();
   const [version, revision] = env.APPLICATION_INSTALL_RELEASE.split('/') as [string, string];
   try {
+    env = await loadDownloadMap(env);
     const files = parseDownloadManifest(env.APPLICATION_DOWNLOADS, 'production');
     if (url.pathname === '/install.ps1') {
       const prefix = `/downloads/windows/production/${version}/x86_64/${revision}/`;
@@ -91,7 +92,7 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
         platform = `Darwin/${parts[4]}`;
         related.push(file.path.replace(/install\.sh$/, 'Branespace.dmg'));
       } else if (parts[2] === 'linux' && parts[3] === 'production' && parts[4] === 'install' && parts[5] === version) {
-        platform = parts[6] === 'arm64' ? 'Linux/aarch64' : 'Linux/x86_64';
+        platform = parts[6] === 'arm64' ? 'Linux/aarch64|Linux/arm64' : 'Linux/x86_64|Linux/amd64';
         related.push('/downloads/linux/production/application-key.asc');
       } else continue;
       if (entries.has(platform) || file.size > 65536) return unavailable();

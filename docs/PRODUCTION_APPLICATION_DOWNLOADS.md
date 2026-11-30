@@ -1,0 +1,65 @@
+# Publish qualified native application downloads
+
+Run this after release qualification with the exact approved Web main revision. The qualified native bytes, their independently verified signing receipts and the separately approved release selection are operator inputs. The shell bootstrap is public at `https://branespace.ai/install.sh` and PowerShell is at `https://branespace.ai/install.ps1`. The release selection names the stable version and packaging revision, for example `0.1.0/1`.
+
+## Prepare the private inputs
+
+Use locked Node 24.16.0 and npm 11.13.0 on a POSIX operator host, from the Web repository after `npm ci`. Keep controls and receipts in a mode-0700 owner directory. Controls must be private regular files. Set `umask 077` and use new paths for each attempt.
+
+Capture the exact current contents of the active Site download map in `$BASE`. Inspect the immutable Worker version selected by its active deployment. If there is no map binding, write exactly `{"schemaVersion":1,"files":[]}` without a trailing newline. For the legacy inline binding preserve its exact bytes. For a `sha256:<digest>` binding obtain the complete R2 object `sha256/<digest>` and check its SHA-256 first.
+
+Provide `$SOURCES` as a JSON object with `schemaVersion: 1` and a `platforms` array. Its records use absolute, direct paths. Each platform has its own independently verified native observations. A caller may supply multiple architecture/format records. A duplicated public path must have identical bytes.
+
+| Platform | Required fields besides `platform` |
+| --- | --- |
+| `macos` | `notarization` (the final post-staple result from Core), `image` (the final DMG), `installer` (the exact versioned shell script), `imageUrl` (the exact production DMG URL), `teamId` (the independently selected Apple Team ID) |
+| `linux` | `repository` (Core's signed production repository.json), `public` (its public data directory), `installer`, `fingerprint` (independently selected uppercase OpenPGP fingerprint). Supply the prepared APT and DNF rows for the architectures actually qualified. |
+| `windows` | `verification` (the native full-payload verification observation), `payload` (directory containing payload.json, payload.cat, application.zip and BranespaceInstaller.exe), `installer` (the released install.ps1), `signerSha256` (array of independently selected Authenticode certificate SHA-256 pins) |
+
+The Windows manifest contains the signed installer's byte count. Core's native observation binds its digest and both Authenticode signers. The Mac receipt must report the accepted, stapled bytes. Linux uses Core's `production-signing` result for the stable `branespace` package. For a live installation, complete the native checks on each OS and CPU advertised.
+
+Prepare the proposed public map offline.
+
+```bash
+node tools/production/application-files.mjs --preview --sources "$SOURCES" \
+  --base "$BASE" --install-release "$VERSION/$REVISION" --workspace "$NEW_PREVIEW"
+```
+
+The preview writes `APPLICATION_DOWNLOADS.json` and `selection.json`. Review the full map against the independently obtained canonical native release records, including every versioned script, feed index and native package. The protected release authority must approve the exact SHA-256 of the selection. It binds the install version/revision, prior map SHA-256 and selected public-map SHA-256. Convey that digest independently to the publisher as `$APPROVED_SHA256`. A value freshly computed by the uploader from its own proposed file is insufficient.
+
+## Store and reconcile the exact bytes
+
+Put the production account's static R2 S3 credentials in an owner-only regular `$CREDENTIALS` file under the named `[branespace-releases-production]` profile with `aws_access_key_id` and `aws_secret_access_key`. Supply credentials that can read/write the private `branespace-app-releases` bucket. The CLI pins the Cloudflare account, bucket and region, and sends one conditional PUT for a missing content digest.
+
+```bash
+node tools/production/application-files.mjs --sources "$SOURCES" --base "$BASE" \
+  --selection "$APPROVED_SELECTION" --selection-sha256 "$APPROVED_SHA256" \
+  --credentials "$CREDENTIALS" --workspace "$NEW_ATTEMPT"
+```
+
+Every selected native source must match its observation before any R2 request. The store verifies the size, SHA-256 checksum metadata and full GET bytes for every mapped object and the map itself. The successful result identifies both the native release and its `sha256:<digest>` map binding. Keeping the full map in the existing R2 bucket lets the Site read up to 64 KiB under this digest without exceeding Cloudflare's 5 KB environment-variable limit. [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/#environment-variables)
+
+If a PUT acknowledgement is missing, read the object's own receipt. Existing immutable coordinates retain their original bytes. Reconcile the original attempt before preparing another one.
+
+```bash
+node tools/production/application-files.mjs --inspect "$NEW_ATTEMPT/receipts/$DIGEST.jsonl" \
+  --credentials "$CREDENTIALS"
+```
+
+The map's own receipt is named `download-map.jsonl`. Preserve the original attempt directory. An absent point-in-time read after an uncertain write cannot prove a pending request will never finish.
+
+## Activate and read back
+
+Use the normal **Production Workers** Site workflow once to put the reviewed Worker and its custom apex domain in service. Set the protected GitHub production environment's two public variables to the exact approved selection bytes (base64) and successful store result. Check the final canonical Core, Plugins and Web revisions before dispatch.
+
+```bash
+base64 < "$APPROVED_SELECTION" | tr -d '\n' | \
+  gh variable set SITE_APPROVED_SELECTION_BASE64 --repo branespaceai/branespace_web --env production
+gh variable set SITE_NATIVE_STORE_RECEIPT --repo branespaceai/branespace_web --env production < "$NEW_ATTEMPT/result.json"
+gh workflow run production-workers.yml --repo branespaceai/branespace_web --ref main \
+  -f app=site -f revision="$WEB_REV" -f apply_migrations=false -f site_selection_sha256="$APPROVED_SHA256"
+```
+
+The workflow checks the selected digest, store receipt and live base before uploading. It checks the candidate's bindings and source revision and rereads the active deployment before advancing exactly that version to 100%. It logs the version and deployment IDs before and after activation. Keep other production writers serialized during this ceremony. The version API provides no atomic compare-and-swap with an unrelated administrator. On interruption, inspect recorded IDs and current traffic before any retry.
+
+Use HTTPS GET and HEAD on the bootstrap URLs and fetch each mapped file in full. Compare observed sizes and digests with the approved map, check the returned versioned URLs, and run the native installation on each supported host. The Linux bootstrap selects the native CPU; the pinned installer chooses and verifies APT or DNF. Any native store or package-manager submission has its own independent approval and receipt.

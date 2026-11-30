@@ -4,7 +4,7 @@ import { open, realpath, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { publicationPlan } from './stage-application-release.mjs';
+import { productionPublicationPlan, publicationPlan } from './stage-application-release.mjs';
 import { readPrivateControl, verifySource } from './stage-application-object.mjs';
 
 const ORIGIN = 'https://branespace-site-staging.ivansivak.workers.dev';
@@ -15,7 +15,9 @@ const facts = value => value && Object.keys(value).sort().join() === 'sha256,siz
   Number.isSafeInteger(value.size) && value.size > 0 && value.size <= 2 * 1024 ** 3;
 
 /** These are preparation facts, not cryptographic proof of Apple acceptance. */
-export function macosPlan(report, script, { image, installer, 'image-url': imageUrl }) {
+export function macosPlan(report, script, { image, installer, 'image-url': imageUrl }, channel = 'staging') {
+  const production = channel === 'production';
+  if (!production && channel !== 'staging') throw stop('unknown_download_channel');
   if (!report || report.state !== 'stapled_verified' || report.status !== 'Accepted' ||
       report.release_qualified !== false || report.publication_eligible !== false ||
       typeof report.id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(report.id) ||
@@ -26,17 +28,17 @@ export function macosPlan(report, script, { image, installer, 'image-url': image
     throw stop('unsupported_macos_preparation_record');
   }
   const url = new URL(imageUrl);
-  if (url.origin !== ORIGIN || url.href !== imageUrl || url.search || url.hash ||
+  if (url.origin !== (production ? 'https://branespace.ai' : ORIGIN) || url.href !== imageUrl || url.search || url.hash ||
       url.username || url.password || !url.pathname.endsWith('/Branespace.dmg')) {
     throw stop('explicit_staging_image_url_required');
   }
   const scriptPath = url.pathname.slice(0, -'Branespace.dmg'.length) + 'install.sh';
-  const plan = { schemaVersion: 1, channel: 'staging', files: [
+  const plan = { schemaVersion: 1, channel, files: [
     { path: url.pathname, file: image, ...report.image },
     { path: scriptPath, file: installer, sha256: sha(script), size: Buffer.byteLength(script, 'utf8') },
   ] };
   // The Site handler owns URL/version admission; this tool cannot widen its grammar.
-  publicationPlan(JSON.stringify(plan), JSON.stringify({ schemaVersion: 1, files: [] }));
+  (production ? productionPublicationPlan : publicationPlan)(JSON.stringify(plan), JSON.stringify({ schemaVersion: 1, files: [] }));
   const parts = url.pathname.split('/');
   const pins = { RELEASE_VERSION: parts[2], OS_VERSION: parts[3].slice('macos-'.length),
     ARCHITECTURE: parts[4], BUNDLE_BUILD: parts[5], IMAGE_SHA256: report.image.sha256,

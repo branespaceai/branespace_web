@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chocolateyPackageVersion } from '../src/worker/downloads.ts';
-import { publicationPlan } from './stage-application-release.mjs';
+import { productionPublicationPlan, publicationPlan } from './stage-application-release.mjs';
 import { readPrivateControl, sourceFacts, verifySource } from './stage-application-object.mjs';
 
 const ORIGIN = 'https://branespace-site-staging.ivansivak.workers.dev';
@@ -33,7 +33,9 @@ export function windowsManifest(raw) {
   return record;
 }
 
-export function windowsPlan(report, manifestText, script, catalog, options, packageReport, packageFacts) {
+export function windowsPlan(report, manifestText, script, catalog, options, packageReport, packageFacts, channel = 'staging') {
+  const production = channel === 'production';
+  if (!production && channel !== 'staging') throw stop('unknown_download_channel');
   const manifest = windowsManifest(manifestText), pins = options['signer-sha256'];
   if (!Array.isArray(pins) || pins.length < 1 || pins.length > 8 ||
       new Set(pins).size !== pins.length || pins.some(pin => !hex(pin))) throw stop('explicit_signer_pins_required');
@@ -50,10 +52,10 @@ export function windowsPlan(report, manifestText, script, catalog, options, pack
   const url = new URL(options['base-url']);
   const chocolatey = options.package !== undefined;
   const revision = url.pathname.split('/').at(chocolatey ? -2 : -1);
-  const prefix = `/downloads/windows/staging/${manifest.version}/x86_64/${revision}` + (chocolatey ? '/chocolatey' : '');
+  const prefix = `/downloads/windows/${channel}/${manifest.version}/x86_64/${revision}` + (chocolatey ? '/chocolatey' : '');
   if (!/^[1-9][0-9]{0,3}$/.test(revision) || url.href !== options['base-url'] ||
-      url.href !== ORIGIN + prefix) throw stop('explicit_windows_staging_directory_required');
-  const literals = { Channel: 'staging', BaseUrl: url.href, ExpectedVersion: manifest.version,
+      url.href !== (production ? 'https://branespace.ai' : ORIGIN) + prefix) throw stop('explicit_windows_' + channel + '_directory_required');
+  const literals = { Channel: channel, BaseUrl: url.href, ExpectedVersion: manifest.version,
     ExpectedArchitecture: manifest.architecture, ExpectedCompatibilitySha256: manifest.compatibility_sha256,
     ExpectedArchiveSha256: manifest.archive_sha256 };
   const expected = Object.entries(literals).map(([key, value]) => [`$${key}`, `'${value}'`]);
@@ -92,10 +94,10 @@ export function windowsPlan(report, manifestText, script, catalog, options, pack
     ['payload.json', fact(manifestText)], ['payload.cat', catalog],
     chocolatey ? [packageName, packageFacts] : ['install.ps1', fact(script)],
   ];
-  const plan = { schemaVersion: 1, channel: 'staging', files: selected.map(([name, facts]) => ({
+  const plan = { schemaVersion: 1, channel, files: selected.map(([name, facts]) => ({
     path: `${prefix}/${name}`, file: name === 'install.ps1' ? options.installer : name === packageName ? options.package : join(options.payload, name), ...facts,
   })) };
-  publicationPlan(JSON.stringify(plan), JSON.stringify({ schemaVersion: 1, files: [] }));
+  (production ? productionPublicationPlan : publicationPlan)(JSON.stringify(plan), JSON.stringify({ schemaVersion: 1, files: [] }));
   return plan;
 }
 

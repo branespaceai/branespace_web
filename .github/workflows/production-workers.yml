@@ -16,6 +16,10 @@ on:
         description: Exact Web main commit approved for this deployment
         type: string
         required: true
+      site_selection_sha256:
+        description: Optional approved native release selection digest for the existing production Site
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -39,6 +43,13 @@ jobs:
       VITE_BRANESPACE_DOCS_ORIGIN: https://docs.branespace.ai
       VITE_BRANESPACE_REGISTRY_ORIGIN: https://registry.branespace.ai
     steps:
+      - name: Check the selected target
+        env:
+          SITE_SELECTION_SHA256: ${{ inputs.site_selection_sha256 }}
+        run: |
+          if [[ -n "$SITE_SELECTION_SHA256" ]]; then
+            [[ "$APP" == site && "$SITE_SELECTION_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          fi
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
@@ -71,8 +82,17 @@ jobs:
           if [[ "$APP" == "id" ]]; then binding=ID_DB; else binding=REGISTRY_DB; fi
           ./node_modules/.bin/wrangler d1 migrations apply "$binding" --remote --config "$RUNNER_TEMP/branespace-production.json"
       - name: Deploy the selected production service
+        if: inputs.site_selection_sha256 == ''
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
           ./node_modules/.bin/wrangler deploy --config "$RUNNER_TEMP/branespace-production.json" --message "Branespace $GITHUB_SHA"
+      - name: Activate the approved native Site downloads
+        if: inputs.app == 'site' && inputs.site_selection_sha256 != ''
+        env:
+          SITE_SELECTION_SHA256: ${{ inputs.site_selection_sha256 }}
+          SITE_APPROVED_SELECTION_BASE64: ${{ vars.SITE_APPROVED_SELECTION_BASE64 }}
+          SITE_NATIVE_STORE_RECEIPT: ${{ vars.SITE_NATIVE_STORE_RECEIPT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node tools/production/activate-site-downloads.mjs "$RUNNER_TEMP/branespace-production.json"
