@@ -316,6 +316,121 @@ test('sealed Mac owners publish distinct images and share a verified production 
   assert.throws(()=>parseUpdateIndex(json(changed),prior.path,'production',parseDownloadManifest(mapped,'production')));
 });
 
+test('production Windows direct and Chocolatey use their own sealed archives, reviewed recipe and complete stored offers', async t => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-windows-owner-'));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  async function write(path, bytes) {
+    await writeFile(path,bytes,{mode:0o600});
+    return path;
+  }
+  const lock = json({schema_id:'branespace.desktop_release_inputs.v1', schema_version:1, release:{product:'branespace',version},
+    observed_host:{operating_system:'windows',architecture:'x86_64'}});
+  const profile = {architecture:'x86_64',python:{implementation:'cpython',version:'3.14.8'},
+    operating_system:{name:'windows',kind:'client',versions:{minimum:'10.0.22000',maximum_exclusive:'11.0'}},
+    service:{manager:'task-scheduler',scope:'user-login'},browser:{name:'edge',versions:{minimum:'140.0',maximum_exclusive:'200.0'},
+      required_features:['eventsource','indexeddb','same-origin-fetch','webcrypto-ecdsa-p256']}};
+  const compatibility = json({schema_id:'branespace.web_shell_compatibility.v2',schema_version:2,
+    core:{compatibility_lock_sha256:'sha256:'+sha(lock)},envelope:{support_profile:profile,
+      operating_system:{name:'windows',architecture:'x86_64',version:'10.0.26100'}}});
+  const shared = {lock:await write(join(root,'lock'),lock),compatibility:await write(join(root,'compatibility'),compatibility),
+    index:join(root,'index')};
+  const rows = [], manifests = [];
+  const windowsPrefix = '/downloads/windows/production/0.1.0/x86_64/1/';
+  for (const owner of ['direct','chocolatey']) {
+    const managed = owner === 'chocolatey', payload = join(root,owner);
+    await mkdir(payload,{mode:0o700});
+    const distribution = json({schema:'branespace.application_distribution.v1',origin,channel:'production',track:'stable',
+      platform:'windows',architecture:'x86_64',installation_owner:owner,version,revision:1,
+      compatibility_sha256:'sha256:'+sha(compatibility),signer_sha256:[winPin]});
+    const advisory = {...shared,distribution:await write(join(payload,'distribution'),distribution)};
+    const archivePath = join(payload,'application.zip');
+    execFileSync('/usr/bin/python3',['-I','-S','-B','-c',[
+      'import sys,zipfile','with zipfile.ZipFile(sys.argv[1],"x",zipfile.ZIP_DEFLATED) as archive:',
+      ' for name,path in zip(("distribution.json","release/shell-compatibility.json","release/compatibility-lock.json"),sys.argv[2:]):',
+      '  archive.write(path,name)',
+    ].join('\n'),archivePath,advisory.distribution,advisory.compatibility,advisory.lock]);
+    const archive = await readFile(archivePath), installerBytes = 'inert Windows installer', cat = 'inert catalog for ' + owner;
+    await write(join(payload,'BranespaceInstaller.exe'),installerBytes);
+    await write(join(payload,'payload.cat'),cat);
+    const manifest = json({schema:'branespace.windows_download.v1',version,architecture:'x86_64',compatibility_sha256:sha(compatibility),
+      archive_sha256:sha(archive),archive_bytes:archive.length,installer_sha256:sha(installerBytes),installer_bytes:installerBytes.length});
+    await write(join(payload,'payload.json'),manifest);
+    manifests.push(manifest);
+    const report = {schema:'branespace.windows_download_observation.v1',scope:'payload',qualified:false,verified:true,version,
+      architecture:'x86_64',compatibility_sha256:sha(compatibility),archive_sha256:sha(archive),archive_bytes:archive.length,
+      installer_sha256:sha(installerBytes),manifest_sha256:sha(manifest),catalog_sha256:sha(cat),
+      catalog_signer_sha256:winPin,installer_signer_sha256:winPin};
+    const url = origin + windowsPrefix + (managed ? 'chocolatey/' : '');
+    const script = Object.entries({Channel:'production',BaseUrl:url.slice(0,-1),ExpectedVersion:version,ExpectedArchitecture:'x86_64',
+      ExpectedCompatibilitySha256:sha(compatibility),ExpectedArchiveSha256:sha(archive)}).map(([k,v])=>"$"+k+"='"+v+"'\n").join('') +
+      '[long]$ExpectedArchiveBytes='+archive.length+"\n$AllowedSignerSha256=@('"+winPin+"')\n";
+    const row = {platform:'windows',owner,payload,installer:await write(join(payload,'script'),script),signerSha256:[winPin],
+      verification:await write(join(payload,'native-observation'),json(report)),advisory};
+    if (managed) {
+      const recipe = 'inert observed signed package bytes';
+      row.package = await write(join(payload,'branespace.0.1.0.1.nupkg'),recipe);
+      row.packageVerification = await write(join(payload,'package-observation'),json({
+        schema:'branespace.chocolatey_package_observation.v1',qualified:false,verified:true,version,revision:1,package_version:'0.1.0.1',
+        package_sha256:sha(recipe),package_bytes:recipe.length,allowed_signer_sha256:[winPin],compatibility_sha256:sha(compatibility),
+        manifest_sha256:sha(manifest),bootstrap_sha256:sha(script),bootstrap_bytes:Buffer.byteLength(script)}));
+    }
+    rows.push(row);
+  }
+  const sources = await write(join(root,'sources'),json({schemaVersion:1,platforms:rows}));
+  const options = {sources,base:await write(join(root,'base'),'{"schemaVersion":1,"files":[]}'),'install-release':'0.1.0/1'};
+  const payloads = join(root,'payloads');
+  await previewQualifiedFiles({...options,'preview-payloads':true,workspace:payloads});
+  const mapped = await readFile(join(payloads,'APPLICATION_DOWNLOADS.json'),'utf8');
+  let offer;
+  for (const [i,row] of rows.entries()) {
+    offer = prepareIndex(compatibility,lock,mapped,{track:'stable',revision,'windows-owner':row.owner},
+      offer?.text,manifests[i],await readFile(row.advisory.distribution,'utf8'));
+  }
+  await write(shared.index,offer.text);
+  const preview = join(root,'reviewed');
+  await previewQualifiedFiles({...options,workspace:preview});
+  const selection=join(preview,'selection.json'), store=await s3(t);
+  const outcome=await storeQualifiedFiles({...options,selection,'selection-sha256':sha(await readFile(selection)),workspace:join(root,'store')},store.client);
+  assert.equal(outcome.verifiedPaths,11);
+  const mapText=await readFile(join(root,'store','APPLICATION_DOWNLOADS.json'),'utf8');
+  const map=parseDownloadManifest(mapText,'production'), prefix=windowsPrefix+'chocolatey/';
+  const object = (key, body) => {
+    const bytes = store.data.get(key.slice(7));
+    return bytes && { size:bytes.length,checksums:{sha256:Uint8Array.from(Buffer.from(sha(bytes),'hex')).buffer},
+      ...(body ? { body:new Response(bytes).body } : {}) };
+  };
+  const env = { APPLICATION_DOWNLOADS:mapText, APPLICATION_RELEASE_CHANNEL:'production',
+    APPLICATION_RELEASES:{get:key=>object(key,true),head:key=>object(key,false)} };
+  assert.deepEqual(JSON.parse(offer.text).releases.map(r=>[r.installation_owner,r.package_version,r.delivery.path]),
+    [['direct',null,windowsPrefix+'payload.json'],['chocolatey','0.1.0.1',prefix+'branespace.0.1.0.1.nupkg']]);
+  for (const name of ['application.zip','BranespaceInstaller.exe','payload.cat','payload.json','branespace.0.1.0.1.nupkg']) {
+    const item=map.get(prefix+name); assert.ok(item); assert.equal(sha(store.data.get(item.sha256)),item.sha256);
+    for (const method of ['GET','HEAD']) {
+      const reply = await applicationDownload(new Request(origin+prefix+name,{method}),env);
+      assert.equal(reply.status,200);
+      assert.equal(reply.headers.get('etag'),'"sha256:'+item.sha256+'"');
+      if (method === 'GET') assert.equal(sha(Buffer.from(await reply.arrayBuffer())),item.sha256);
+      else assert.equal(await reply.text(),'');
+    }
+  }
+  assert.equal(map.has(prefix+'install.ps1'),false);
+  const [direct,managed]=rows;
+  for (const change of [{payload:direct.payload},{verification:direct.verification},{installer:direct.installer},
+    {packageVerification:direct.verification},{signerSha256:['d'.repeat(64)]},{owner:'direct'},
+    {advisory:{...managed.advisory,distribution:direct.advisory.distribution}}]) {
+    await assert.rejects(nativeFilePlan(json({schemaVersion:1,platforms:[{...managed,...change}]}),'0.1.0/1'));
+  }
+  await writeFile(managed.advisory.distribution,(await readFile(managed.advisory.distribution,'utf8'))+' ');
+  await assert.rejects(nativeFilePlan(json({schemaVersion:1,platforms:[managed]}),'0.1.0/1'));
+  const missing=new Map(map); missing.delete(prefix+'payload.cat');
+  assert.throws(()=>parseUpdateIndex(offer.text,offer.path,'production',missing));
+  store.data.delete(map.get(prefix+'payload.cat').sha256);
+  for (const method of ['GET','HEAD']) {
+    const reply = await applicationDownload(new Request(origin+offer.path,{method}),env);
+    assert.equal(reply.status,503);
+  }
+});
+
 test('wrong independent pin, native identity, changed files, and draft evidence stop before any S3 request', async t => {
   const f = await fixture(t), store = await s3(t);
   await assert.rejects(storeQualifiedFiles({ ...f.options, 'selection-sha256': 'f'.repeat(64) }, store.client));

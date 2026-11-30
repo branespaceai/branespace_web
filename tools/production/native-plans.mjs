@@ -1,6 +1,8 @@
 /** Materialize public file coordinates from the existing, independently inspected native observations. */
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { linuxApplicationPackage, linuxInstallerPlan, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
 import { macosImage, macosPlan } from '../../apps/site/scripts/prepare-macos-release.mjs';
 import { windowsPlan } from '../../apps/site/scripts/prepare-windows-release.mjs';
@@ -99,36 +101,71 @@ async function platformPlan(row, version, revision) {
       advisory: row.advisory === undefined ? undefined : { inputs: row.advisory, report } };
   }
   if (row.platform === 'windows') {
-    fields(row, 'installer,payload,platform,signerSha256,verification');
+    const owner = row.owner ?? 'direct', managed = owner === 'chocolatey';
+    if (!['direct', 'chocolatey'].includes(owner)) throw Error('invalid_windows_installation_owner');
+    fields(row, row.owner === undefined ? 'installer,payload,platform,signerSha256,verification' :
+      'advisory,installer,owner,' + (managed ? 'package,packageVerification,' : '') + 'payload,platform,signerSha256,verification');
     const payload = source(row.payload);
     const report = await record(row.verification);
     const manifest = await readPrivateControl(join(payload, 'payload.json'));
     const catalog = await sourceFacts(join(payload, 'payload.cat'), 16 * 1024 ** 2);
     const options = { payload, installer, 'signer-sha256': row.signerSha256,
-      'base-url': origin + '/downloads/windows/production/' + version + '/x86_64/' + revision };
-    return windowsPlan(report, manifest, script, catalog, options, undefined, undefined, 'production');
+      'base-url': origin + '/downloads/windows/production/' + version + '/x86_64/' + revision + (managed ? '/chocolatey' : ''),
+      ...(managed ? { package: source(row.package) } : {}) };
+    const packageReport = managed ? await record(row.packageVerification) : undefined;
+    const packageFacts = managed ? await sourceFacts(options.package, 16 * 1024 ** 2) : undefined;
+    const result = windowsPlan(report, manifest, script, catalog, options, packageReport, packageFacts, 'production');
+    if (row.owner === undefined) return result;
+    const records = {};
+    for (const [key, name] of [['distribution', 'distribution.json'], ['compatibility', 'release/shell-compatibility.json'],
+      ['lock', 'release/compatibility-lock.json']]) {
+      const raw = await readPrivateControl(source(row.advisory[key]));
+      records[name] = { size: Buffer.byteLength(raw), sha256: createHash('sha256').update(raw).digest('hex') };
+      if (key === 'distribution') {
+        const distribution = JSON.parse(raw);
+        if (distribution.installation_owner !== owner || distribution.origin !== origin || distribution.channel !== 'production' ||
+            distribution.track !== 'stable' || distribution.platform !== 'windows' || distribution.architecture !== 'x86_64' ||
+            distribution.version !== version || distribution.revision !== Number(revision) ||
+            distribution.compatibility_sha256 !== 'sha256:' + report.compatibility_sha256 ||
+            JSON.stringify(distribution.signer_sha256) !== JSON.stringify(row.signerSha256)) throw Error('windows_protected_distribution_differs');
+      }
+    }
+    if (records['release/shell-compatibility.json'].sha256 !== report.compatibility_sha256) throw Error('windows_archive_compatibility_differs');
+    const archive = result.files.find(file => file.path.endsWith('/application.zip'));
+    await verifySource(archive, handle => execFileSync('/usr/bin/python3',
+      ['-I', '-S', '-B', fileURLToPath(new URL('windows-archive.py', import.meta.url))], { input: JSON.stringify(records),
+        stdio: ['pipe', 'pipe', 'pipe', handle.fd], timeout: 30000, maxBuffer: 4096, env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } }));
+    const delivery = result.files.find(file => managed ? file.path.endsWith('.nupkg') : file.path.endsWith('/payload.json'));
+    return { ...result,
+      scopedOffer: { path: '/downloads/updates/v1/stable/windows/x86_64.json', version, revision: Number(revision),
+        owner, compatibility: 'sha256:' + report.compatibility_sha256,
+        payload: { path: delivery.path, sha256: 'sha256:' + delivery.sha256, bytes: delivery.size } },
+      advisory: { inputs: row.advisory, windows: { owner, manifest } } };
   }
   throw Error('unsupported_native_platform');
 }
 
-async function verifiedAdvisory({ inputs, report, mac }, revision, nativeMap, base, groups) {
+async function verifiedAdvisory({ inputs, report, mac, windows }, revision, nativeMap, base, groups) {
   fields(inputs, inputs.previous === undefined ? 'compatibility,distribution,index,lock' : 'compatibility,distribution,index,lock,previous');
   const [compatibility, lock, distribution, index, previous] = await Promise.all([
     ...[inputs.compatibility, inputs.lock, inputs.distribution, inputs.index].map(path => readPrivateControl(source(path))),
     inputs.previous === undefined ? undefined : readPrivateControl(source(inputs.previous)),
   ]);
-  const options = { track: 'stable', revision, ...(mac ? { image: mac.path, 'macos-owner': mac.owner } : {}) };
-  const build = preceding => prepareIndex(compatibility, lock, nativeMap, options, preceding, JSON.stringify(report), distribution);
+  const owner = mac?.owner ?? windows?.owner;
+  const options = { track: 'stable', revision, ...(mac ? { image: mac.path, 'macos-owner': owner } : {}),
+    ...(windows ? { 'windows-owner': owner } : {}) };
+  const build = preceding => prepareIndex(compatibility, lock, nativeMap, options, preceding,
+    windows?.manifest ?? JSON.stringify(report), distribution);
   const offer = build(previous);
   const prior = base.get(offer.path);
   if (previous === undefined ? prior !== undefined : !prior || Buffer.byteLength(previous) !== prior.size ||
       createHash('sha256').update(previous).digest('hex') !== prior.sha256) throw Error('prior_advisory_differs_from_active_map');
   const group = groups.get(offer.path);
-  if (group && (!mac || group.previous !== previous || group.index !== index ||
-      group.file !== source(inputs.index) || group.owners.has(mac.owner))) throw Error('duplicate_native_advisory_coordinate');
+  if (group && (!owner || group.previous !== previous || group.index !== index ||
+      group.file !== source(inputs.index) || group.owners.has(owner))) throw Error('duplicate_native_advisory_coordinate');
   const combined = group ? build(group.offer.text) : offer;
   const owners = group?.owners ?? new Set();
-  owners.add(mac?.owner);
+  owners.add(owner);
   groups.set(offer.path, { file: source(inputs.index), index, previous, offer: combined, owners });
 }
 

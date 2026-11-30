@@ -18,7 +18,7 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
   const architecture = os?.name === 'linux' && os.architecture === 'aarch64' ? 'arm64' : os?.architecture;
   const channel = productionDistributorText === undefined ? 'staging' : 'production';
   const nativeDesktop = channel === 'production' && lock.schema_id === 'branespace.desktop_release_inputs.v1' &&
-    lock.release?.product === 'branespace' && ['linux', 'macos'].includes(os?.name) &&
+    lock.release?.product === 'branespace' && ['linux', 'macos', 'windows'].includes(os?.name) &&
     lock.observed_host?.operating_system === os.name &&
     lock.observed_host.architecture === architecture;
   if (record.schema_id !== 'branespace.web_shell_compatibility.v2' || record.schema_version !== 2 ||
@@ -29,12 +29,12 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
       architecture !== profile?.architecture || !['stable', 'preview'].includes(options.track) ||
       !/^[1-9][0-9]{0,3}$/.test(options.revision)) throw stop('release_records_differ');
   const version = lock.release?.version, revision = Number(options.revision);
-  if (channel === 'production' && (!['macos', 'linux'].includes(os.name) || options.track !== 'stable')) throw stop('protected_native_production_update_required');
+  if (channel === 'production' && options.track !== 'stable') throw stop('protected_native_production_update_required');
   const downloads = parseDownloadManifest(mapText, channel);
   const windowsOwner = options['windows-owner'] ?? 'direct';
   if (!['direct', 'chocolatey'].includes(windowsOwner) ||
       (os.name !== 'windows' && options['windows-owner'] !== undefined)) throw stop('invalid_windows_installation_owner');
-  const prefix = `/downloads/windows/staging/${version}/x86_64/${revision}/` +
+  const prefix = `/downloads/windows/${channel}/${version}/x86_64/${revision}/` +
     (windowsOwner === 'chocolatey' ? 'chocolatey/' : '');
   let expectedPath, linuxDistribution, installationOwner = 'direct', packageVersion = null;
   if (options['macos-owner'] !== undefined && (os.name !== 'macos' || !['direct','homebrew'].includes(options['macos-owner']))) {
@@ -71,9 +71,15 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
   }
   if (channel === 'production') {
     const supplied = JSON.parse(productionDistributorText);
+    const signers = supplied?.signer_sha256;
+    if (os.name === 'windows' && (!Array.isArray(signers) || signers.length < 1 || signers.length > 8 ||
+        new Set(signers).size !== signers.length || signers.some(pin => typeof pin !== 'string' || !/^[a-f0-9]{64}$/.test(pin)))) {
+      throw stop('protected_windows_signer_policy_differs');
+    }
     const expected = { schema: 'branespace.application_distribution.v1', origin: 'https://branespace.ai',
       channel, track: options.track, platform: os.name, architecture, installation_owner: installationOwner,
       version, revision, compatibility_sha256: 'sha256:' + sha(recordText),
+      ...(os.name === 'windows' ? { signer_sha256: signers } : {}),
       ...(linuxDistribution === undefined ? {} : { linux_distribution: linuxDistribution }) };
     if (!supplied || Object.keys(supplied).sort().join() !== Object.keys(expected).sort().join() ||
         Object.entries(expected).some(([key, value]) => supplied[key] !== value)) throw stop('protected_application_distribution_differs');
