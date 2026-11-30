@@ -18,7 +18,7 @@ const PLATFORMS: Record<Platform, { icon: IconName; label: string; shell: string
 
 const PACKAGES: Record<Platform, string> = {
   macos: 'When the release lists Homebrew, run brew install --cask branespaceai/tap/branespace with Homebrew 7.0.10 or later.',
-  linux: 'The installer configures the signed package repository. Use sudo apt install branespace on Debian-family systems or sudo dnf install branespace on Fedora-family systems.',
+  linux: 'Check the release for your Linux distribution, version and CPU. On a listed Ubuntu build the installer uses APT. On a listed CentOS Stream 10 build it uses DNF 4.',
   windows: 'Install from administrator PowerShell, then open Branespace in a standard Windows account outside the Administrators group. Automatic Agentic setup needs that account’s local computer provider. If the release links a signed Chocolatey .nupkg, save it in an empty folder. From that folder run choco install branespace --source .',
 };
 

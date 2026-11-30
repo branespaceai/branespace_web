@@ -464,6 +464,45 @@ test('an uncertain object write is reconciled by read-only receipt inspection', 
   await assert.rejects(readFile(join(f.options.workspace, 'result.json')), { code: 'ENOENT' });
 });
 
+test('Linux publishes exactly the selected scoped and portable feeds for each architecture', async t => {
+  const f = await fixture(t, { includeAdvisories: false });
+  const rows = [];
+  for (const row of f.platforms.filter(item => item.platform === 'linux')) {
+    const report = JSON.parse(await readFile(row.repository, 'utf8'));
+    if (report.architecture === 'arm64') {
+      rows.push({ row, distro: report.apt_distribution ?? report.dnf_distribution ?? 'dnf5' });
+    }
+  }
+  const base = await readFile(rows[0].row.installer, 'utf8');
+  const installer = join(f.root, 'selected-linux-installer');
+  async function select(names, apt, dnf, generic) {
+    let script = base.replace(/^readonly APT_DISTRIBUTIONS=.*$/m, 'readonly APT_DISTRIBUTIONS=' + apt)
+      .replace(/^readonly DNF_DISTRIBUTIONS=.*$/m, 'readonly DNF_DISTRIBUTIONS=' + dnf)
+      .replace(/^readonly GENERIC_FEEDS=.*\n/gm, '');
+    if (generic !== null) script += 'readonly GENERIC_FEEDS=' + generic + '\n';
+    await writeFile(installer, script, { mode: 0o600 });
+    const platforms = rows.filter(({ distro }) => names.includes(distro)).map(({ row }) => ({ ...row, installer }));
+    return nativeFilePlan(json({ schemaVersion: 1, platforms }), '0.1.0/1');
+  }
+  const empty = "''";
+  for (const [names, apt, dnf, generic] of [
+    [['ubuntu/24.04', 'centos/10'], 'ubuntu/24.04', 'centos/10', empty],
+    [['ubuntu/24.04'], 'ubuntu/24.04', empty, empty],
+    [['centos/10'], empty, 'centos/10', empty],
+    [['dnf5'], empty, empty, 'dnf5'],
+    [['centos/10', 'dnf5'], empty, 'centos/10', 'dnf5'],
+    [['ubuntu/24.04', 'dnf5'], 'ubuntu/24.04', empty, null],
+  ]) assert.ok((await select(names, apt, dnf, generic)).files.length);
+  for (const [names, apt, dnf, generic] of [
+    [['ubuntu/24.04'], 'ubuntu/24.04', empty, 'dnf5'],
+    [['ubuntu/24.04'], 'ubuntu/24.04', empty, null],
+    [['centos/10'], empty, 'centos/10', 'apt'],
+    [['dnf5'], empty, empty, empty],
+    [['ubuntu/24.04'], 'ubuntu/24.04', empty, 'apt'],
+    [['dnf5'], empty, empty, "'dnf5 dnf5'"],
+  ]) await assert.rejects(select(names, apt, dnf, generic), /installer_(distribution|generic_feeds)/);
+});
+
 test('APT distro records bind their own archive, current signed catalog and both immutable package indexes', async t => {
   const f = await fixture(t);
   const sources = await readFile(f.options.sources, 'utf8');
@@ -484,6 +523,9 @@ test('APT distro records bind their own archive, current signed catalog and both
   }
   await withReport({ ...original, apt_distribution: 'ubuntu/26.04' }, /inventory/);
   await withReport({ ...original, apt_distribution: 'ubuntu/99.99' }, /distribution/);
+  const legacy = { ...original };
+  delete legacy.apt_distribution;
+  await withReport(legacy, /unexpected_apt_distribution/);
   const withoutIndex = { ...original, objects: original.objects.filter(row => !row.path.includes('by-hash/')) };
   await withReport(withoutIndex, /distribution_package_index/);
   const catalog = original.objects.find(row => row.path.endsWith('/Release'));

@@ -27,6 +27,8 @@ New APT packages have one source record for each supported distribution and CPU.
 
 CentOS Stream 10 uses `/downloads/linux/production/dnf/centos/10/<arch>/` for its two signed RPMs. Supply the exact native report with its `transaction_helper`, `dnf4_library_sha256` and `dnf_distribution`. The publication host uses `/usr/bin/python3` and its standard XML parser to verify that the signed catalog and primary metadata select the application, its matching helper and the expected exact-version dependency. Core verifies both RPM signatures. Each per-architecture installer must pin the selected distribution in `DNF_DISTRIBUTIONS`. Portable DNF5 and previously selected generic feeds keep their existing paths.
 
+For each CPU, select the native feeds the release will publish. For an Ubuntu 24.04 and CentOS Stream 10 release, render one per-CPU Core installer with `--apt-distribution ubuntu/24.04 --dnf-distribution centos/10` and supply both signed native reports. Add `--generic-feed dnf5` when the release also includes a portable DNF5 repository. For DNF5 alone, use that flag without a distribution. The publisher requires a corresponding native report for every reachable feed, including the implicit fallbacks of older scripts. Existing portable APT installations retain their original download and update coordinates. New production DEBs require a verified distribution. The public bootstrap offers only CPUs with a mapped installer.
+
 Prepare the proposed public map offline.
 
 ```bash

@@ -38,6 +38,24 @@ function installerDistributions(script, owner) {
   return sorted;
 }
 
+function installerFeeds(script) {
+  const apt = installerDistributions(script, 'apt');
+  const dnf = installerDistributions(script, 'dnf');
+  const matches = [...script.matchAll(/^ *readonly GENERIC_FEEDS=([^\r\n]*)$/gm)];
+  // Earlier scripts reached DNF5 on other RPM systems and generic APT when the APT list was empty.
+  if (!matches.length) return { apt: apt.length ? apt : [null], dnf: [...dnf, null] };
+  const literal = matches[0][1];
+  if (matches.length !== 1 || !["''", 'apt', 'dnf5', "'apt dnf5'"].includes(literal)) {
+    throw Error('invalid_installer_generic_feeds');
+  }
+  if (literal.includes('apt')) {
+    if (apt.length) throw Error('invalid_installer_generic_feeds');
+    apt.push(null);
+  }
+  if (literal.includes('dnf5')) dnf.push(null);
+  return { apt, dnf };
+}
+
 async function platformPlan(row, version, revision) {
   const origin = 'https://branespace.ai';
   if (row.platform === 'macos' && row.owner !== undefined) {
@@ -96,8 +114,8 @@ async function platformPlan(row, version, revision) {
     const scopedOffer = distribution && { path: '/downloads/updates/v1/stable/linux/' + owner + '/' + distribution +
       '/' + report.architecture + '.json', version, revision: Number(revision), owner, compatibility: 'sha256:' + report.compatibility_sha256,
       payload: { path: payload.path, sha256: 'sha256:' + payload.sha256, bytes: payload.size } };
-    return { ...result, linux: { arch: report.architecture, required: { apt:installerDistributions(script,'apt'), dnf:installerDistributions(script,'dnf') },
-      observed: { apt:report.apt_distribution, dnf:report.dnf_distribution } }, scopedOffer,
+    return { ...result, linux: { arch: report.architecture, required: installerFeeds(script), owner,
+      distribution: distribution ?? null }, scopedOffer,
       advisory: row.advisory === undefined ? undefined : { inputs: row.advisory, report } };
   }
   if (row.platform === 'windows') {
@@ -191,11 +209,11 @@ export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion"
       scopedOffers.set(plan.scopedOffer.path, offers);
     }
     if (plan.linux) {
-      const { arch, required, observed } = plan.linux;
+      const { arch, required } = plan.linux;
       for (const owner of ['apt', 'dnf']) {
         const key = owner + '/' + arch;
         const host = linux.get(key) ?? { required: required[owner], observed: new Set() };
-        if (observed[owner]) host.observed.add(observed[owner]);
+        if (owner === plan.linux.owner) host.observed.add(plan.linux.distribution);
         linux.set(key, host);
       }
     }
