@@ -1,3 +1,4 @@
+import type { ReleaseChannel } from '@branespace/registry-contracts';
 import type { D1PreparedStatementLike, RegistryEnv } from './env';
 import { pluginSlug } from './catalog-slugs';
 import { bounded, canonical, checked, hash, head, MAX_OBJECT, metadataSet, objectBytes,
@@ -10,8 +11,9 @@ export type Release = { schemaVersion: number; profile: string; registryId: stri
   files: { path: string; sha256: string; sizeBytes: number }[] };
 type Listing = { releaseSha256: string; manifest: string; summary: string; description: string; category: string };
 type Candidate = { schemaVersion: number; generation: string; previousGeneration: string;
-  registryId: string; metadata: Record<Role, string>; releases: Listing[] };
+  registryId: string; metadata: Record<Role, string>; releases: Listing[]; releaseChannel?: ReleaseChannel };
 const OWNER_BASE = '/api/publisher/v1/';
+const FINAL_VERSION = /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/;
 const ROLES: Role[] = ['root', 'targets', 'snapshot', 'timestamp'];
 const response = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -72,7 +74,14 @@ export async function commitGeneration(env: RegistryEnv, current: PublicationHea
 export interface CommunityPublication { publisherId: string; additions: D1PreparedStatementLike[] }
 // Internal composition only. The HTTP operator endpoint cannot supply this argument.
 export async function publish(env: RegistryEnv, input: Candidate, candidateDigest: string, community?: CommunityPublication): Promise<Response> {
-  exact(input, 'schemaVersion generation previousGeneration registryId metadata releases');
+  const fields = 'schemaVersion generation previousGeneration registryId metadata releases';
+  if (Object.hasOwn(input, 'releaseChannel')) {
+    exact(input, fields + ' releaseChannel');
+    checked(!community && (input.releaseChannel === 'stable' || input.releaseChannel === 'beta' || input.releaseChannel === 'alpha'),
+      'Only the official publisher may select a release channel.');
+  } else {
+    exact(input, fields);
+  }
   checked(input.schemaVersion === 1 && input.registryId === env.REGISTRY_ID && Array.isArray(input.releases)
     && input.releases.length > 0 && input.releases.length <= 64);
   const current = await head(env);
@@ -106,6 +115,8 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
     exact(release, 'schemaVersion profile registryId pluginId version name manifestSha256 package source license compatibility files');
     checked(release.schemaVersion === 1 && release.profile === (community ? 'branespace.registry.package.v2' : 'branespace.registry.package.v1') && release.registryId === env.REGISTRY_ID);
     coordinate(release.pluginId); coordinate(release.version);
+    checked(input.releaseChannel !== 'stable' || FINAL_VERSION.test(release.version),
+      'The stable channel requires a final numeric release version.');
     checked(release.pluginId.startsWith(publisherId + '.') && !seen.has(release.pluginId)); seen.add(release.pluginId);
     checked(community || (release.license === 'AGPL-3.0-only' && release.source.repository === 'https://github.com/branespaceai/branespace_plugins'
       && /^[0-9a-f]{40}$/.test(release.source.commit) && typeof release.source.subpath === 'string'));
@@ -124,10 +135,13 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
     const packageTarget = targets[release.package.target];
     targetRef(packageTarget, packageRaw, release.package.sha256);
     newTargets.set(releasePath, releaseTarget); newTargets.set(release.package.target, packageTarget);
-    const old = await db.prepare('SELECT artifact_sha256, manifest_sha256 FROM plugin_versions WHERE plugin_id=? AND version=?')
-      .bind(release.pluginId, release.version).first<{ artifact_sha256: string; manifest_sha256: string }>();
+    const old = await db.prepare('SELECT artifact_sha256, manifest_sha256, channel FROM plugin_versions WHERE plugin_id=? AND version=?')
+      .bind(release.pluginId, release.version).first<{ artifact_sha256: string; manifest_sha256: string; channel: ReleaseChannel }>();
     checked(!old || (old.artifact_sha256 === release.package.sha256 && old.manifest_sha256 === release.manifestSha256),
       'Release coordinate already identifies different immutable bytes.');
+    checked(!old || input.releaseChannel === undefined || input.releaseChannel === old.channel,
+      'Release coordinate already has a different channel.');
+    const channel = old?.channel ?? input.releaseChannel ?? 'alpha';
     const publisher = await db.prepare('SELECT publisher_id, status FROM plugins WHERE id=?').bind(release.pluginId)
       .first<{ publisher_id: string; status: string }>();
     checked(!publisher || publisher.publisher_id === publisherId || (!community && publisher.status === 'quarantined'));
@@ -140,20 +154,20 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
     checked(!occupied, 'Catalog slug already belongs to another plugin.');
     additions.push(db.prepare(`INSERT INTO plugins(id,slug,publisher_id,display_name,summary,description,trust_mode,verification,
       current_version,release_channel,license_spdx,source_repository_url,icon_url,compatibility_json,tags_json,screenshots_json,
-      featured,official,status,search_text,created_at,updated_at) VALUES (?,?,?,?,?,?,'trusted-native',?,?,'alpha',?,?,?,?,'[]','[]',0,?,'published',?,?,?)
+      featured,official,status,search_text,created_at,updated_at) VALUES (?,?,?,?,?,?,'trusted-native',?,?,?,?,?,?,?,'[]','[]',0,?,'published',?,?,?)
       ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,publisher_id=excluded.publisher_id,display_name=excluded.display_name,
       summary=excluded.summary,description=excluded.description,current_version=excluded.current_version,release_channel=excluded.release_channel,
       license_spdx=excluded.license_spdx,source_repository_url=excluded.source_repository_url,icon_url=excluded.icon_url,
       compatibility_json=excluded.compatibility_json,trust_mode=excluded.trust_mode,documentation_url=NULL,
       tags_json='[]',screenshots_json='[]',featured=0,official=excluded.official,verification=excluded.verification,status='published',
       search_text=excluded.search_text,updated_at=excluded.updated_at`)
-      .bind(release.pluginId, slug, publisherId, release.name, listing.summary, listing.description, community ? 'community' : 'official', release.version,
+      .bind(release.pluginId, slug, publisherId, release.name, listing.summary, listing.description, community ? 'community' : 'official', release.version, channel,
         release.license, release.source.repository + '/tree/' + release.source.commit + '/' + release.source.subpath.split('/').map(encodeURIComponent).join('/'),
         '/icons/agentic.svg', compatibility, community ? 0 : 1, (release.pluginId + ' ' + release.name + ' ' + listing.summary).toLowerCase(), now, now));
     additions.push(db.prepare(`INSERT INTO plugin_versions(plugin_id,version,channel,published_at,changelog,manifest_json,manifest_sha256,
       artifact_r2_key,artifact_sha256,artifact_size_bytes,signature_status,compatibility_json,status)
-      VALUES (?,?,'alpha',?,'Signed immutable plugin package; enablement and activation remain local.',?,?,?,?,?,'registry-signed',?,'published')
-      ON CONFLICT(plugin_id,version) DO NOTHING`).bind(release.pluginId, release.version, now, listing.manifest,
+      VALUES (?,?,?,?,'Signed immutable plugin package; enablement and activation remain local.',?,?,?,?,?,'registry-signed',?,'published')
+      ON CONFLICT(plugin_id,version) DO NOTHING`).bind(release.pluginId, release.version, channel, now, listing.manifest,
         release.manifestSha256, objectKey(release.package.sha256), release.package.sha256, release.package.sizeBytes, compatibility));
     additions.push(db.prepare('INSERT INTO categories(id,name,description) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING')
       .bind(listing.category, listing.category[0]!.toUpperCase() + listing.category.slice(1), 'Official ' + listing.category + ' plugins.'));

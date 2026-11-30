@@ -3,7 +3,7 @@ import test from 'node:test';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -153,6 +153,12 @@ test('braneID → private submission → exact source validation → separate si
     assert.equal(lib.recognizedMit(files.get('LICENSE')), true);
     const commit = 'b'.repeat(40),
       repo = 'https://github.com/example/contribution';
+    const core = resolve(process.env.BRANESPACE_CORE_ROOT ?? '../branespace');
+    const coreVersion = execFileSync(
+      core + '/.venv/bin/python',
+      ['-B', '-c', 'from branespace.release_identity import __version__\nprint(__version__)'],
+      { cwd: core, encoding: 'utf8' },
+    ).trim();
     const input = {
       pluginId: manifest.id,
       version: manifest.version,
@@ -167,7 +173,7 @@ test('braneID → private submission → exact source validation → separate si
       packageSize: raw.length,
       platforms: ['darwin'],
       architectures: ['arm64'],
-      coreVersion: '0.1.0rc1',
+      coreVersion,
     };
     f.sourceResponses.set(
       `https://api.github.com/repos/example/contribution/git/trees/${commit}?recursive=1`,
@@ -244,7 +250,10 @@ test('braneID → private submission → exact source validation → separate si
       registryOrigin + '/api/registry/v1/plugins/' + manifest.id,
     );
     assert.equal(publicPlugin.status, 200, await publicPlugin.clone().text());
-    assert.equal((await publicPlugin.json()).official, false);
+    const listing = await publicPlugin.json();
+    assert.equal(listing.official, false);
+    assert.equal(listing.releaseChannel, 'alpha');
+    assert.equal(listing.versions[0].channel, 'alpha');
     const served = await browser.request(registryOrigin + '/api/registry/v1/artifacts/' + sha(raw));
     assert.equal(served.status, 200);
     assert.equal(sha(new Uint8Array(await served.arrayBuffer())), sha(raw));
@@ -279,7 +288,6 @@ test('braneID → private submission → exact source validation → separate si
         paths,
       }),
     );
-    const core = process.env.BRANESPACE_CORE_ROOT ?? '../branespace';
     const output = execFileSync(
       core + '/.venv/bin/python',
       [

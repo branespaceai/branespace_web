@@ -6,6 +6,7 @@ No operation retries an uncertain publication. Inspect its durable receipt first
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from urllib.error import HTTPError
@@ -19,6 +20,8 @@ from publication_signing import (
     private_write,
     signed_metadata,
 )
+
+FINAL_VERSION = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -94,6 +97,10 @@ class OwnerClient:
 
 
 def prepare_candidate(args):
+    if args.release_channel is not None and not args.plugin:
+        raise ValueError(
+            "Select each plugin explicitly with --plugin before choosing a release channel."
+        )
     from branespace.app.runtime.registry_acquisition.profile import digest, encode
     from branespace.app.runtime.registry_acquisition.transport import RegistryFetcher
     from branespace.app.runtime.registry_acquisition.verification import (
@@ -138,6 +145,13 @@ def prepare_candidate(args):
         compatibility=compatibility,
         selected=set(args.plugin or ()),
     )
+    if args.release_channel == "stable":
+        for release in releases:
+            manifest = json.loads(release["manifest"])
+            if not FINAL_VERSION.fullmatch(manifest["version"]):
+                raise ValueError(
+                    f"{manifest['id']} needs a final numeric version for the stable channel."
+                )
     metadata = signed_metadata(args.keys, targets, previous)
     objects.update({digest(raw): raw for raw in metadata.values()})
     candidate = {
@@ -148,6 +162,8 @@ def prepare_candidate(args):
         "metadata": {role: digest(raw) for role, raw in metadata.items()},
         "releases": releases,
     }
+    if args.release_channel is not None:
+        candidate["releaseChannel"] = args.release_channel
     args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
     (args.output / "objects").mkdir(mode=0o700)
     for name, raw in objects.items():
@@ -276,6 +292,10 @@ def main():
     preparation.add_argument("--plugin-repository", type=Path, required=True)
     preparation.add_argument("--source-root", action="append", type=Path, required=True)
     preparation.add_argument("--plugin", action="append")
+    preparation.add_argument(
+        "--release-channel", choices=("stable", "beta", "alpha"),
+        help="Public catalog channel for the explicitly selected official plugin versions.",
+    )
     preparation.add_argument("--compatibility", type=Path, required=True)
     preparation.add_argument("--output", type=Path, required=True)
     publication = subparsers.add_parser("publish")

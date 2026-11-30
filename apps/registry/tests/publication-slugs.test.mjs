@@ -10,7 +10,8 @@ import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const compiled = await build({ stdin: { contents: `
-  export { publicationRoutes } from './publication';
+  export { publicationRoutes, publish } from './publication';
+  export { default as worker } from './index';
   export { RegistryRepository } from './repository';
   export { pluginSlug, resolveLegacyPluginSlug } from './catalog-slugs';
   export { canonical } from './publication_store';
@@ -19,7 +20,7 @@ const temporary = await mkdtemp(join(tmpdir(), 'branespace-publication-slugs-'))
 after(() => rm(temporary, { recursive: true, force: true }));
 const bundle = join(temporary, 'fixture.mjs');
 await writeFile(bundle, compiled.outputFiles[0].text);
-const { publicationRoutes, RegistryRepository, pluginSlug, resolveLegacyPluginSlug, canonical } =
+const { publicationRoutes, publish, worker, RegistryRepository, pluginSlug, resolveLegacyPluginSlug, canonical } =
   await import(pathToFileURL(bundle).href);
 const migrations = await Promise.all((await readdir(root + 'migrations')).filter(name => name.endsWith('.sql')).sort()
   .map(async name => [name, await readFile(root + 'migrations/' + name, 'utf8')]));
@@ -59,7 +60,7 @@ function insertPlugin(db, id, slug) {
 
 // Disposable signatures and objects exercise the real publication handler. The
 // package is an inert byte fixture: this test does not claim archive installability.
-function candidate(ids, binding) {
+function candidate(ids, binding, version = '0.1.0') {
   const blobs = new Map();
   const store = raw => { const sha = digest(raw); blobs.set('registry-v1/sha256/' + sha, raw); return sha; };
   const keys = {}, roles = {}, privateKeys = {};
@@ -77,16 +78,16 @@ function candidate(ids, binding) {
   const registryId = 'ai.branespace.registry.test', targets = {}, releases = [];
   const target = (path, raw) => { const sha = store(raw); targets[path] = { length: raw.length, hashes: { sha256: sha } }; return sha; };
   for (const pluginId of ids) {
-    const manifest = canonical({ id: pluginId, version: '0.1.0', name: 'Disposable plugin' });
+    const manifest = canonical({ id: pluginId, version, name: 'Disposable plugin' });
     const raw = Buffer.from('inert publication fixture for ' + pluginId);
     const packagePath = 'packages/' + digest(raw) + '.bspkg';
     const packageSha = target(packagePath, raw);
     const release = Buffer.from(canonical({ schemaVersion: 1, profile: 'branespace.registry.package.v1',
-      registryId, pluginId, version: '0.1.0', name: 'Disposable plugin', manifestSha256: digest(manifest),
+      registryId, pluginId, version, name: 'Disposable plugin', manifestSha256: digest(manifest),
       package: { target: packagePath, sha256: packageSha, sizeBytes: raw.length },
       source: { repository: 'https://github.com/branespaceai/branespace_plugins', commit: 'a'.repeat(40), subpath: 'fixture' },
       license: 'AGPL-3.0-only', compatibility: { python: '>=3.14', coreVersion: '>=0.1.0', platforms: ['macos'], architectures: ['arm64'] }, files: [] }));
-    releases.push({ releaseSha256: target('releases/' + pluginId + '/0.1.0.json', release), manifest,
+    releases.push({ releaseSha256: target(`releases/${pluginId}/${version}.json`, release), manifest,
       summary: 'Disposable publication check', description: '', category: 'skills' });
   }
   const rootRaw = envelope('root', 365, { consistent_snapshot: true, keys, roles });
@@ -97,11 +98,73 @@ function candidate(ids, binding) {
   const metadata = { root: store(rootRaw), targets: store(targetsRaw), snapshot: store(snapshotRaw), timestamp: store(timestampRaw) };
   const value = { schemaVersion: 1, registryId, generation: 'a'.repeat(32), previousGeneration: '', metadata, releases };
   const env = { REGISTRY_DB: binding, REGISTRY_ID: registryId, REGISTRY_TUF_ROOT_SHA256: metadata.root,
+    REGISTRY_NAME: 'Disposable Registry', REGISTRY_ORIGIN: 'https://registry.example.invalid',
     REGISTRY_PUBLICATION_TOKEN: 'disposable-local-publication-test-'.repeat(2),
     PLUGIN_PACKAGES: { async get(key) { const raw = blobs.get(key); return raw ? { body: new Response(raw).body, size: raw.length } : null; } } };
-  return { env, request: new Request('https://registry.example.invalid/api/publisher/v1/releases', { method: 'POST',
-    headers: { authorization: 'Bearer ' + env.REGISTRY_PUBLICATION_TOKEN }, body: canonical(value) }) };
+  const requestFor = changes => new Request(env.REGISTRY_ORIGIN + '/api/publisher/v1/releases', { method: 'POST',
+    headers: { authorization: 'Bearer ' + env.REGISTRY_PUBLICATION_TOKEN }, body: canonical({ ...value, ...changes }) });
+  return { env, request: requestFor({}), requestFor };
 }
+
+test('official channel is visible on the public list, detail and version resources', async t => {
+  for (const [channel, version] of [['stable', '0.3.47'], ['beta', '0.4.0-beta.2'], ['alpha', '0.4.0-alpha.1']]) {
+    const { db, binding } = database(t);
+    const id = 'ai.branespace.fixture_release';
+    const { env, requestFor } = candidate([id], binding, version);
+    const request = requestFor({ releaseChannel: channel });
+    const expectedDigest = digest(await request.clone().text());
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    assert.equal((await result.json()).candidateSha256, expectedDigest);
+    assert.equal(db.prepare('SELECT candidate_sha256 FROM registry_publications').get().candidate_sha256, expectedDigest);
+    const path = '/api/registry/v1/plugins';
+    const read = suffix => worker.fetch(new Request(env.REGISTRY_ORIGIN + path + suffix), env);
+    const json = async suffix => { const response = await read(suffix); assert.equal(response.status, 200); return response.json(); };
+    assert.equal((await json('')).items.find(item => item.id === id).releaseChannel, channel);
+    assert.equal((await json('/' + id)).releaseChannel, channel);
+    assert.equal((await json('/' + id + '/versions')).items[0].channel, channel);
+    assert.equal((await json('/' + id + '/versions/' + version)).channel, channel);
+    db.prepare('UPDATE plugins SET release_channel=? WHERE id=?').run(channel === 'stable' ? 'alpha' : 'stable', id);
+    assert.equal((await json('')).items.some(item => item.id === id), false);
+    assert.equal((await read('/' + id)).status, 404);
+  }
+});
+
+test('old candidates keep their channel, and immutable versions cannot be relabeled', async t => {
+  for (const initial of [undefined, 'stable']) {
+    const { db, binding } = database(t);
+    const id = 'ai.branespace.existing';
+    const { env, request, requestFor } = candidate([id], binding);
+    const channel = initial ?? 'alpha';
+    assert.equal((await publicationRoutes(initial ? requestFor({ releaseChannel: initial }) : request, env)).status, 200);
+    const next = { previousGeneration: 'a'.repeat(32), generation: 'b'.repeat(32) };
+    const changed = channel === 'alpha' ? 'stable' : 'alpha';
+    assert.equal((await publicationRoutes(requestFor({ ...next, releaseChannel: changed }), env)).status, 422);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM registry_publications').get().n, 1);
+    assert.equal((await publicationRoutes(requestFor(next), env)).status, 200);
+    const plugin = await new RegistryRepository(binding).getPlugin(id);
+    assert.equal(plugin.releaseChannel, channel);
+    assert.deepEqual(plugin.versions.map(row => row.channel), [channel]);
+  }
+});
+
+test('an ineligible version, invalid channel or community selection cannot publish', async t => {
+  for (const [version, channel] of [['0.1.0-beta.1', 'stable'], ['v1.0', 'stable'], ['01.0.0', 'stable'],
+    ['0.1.0', 'nightly'], ['0.1.0', null]]) {
+    const { db, binding } = database(t);
+    const { env, requestFor } = candidate(['ai.branespace.ineligible'], binding, version);
+    assert.equal((await publicationRoutes(requestFor({ releaseChannel: channel }), env)).status, 422);
+    assert.equal(db.prepare('SELECT generation FROM registry_publication_head').get().generation, '');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM registry_tuf_targets').get().n, 0);
+  }
+  const { db, binding } = database(t);
+  const { env, requestFor } = candidate(['ai.branespace.ineligible'], binding);
+  const input = await requestFor({ releaseChannel: 'stable' }).json();
+  await assert.rejects(() => publish(env, input, digest(canonical(input)), {
+    publisherId: 'community.p' + 'a'.repeat(32), additions: [],
+  }), /Only the official publisher/);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM registry_publications').get().n, 0);
+});
 
 test('signed publication gives underscore identities usable canonical detail and manifest links', async t => {
   const { db, binding } = database(t);

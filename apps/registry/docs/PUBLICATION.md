@@ -55,6 +55,7 @@ CANDIDATE_DIRECTORY=/absolute/private/disposable/candidate
   --plugin-repository "$PLUGIN_REPOSITORY" \
   --source-root "$PLUGIN_REPOSITORY" \
   --source-root "$PLUGIN_REPOSITORY/agentic_computer_resource_local/plugins" \
+  --plugin ai.branespace.core.agentic_engine --release-channel stable \
   --compatibility /absolute/path/to/compatibility.json \
   --output "$CANDIDATE_DIRECTORY"
 
@@ -62,8 +63,15 @@ CANDIDATE_DIRECTORY=/absolute/private/disposable/candidate
   --keys "$SIGNING_DIRECTORY" --candidate "$CANDIDATE_DIRECTORY"
 ```
 
-Add repeated `--plugin ID` arguments to prepare a bounded subset. Cloudflare
-Free limits D1 queries per invocation; use small publication batches there.
+Repeat `--plugin ID` for every approved coordinate in the batch. The official
+publisher can choose `--release-channel stable` for final numeric versions
+such as `0.3.47`, or select `beta` or `alpha` for an intended preview. The
+channel is part of the reviewed candidate and its receipt digest. Omitting it
+keeps an existing version's channel and lists a new version as alpha. The
+Registry rejects an attempt to relabel an existing version. New community
+publications keep their alpha channel.
+
+Use small publication batches on Cloudflare Free to stay within its D1 query limit.
 Prepared candidates include exact Git coordinates, full source archives, file
 inventories, manifests, four signed metadata roles and listing metadata.
 Preparation validates each archive with the same verifier Core uses. The owner

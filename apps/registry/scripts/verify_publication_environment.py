@@ -1,11 +1,17 @@
 """Verify the identity checked before the publisher can use its owner credential."""
 
 import unittest
+from types import SimpleNamespace
 
-from publication import endpoint
+from publication import endpoint, prepare_candidate
 
 
 class PublicationEnvironmentTests(unittest.TestCase):
+    def test_selecting_a_channel_requires_explicit_plugins_before_opening_authority(self):
+        for channel in ("stable", "beta", "alpha"):
+            with self.subTest(channel=channel), self.assertRaisesRegex(ValueError, "--plugin"):
+                prepare_candidate(SimpleNamespace(release_channel=channel, plugin=None))
+
     def test_only_the_matching_registry_is_admitted(self):
         deployments = {
             "production": ("https://registry.branespace.ai", "ai.branespace.registry.official"),
