@@ -178,11 +178,12 @@ export const sourceInstallation: DocPage = {
       columns: ['Manager', 'Command', 'Source'],
       rows: [
         ['Homebrew', 'brew install --cask branespaceai/tap/branespace', 'Use Homebrew 7.0.10 or later when the release lists the project tap. To update, run brew upgrade --cask branespaceai/tap/branespace.'],
-        ['Chocolatey', 'choco install branespace', 'The Chocolatey source identified on the release.'],
+        ['Chocolatey', 'choco install branespace --source .', 'Save the Windows release’s signed .nupkg in an empty folder, then open administrator PowerShell in that folder.'],
         ['APT', 'sudo apt install branespace', 'The signed Debian repository configured by the Linux installer.'],
         ['DNF', 'sudo dnf install branespace', 'The signed RPM repository configured by the Linux installer.'],
       ],
     },
+    { type: 'paragraph', text: 'After a version is approved on the Chocolatey Community Repository, you can also run choco install branespace with the default Community source enabled.' },
     { type: 'links', items: [{ label: 'Release files and platform requirements', href: 'https://github.com/branespaceai/branespace/releases', description: 'Check the minimum operating system, CPU architecture and package source for each build.', external: true }] },
     { type: 'heading', level: 2, text: 'Build from source' },
     {
