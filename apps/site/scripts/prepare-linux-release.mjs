@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { productionPublicationPlan, publicationPlan } from './stage-application-release.mjs';
 import { readPrivateControl, verifySource } from './stage-application-object.mjs';
-import { isProductionAptDistribution } from '../src/worker/downloads.ts';
+import { isProductionLinuxDistribution } from '../src/worker/downloads.ts';
 
 const ORIGIN = 'https://branespace-site-staging.ivansivak.workers.dev';
 const fail = code => Object.assign(new Error(code), { code });
@@ -33,12 +33,21 @@ function selectedPackage(report) {
     Object.entries(expected).every(([key, value]) => record[key] === value));
 }
 
+export function linuxApplicationPackage(report, files) {
+  const candidates = files.filter(file => file.path.endsWith('.' + report.package_format) &&
+    file.sha256 !== report.transaction_helper?.signed_package_sha256);
+  if (candidates.length !== 1) throw fail('ambiguous_native_application_package');
+  return candidates[0];
+}
+
 export function linuxPlan(report, publicRoot, channel = 'staging') {
   const production = channel === 'production';
+  const enterprise = report?.dnf_distribution !== undefined;
   if ((!production && channel !== 'staging') || !report ||
       report.mode !== (production ? 'production-signing' : 'R&D') || report.channel !== channel ||
       (production && (report.package !== 'branespace' || !/^\d+\.\d+\.\d+$/.test(report.package_coordinates?.release_version) ||
-        !hex(report.compatibility_sha256) || !hex(report.package_format === 'deb' ? report.apt_hook_sha256 : report.dnf_plugin_sha256))) ||
+        !hex(report.compatibility_sha256) || !hex(report.package_format === 'deb' ? report.apt_hook_sha256 :
+          enterprise ? report.dnf4_library_sha256 : report.dnf_plugin_sha256))) ||
       !selectedPackage(report) || !['deb', 'rpm'].includes(report.package_format) ||
       !['arm64', 'x86_64'].includes(report.architecture) || report.archive_payload_verified !== true ||
       report.release_admission_executed !== true || report.release_qualified !== false ||
@@ -50,10 +59,15 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
   }
   const manager = report.package_format === 'deb' ? 'apt' : 'dnf';
   const scoped = production && manager === 'apt';
-  if (scoped ? !isProductionAptDistribution(report.apt_distribution) : report.apt_distribution !== undefined) {
+  if (scoped ? !isProductionLinuxDistribution('apt', report.apt_distribution) : report.apt_distribution !== undefined) {
     throw fail('unexpected_apt_distribution');
   }
-  const distribution = scoped ? report.apt_distribution + '/' : '';
+  if (report.dnf_distribution !== undefined && (!production || manager !== 'dnf' ||
+      !isProductionLinuxDistribution('dnf', report.dnf_distribution))) throw fail('unexpected_dnf_distribution');
+  if (enterprise ? report.dnf_plugin_sha256 !== undefined : report.transaction_helper !== undefined ||
+      report.dnf4_library_sha256 !== undefined) throw fail('unexpected_dnf_transaction_selection');
+  const selectedDistribution = report.apt_distribution ?? report.dnf_distribution;
+  const distribution = selectedDistribution ? selectedDistribution + '/' : '';
   const prefix = `${channel}/${manager}/${distribution}${report.architecture}/`;
   const files = report.objects.map(object => {
     if (!object || Object.keys(object).sort().join() !== 'path,role,sha256,size' ||
@@ -72,9 +86,22 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
   const names = new Set(report.objects.map(object => object.path));
   const catalogs = manager === 'apt' ? ['dists/' + channel + '/InRelease'] : ['repodata/repomd.xml', 'repodata/repomd.xml.asc'];
   const packages = report.objects.filter(object => object.path.startsWith(prefix + (manager === 'apt' ? 'pool/' : 'packages/')));
-  if (!names.has(channel + '/application-key.asc') || catalogs.some(path => !names.has(prefix + path)) || packages.length !== 1 ||
+  if (!names.has(channel + '/application-key.asc') || catalogs.some(path => !names.has(prefix + path)) || packages.length !== (enterprise ? 2 : 1) ||
       (manager === 'apt' && packages[0].sha256 !== report.input_package_sha256)) {
     throw fail('incomplete_linux_preparation_inventory');
+  }
+  if (enterprise) {
+    const helper = report.transaction_helper;
+    if (!helper || Object.keys(helper).sort().join() !== 'architecture,input_package_sha256,name,release,signed_bytes,signed_package_sha256,version' ||
+        helper.name !== 'branespace-dnf4-transaction' || helper.architecture !== (report.architecture === 'arm64' ? 'aarch64' : 'x86_64') ||
+        helper.version !== report.package_coordinates.rpm_version || helper.release !== report.package_coordinates.rpm_release ||
+        !hex(helper.input_package_sha256) || helper.input_package_sha256 === report.input_package_sha256 ||
+        !hex(helper.signed_package_sha256) || !Number.isSafeInteger(helper.signed_bytes) || helper.signed_bytes < 1 ||
+        !packages.some(file => file.sha256 === helper.signed_package_sha256 && file.size === helper.signed_bytes) ||
+        !packages.every(file => file.role === 'immutable') || !report.objects.some(file => /-primary\.xml\.(gz|zst)$/.test(file.path))) {
+      throw fail('invalid_enterprise_transaction_helper');
+    }
+    linuxApplicationPackage(report, files);
   }
   if (scoped) {
     const dist = prefix + 'dists/production/';

@@ -29,6 +29,10 @@ const knownAptDistribution = new RegExp('^' + APT_DISTRIBUTION + '$');
 export function isProductionAptDistribution(value: unknown): value is string {
   return typeof value === 'string' && knownAptDistribution.test(value);
 }
+const DNF_DISTRIBUTION = 'centos/10';
+export function isProductionLinuxDistribution(owner: string, value: unknown): value is string {
+  return owner === 'apt' ? isProductionAptDistribution(value) : owner === 'dnf' && value === DNF_DISTRIBUTION;
+}
 export const MAX_UPDATE_BYTES = 65536;
 const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
 const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/x86_64/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`);
@@ -58,9 +62,22 @@ function windowsRoute(path: string) {
     owner: direct ? 'direct' : 'chocolatey' };
 }
 
-function updateRoute(path: string) {
+interface UpdateRoute {
+  track: string;
+  platform: string;
+  arch: string;
+  owner?: string;
+  distribution?: string;
+}
+
+function updateRoute(path: string, channel = 'production'): UpdateRoute | null {
   const match = UPDATE_PATH.exec(path);
-  return match && (match[2] !== 'windows' || match[3] === 'x86_64') ? match : null;
+  if (match && (match[2] !== 'windows' || match[3] === 'x86_64')) {
+    return { track: match[1]!, platform: match[2]!, arch: match[3]! };
+  }
+  const scoped = /^\/downloads\/updates\/v1\/(stable)\/linux\/(apt|dnf)\/([^/]+\/[^/]+)\/(arm64|x86_64)\.json$/.exec(path);
+  if (channel !== 'production' || !scoped || !isProductionLinuxDistribution(scoped[2]!, scoped[3])) return null;
+  return { track: scoped[1]!, platform: 'linux', arch: scoped[4]!, owner: scoped[2]!, distribution: scoped[3] };
 }
 
 interface DeliveryFile extends DownloadFile {
@@ -72,7 +89,7 @@ interface DeliveryFile extends DownloadFile {
 function coordinate(path: string, channel: string | undefined) {
   const details = (filename: string, contentType: string, immutable: boolean, digest?: string) =>
     ({ filename, contentType, immutable, digest });
-  if (updateRoute(path) && (channel === 'staging' || channel === 'production')) {
+  if (updateRoute(path, channel) && (channel === 'staging' || channel === 'production')) {
     return details('updates.json', 'application/json', false);
   }
   if (RELEASE_PATH.test(path)) {
@@ -105,9 +122,10 @@ function coordinate(path: string, channel: string | undefined) {
     if (!filename) return null;
     return details(filename, filename.endsWith('.gz') ? 'application/gzip' : 'text/plain; charset=utf-8', false);
   }
-  const rpm = new RegExp(`^dnf/(?:arm64|x86_64)/packages/(${DIGEST})\\.rpm$`).exec(relative);
+  const dnfScope = channel === 'production' ? `(?:${DNF_DISTRIBUTION}/)?` : '';
+  const rpm = new RegExp(`^dnf/${dnfScope}(?:arm64|x86_64)/packages/(${DIGEST})\\.rpm$`).exec(relative);
   if (rpm?.[1]) return details(`${rpm[1]}.rpm`, 'application/x-rpm', true, rpm[1]);
-  const dnf = new RegExp(`^dnf/(?:arm64|x86_64)/repodata/(repomd\\.xml(?:\\.asc)?|(${DIGEST})-(?:(?:primary|filelists|other)\\.xml\\.(?:gz|zst)|(?:primary|filelists|other)_db\\.sqlite\\.bz2))$`).exec(relative);
+  const dnf = new RegExp(`^dnf/${dnfScope}(?:arm64|x86_64)/repodata/(repomd\\.xml(?:\\.asc)?|(${DIGEST})-(?:(?:primary|filelists|other)\\.xml\\.(?:gz|zst)|(?:primary|filelists|other)_db\\.sqlite\\.bz2))$`).exec(relative);
   const filename = dnf?.[1];
   if (!filename) return null;
   return details(filename, filename.endsWith('.asc') ? 'application/pgp-signature' :
@@ -212,16 +230,18 @@ function updateProfile(value: unknown, platform: string, architecture: string) {
 /** Validate advisory data and all required payload mappings; grants no signing authority. */
 export function parseUpdateIndex(raw: string, path: string, channel: string | undefined,
   downloads: ReadonlyMap<string, DownloadFile>): DownloadFile[] {
-  const route = updateRoute(path);
+  const route = updateRoute(path, channel);
   if (!route || typeof raw !== 'string' || new TextEncoder().encode(raw).length > MAX_UPDATE_BYTES ||
       (channel !== 'staging' && channel !== 'production')) throw new Error('Invalid update coordinate.');
   const value = JSON.parse(raw);
   // The producer emits compact JSON plus LF. Exact re-encoding also rejects
   // duplicate keys and alternate numeric/string spellings before serving bytes.
   if (JSON.stringify(value) + '\n' !== raw) throw new Error('Noncanonical update index.');
-  const index = fields(value, 'architecture,channel,platform,releases,schema,track');
+  const index = fields(value, route.distribution ? 'architecture,channel,linux_distribution,platform,releases,schema,track' :
+    'architecture,channel,platform,releases,schema,track');
   if (index.schema !== 'branespace.application_updates.v1' || index.channel !== channel ||
-      index.track !== route[1] || index.platform !== route[2] || index.architecture !== route[3] ||
+      index.track !== route.track || index.platform !== route.platform || index.architecture !== route.arch ||
+      index.linux_distribution !== route.distribution ||
       !Array.isArray(index.releases) || index.releases.length > 64) throw new Error('Invalid update index.');
   const references = new Map<string, DownloadFile>(), seen = new Set<string>();
   for (const item of index.releases) {
@@ -231,12 +251,12 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
         (index.track === 'stable' && /[a-z]/.test(entry.version)) ||
         !Number.isInteger(entry.revision) || Number(entry.revision) < 1 || Number(entry.revision) > 9999 ||
         typeof entry.compatibility_sha256 !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(entry.compatibility_sha256) ||
-        typeof entry.installation_owner !== 'string' ||
-        (route[2] === 'linux' ? !['apt', 'dnf'].includes(entry.installation_owner) :
-          route[2] === 'windows' ? !['direct', 'chocolatey'].includes(entry.installation_owner) :
+        typeof entry.installation_owner !== 'string' || (route.owner !== undefined && entry.installation_owner !== route.owner) ||
+        (route.platform === 'linux' ? !['apt', 'dnf'].includes(entry.installation_owner) :
+          route.platform === 'windows' ? !['direct', 'chocolatey'].includes(entry.installation_owner) :
             entry.installation_owner !== 'direct') ||
         (entry.installation_owner === 'direct' && entry.package_version !== null)) throw new Error('Invalid native update.');
-    if (route[2] === 'linux') {
+    if (route.platform === 'linux') {
       const nativeVersion = entry.version.replace(/(a|b|rc)([1-9][0-9]{0,3})$/, '~$1$2');
       if (entry.package_version !== `${nativeVersion}-${entry.revision}`) throw new Error('Linux native version differs.');
     }
@@ -245,25 +265,26 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
     const coordinate = `${entry.installation_owner}/${entry.version}/${entry.revision}`;
     if (seen.has(coordinate)) throw new Error('Ambiguous update coordinate.');
     seen.add(coordinate);
-    const minimum = updateProfile(entry.support_profile, route[2]!, route[3]!);
+    const minimum = updateProfile(entry.support_profile, route.platform, route.arch);
     const delivery = fields(entry.delivery, 'bytes,path,sha256');
     if (typeof delivery.path !== 'string') throw new Error('Missing update payload path.');
-    if (route[2] === 'macos') {
+    if (route.platform === 'macos') {
       const parts = delivery.path.split('/');
-      if (!RELEASE_PATH.test(delivery.path) || parts[2] !== entry.version || parts[4] !== route[3] ||
+      if (!RELEASE_PATH.test(delivery.path) || parts[2] !== entry.version || parts[4] !== route.arch ||
           parts[5] !== String(entry.revision) || parts[6] !== 'Branespace.dmg') throw new Error('Wrong update image coordinate.');
       // Use the supported minimum, not the build machine's observed patch.
       if (parts[3] !== `macos-${minimum}`) throw new Error('Image OS label differs from support minimum.');
-    } else if (route[2] === 'linux') {
+    } else if (route.platform === 'linux') {
       const manager = String(entry.installation_owner), format = manager === 'apt' ? 'deb' : 'rpm';
-      const prefix = `/downloads/linux/${channel}/${manager}/${route[3]}/`;
+      const scope = route.distribution ? route.distribution + '/' : '';
+      const prefix = `/downloads/linux/${channel}/${manager}/${scope}${route.arch}/`;
       const directory = manager === 'apt' ? 'pool' : 'packages';
       const hash = String(delivery.sha256).slice('sha256:'.length);
       if (!new RegExp(`^${DIGEST}$`).test(hash) ||
           delivery.path !== `${prefix}${directory}/${hash}.${format}`) throw new Error('Wrong Linux package coordinate.');
       const catalogs = manager === 'apt' ? [
         `dists/${channel}/InRelease`,
-        `dists/${channel}/main/binary-${route[3] === 'arm64' ? 'arm64' : 'amd64'}/Packages`,
+        `dists/${channel}/main/binary-${route.arch === 'arm64' ? 'arm64' : 'amd64'}/Packages`,
       ] : ['repodata/repomd.xml', 'repodata/repomd.xml.asc'];
       for (const path of [`/downloads/linux/${channel}/application-key.asc`, ...catalogs.map(name => prefix + name)]) {
         const input = downloads.get(path);
@@ -276,6 +297,11 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
         throw new Error('Linux repository primary metadata is absent.');
       }
       for (const file of metadata) references.set(file.path, file);
+      if (route.owner === 'dnf') {
+        const packages = [...downloads.values()].filter(file => file.path.startsWith(prefix + 'packages/'));
+        if (packages.length < 2) throw new Error('CentOS requires both the application and transaction helper RPMs.');
+        for (const file of packages) references.set(file.path, file);
+      }
     } else {
       const parts = windowsRoute(delivery.path), chocolatey = entry.installation_owner === 'chocolatey';
       const name = chocolatey ? `branespace.${entry.package_version}.nupkg` : 'payload.json';

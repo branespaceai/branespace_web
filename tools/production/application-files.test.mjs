@@ -13,6 +13,10 @@ import { inspectProductionReceipt, PRODUCTION_BUCKET } from '../../apps/site/scr
 import { previewQualifiedFiles, storeQualifiedFiles } from './application-files.mjs';
 import { nativeFilePlan } from './native-plans.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
+import { prepareIndex, prepareUpdateIndex } from '../../apps/site/scripts/prepare-update-index.mjs';
+import { applicationDownload, parseDownloadManifest, parseUpdateIndex } from '../../apps/site/src/worker/downloads.ts';
+import { linuxApplicationPackage, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
+import { verifyDnf4Catalog } from './dnf4-catalog.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const fact = bytes => ({ sha256: sha(bytes), size: Buffer.byteLength(bytes) });
@@ -39,7 +43,7 @@ async function inertDeb(root, arch, distribution) {
   return Buffer.concat(parts);
 }
 
-async function fixture(t, { wrongDebHeader = false } = {}) {
+async function fixture(t, { wrongDebHeader = false, includeAdvisories = true, portableAdvisory = false } = {}) {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-production-store-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const expectedFiles = new Map(), platforms = [];
@@ -83,8 +87,8 @@ async function fixture(t, { wrongDebHeader = false } = {}) {
   const windowsVerification = await local('win/report', json(report));
   platforms.push({ platform: 'windows', payload: join(root, 'win'), installer: winInstaller, signerSha256: [winPin], verification: windowsVerification });
 
-  for (const arch of ['arm64', 'x86_64']) for (const distribution of ['ubuntu/24.04', 'ubuntu/26.04', 'debian/13', null]) {
-    const format = distribution ? 'deb' : 'rpm';
+  for (const arch of ['arm64', 'x86_64']) for (const distribution of ['ubuntu/24.04', 'ubuntu/26.04', 'debian/13', 'centos/10', null]) {
+    const format = !distribution || distribution === 'centos/10' ? 'rpm' : 'deb';
     const manager = format === 'deb' ? 'apt' : 'dnf';
     const scope = distribution ? distribution + '/' : '';
     const linux = 'linux/' + format + '/' + scope + arch;
@@ -92,6 +96,7 @@ async function fixture(t, { wrongDebHeader = false } = {}) {
     const archiveDistro = wrongDebHeader && distribution === 'ubuntu/24.04' && arch === 'arm64' ? 'debian/13' : distribution;
     const pkg = format === 'deb' ? await inertDeb(join(root, linux, 'control-source'),
       arch === 'arm64' ? 'arm64' : 'amd64', archiveDistro) : 'inert ' + scope + arch + format;
+    let transactionHelper;
     async function add(path, bytes, role) {
       await local(linux + '/public/' + path, bytes, '/downloads/linux/' + path);
       objects.push({ path, role, ...fact(bytes) });
@@ -117,9 +122,31 @@ async function fixture(t, { wrongDebHeader = false } = {}) {
       await add(dist + 'InRelease', '-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n' + release +
         '-----BEGIN PGP SIGNATURE-----\n\nInertFixtureOnly\n-----END PGP SIGNATURE-----\n', 'catalog');
     } else {
+      const archName = arch === 'arm64' ? 'aarch64' : 'x86_64';
+      let primary = 'inert DNF primary metadata ' + feed;
+      if (distribution) {
+        const helper = 'inert signed transaction helper for ' + feed;
+        transactionHelper = { name:'branespace-dnf4-transaction', architecture:archName, version, release:revision,
+          input_package_sha256: sha('unsigned ' + helper), signed_package_sha256:sha(helper), signed_bytes:Buffer.byteLength(helper) };
+        await add(feed + 'packages/' + sha(helper) + '.rpm', helper, 'immutable');
+        const evr = 'epoch="0" ver="' + version + '" rel="' + revision + '"';
+        const requirement = '<rpm:entry name="branespace-dnf4-transaction(' + (arch === 'arm64' ? 'aarch-64' : 'x86-64') +
+          ')" flags="EQ" ' + evr + '/>';
+        const packageNode = (name,raw) => '<package type="rpm"><name>' + name + '</name><arch>' + archName +
+          '</arch><version ' + evr + '/><checksum type="sha256" pkgid="YES">' + sha(raw) + '</checksum>' +
+          '<size package="' + Buffer.byteLength(raw) + '"/><location href="packages/' + sha(raw) + '.rpm"/>' +
+          '<format><rpm:requires>' + (name === 'branespace' ? requirement : '') + '</rpm:requires></format></package>';
+        primary = '<metadata xmlns="http://linux.duke.edu/metadata/common" xmlns:rpm="http://linux.duke.edu/metadata/rpm" packages="2">' +
+          packageNode(transactionHelper.name, helper) + packageNode('branespace',pkg) + '</metadata>';
+      }
       await add(feed + 'packages/' + sha(pkg) + '.rpm', pkg, 'immutable');
-      await add(feed + 'repodata/repomd.xml', 'inert DNF index ' + arch, 'catalog');
-      await add(feed + 'repodata/repomd.xml.asc', 'inert detached signature ' + arch, 'catalog');
+      const metadata = gzipSync(primary), metadataPath = 'repodata/' + sha(metadata) + '-primary.xml.gz';
+      await add(feed + metadataPath, metadata, 'immutable');
+      const catalog = '<repomd xmlns="http://linux.duke.edu/metadata/repo"><data type="primary"><checksum type="sha256">' +
+        sha(metadata) + '</checksum><open-checksum type="sha256">' + sha(primary) + '</open-checksum><location href="' +
+        metadataPath + '"/><size>' + metadata.length + '</size><open-size>' + Buffer.byteLength(primary) + '</open-size></data></repomd>';
+      await add(feed + 'repodata/repomd.xml', catalog, 'catalog');
+      await add(feed + 'repodata/repomd.xml.asc', 'inert detached signature ' + feed, 'catalog');
     }
     const inventory = { mode: 'production-signing', channel: 'production', package: 'branespace',
       package_coordinates: { name: 'branespace', release_version: version, revision: 1,
@@ -127,12 +154,13 @@ async function fixture(t, { wrongDebHeader = false } = {}) {
       package_format: format, architecture: arch, archive_payload_verified: true, release_admission_executed: true,
       release_qualified: false, publication_eligible: false, uploaded: false, application_sha256: sha('app'),
       input_package_sha256: sha(pkg), compatibility_sha256: sha('fixture compatibility'),
-      ...(distribution ? { apt_distribution: distribution } : {}),
-      [format === 'deb' ? 'apt_hook_sha256' : 'dnf_plugin_sha256']: sha('fixture native ownership hook'),
+      ...(distribution ? { [format === 'deb' ? 'apt_distribution' : 'dnf_distribution']: distribution } : {}),
+      ...(transactionHelper ? { transaction_helper: transactionHelper, dnf4_library_sha256:sha('inert native library') } :
+        { [format === 'deb' ? 'apt_hook_sha256' : 'dnf_plugin_sha256']: sha('fixture native ownership hook') }),
       fingerprint: pgp, objects };
     const repository = await local(linux + '/repository', json(inventory));
     const pins = { CHANNEL: 'production', BASE_URL: origin + '/downloads/linux/production', REPOSITORY_HOST: 'branespace.ai',
-      KEY_FINGERPRINT: pgp, ARCHITECTURE: arch, APT_DISTRIBUTIONS: "'debian/13 ubuntu/24.04 ubuntu/26.04'",
+      KEY_FINGERPRINT: pgp, ARCHITECTURE: arch, APT_DISTRIBUTIONS: "'debian/13 ubuntu/24.04 ubuntu/26.04'", DNF_DISTRIBUTIONS: 'centos/10',
       RELEASE_VERSION: version, DEB_VERSION: version + '-1',
       RPM_VERSION: version, RPM_RELEASE: revision, PACKAGE: 'branespace' };
     const installer = await local(linux + '/installer', readonly(pins),
@@ -141,13 +169,25 @@ async function fixture(t, { wrongDebHeader = false } = {}) {
   }
   const baseText = '{"schemaVersion":1,"files":[]}';
   const base = await local('base', baseText);
+  const publicMap = () => JSON.stringify({ schemaVersion: 1, files: [...expectedFiles.values()].sort((a,b) => a.path.localeCompare(b.path)) });
+  const advisoryOffers = [];
+  if (includeAdvisories) {
+    const nativeMap = await local('native-only-map',publicMap());
+    for (const source of platforms.filter(row => row.platform === 'linux')) {
+      const native = JSON.parse(await readFile(source.repository, 'utf8'));
+      if (!native.apt_distribution && !native.dnf_distribution && !(portableAdvisory && native.architecture === 'x86_64')) continue;
+      const offer = await addAdvisory(source, nativeMap);
+      advisoryOffers.push(offer);
+      expectedFiles.set(offer.coordinate, { path: offer.coordinate, ...fact(json(offer.expected)) });
+    }
+  }
   const sources = await local('sources', json({ schemaVersion: 1, platforms }));
   // The expected map here comes from the separately recorded input digests, without calling the publisher.
-  const map = JSON.stringify({ schemaVersion: 1, files: [...expectedFiles.values()].sort((a,b) => a.path.localeCompare(b.path)) });
+  const map = publicMap();
   const approval = json({ schemaVersion: 1, installRelease: '0.1.0/1', baseSha256: sha(baseText), mapSha256: sha(map) });
   const selection = await local('approved-selection', approval);
   const options = { sources, base, selection, 'selection-sha256': sha(approval), workspace: join(root, 'attempt') };
-  return { root, platforms, options, map, expectedFiles, report, macProof };
+  return { root, platforms, options, map, expectedFiles, advisoryOffers, report, macProof };
 }
 
 async function s3(t) {
@@ -238,9 +278,14 @@ test('APT distro records bind their own archive, current signed catalog and both
   const sources = await readFile(f.options.sources, 'utf8');
   const ubuntu = f.platforms.find(row => row.repository?.includes('ubuntu/24.04'));
   const original = JSON.parse(await readFile(ubuntu.repository, 'utf8'));
+  const conflicting = join(f.root, 'conflicting-native-report');
+  await writeFile(conflicting, json({ ...original, compatibility_sha256: sha('unrelated application') }), {mode:0o600});
+  const repeated = JSON.parse(sources);
+  repeated.platforms.push({ ...ubuntu, repository: conflicting });
+  await assert.rejects(nativeFilePlan(json(repeated), '0.1.0/1'), /native_sources_disagree_on_scoped_offer/);
   const missingFeed = JSON.parse(sources);
   missingFeed.platforms = missingFeed.platforms.filter(row => row.repository !== ubuntu.repository);
-  await assert.rejects(nativeFilePlan(json(missingFeed), '0.1.0/1'), /each_installer_apt_distribution/);
+  await assert.rejects(nativeFilePlan(json(missingFeed), '0.1.0/1'), /each_installer_distribution/);
   async function withReport(value, pattern) {
     await writeFile(ubuntu.repository, json(value));
     await assert.rejects(nativeFilePlan(sources, '0.1.0/1'),pattern);
@@ -302,4 +347,166 @@ test('an unrelated Mac release cannot activate a retained APT catalog after its 
   await assert.rejects(storeQualifiedFiles({ sources, base, selection, workspace,
     'selection-sha256': sha(approval) }, store.client), /inspect_receipts/);
   await assert.rejects(readFile(join(workspace, 'result.json')), { code: 'ENOENT' });
+});
+
+async function addAdvisory(source, nativeMap) {
+  const root = dirname(source.repository);
+  async function control(name, content) {
+    const path = join(root, name);
+    await writeFile(path, content, { mode: 0o600 });
+    return path;
+  }
+  const report = JSON.parse(await readFile(source.repository, 'utf8'));
+  const architecture = report.architecture;
+  const owner = report.package_format === 'deb' ? 'apt' : 'dnf';
+  const distro = report.apt_distribution ?? report.dnf_distribution;
+  const nativeDesktop = owner === 'dnf' && distro !== undefined;
+  const lock = json(nativeDesktop ? { schema_id: 'branespace.desktop_release_inputs.v1', schema_version: 1,
+    release: { product: 'branespace', version }, source_pins: { core: { repository_id: 'branespace', commit: 'a'.repeat(40) } },
+    artifacts: Object.fromEntries(['core_wheel','runtime_preparation','dependency_lock','starter_inventory'].map(
+      name => [name, { sha256: 'sha256:' + sha(name) }])),
+    observed_host: { operating_system: 'linux', operating_system_version: '6.12.1', architecture,
+      python_implementation: 'CPython', python_version: '3.14.0', libc_family: 'glibc', libc_version: '2.39',
+      windows_kind: '', systemd_version: 256 } } :
+    { schema_id: 'branespace.release_compatibility_lock.v1', schema_version: 1, release: { version } });
+  const profile = { architecture, python: { implementation: 'cpython', version: '3.14.0' },
+    operating_system: { name: 'linux', versions: { minimum: '6.12', maximum_exclusive: '7.0' },
+      libc: { family: 'glibc', minimum: '2.39' } }, service: { manager: 'systemd', scope: 'user-login', minimum: 256 },
+    browser: { name: 'firefox', versions: { minimum: '140.0', maximum_exclusive: '200.0' },
+      required_features: ['eventsource','indexeddb','same-origin-fetch','webcrypto-ecdsa-p256'] } };
+  const compatibility = json({ schema_id: 'branespace.web_shell_compatibility.v2', schema_version: 2,
+    core: { compatibility_lock_sha256: 'sha256:' + sha(lock) }, envelope: { support_profile: profile,
+      operating_system: { name: 'linux', version: '6.12.1', architecture: architecture === 'arm64' ? 'aarch64' : architecture } } });
+  report.compatibility_sha256 = sha(compatibility);
+  await writeFile(source.repository, json(report));
+  const distribution = { schema: 'branespace.application_distribution.v1', origin, channel: 'production', track: 'stable',
+    platform: 'linux', architecture, installation_owner: owner, version, revision: 1, compatibility_sha256: 'sha256:' + sha(compatibility),
+    ...(distro === undefined ? {} : { linux_distribution: distro }) };
+  const inputs = { lock: await control('lock.json', lock), compatibility: await control('compatibility.json', compatibility),
+    distribution: await control('distribution.json', json(distribution)) };
+  const workspace = join(root,'advisory-preview');
+  const result = await prepareUpdateIndex({ lock: inputs.lock, compatibility: inputs.compatibility,
+    'production-distribution': inputs.distribution, 'linux-repository': source.repository, map: nativeMap,
+    track: 'stable', revision, workspace });
+  const coordinate = '/downloads/updates/v1/stable/linux/' + (distro ? owner + '/' + distro + '/' : '') + architecture + '.json';
+  assert.equal(result.path, coordinate);
+  assert.equal(result.uploaded, false);
+  const pkg = report.objects.find(row => row.path.endsWith('.' + report.package_format) && row.sha256 !== report.transaction_helper?.signed_package_sha256);
+  const expected = { schema: 'branespace.application_updates.v1', channel: 'production', track: 'stable', platform: 'linux',
+    architecture, ...(distro === undefined ? {} : { linux_distribution: distro }),
+    releases: [{ version, revision: 1, compatibility_sha256: distribution.compatibility_sha256,
+      support_profile: profile, installation_owner: owner, delivery: { path: '/downloads/linux/' + pkg.path,
+        sha256: 'sha256:' + pkg.sha256, bytes: pkg.size }, package_version: '0.1.0-1' }] };
+  const index = join(workspace,'index.json');
+  assert.equal(await readFile(index,'utf8'),json(expected));
+  source.advisory = { ...inputs, index };
+  return { source, coordinate, expected, distribution };
+}
+
+test('fresh production APT, CentOS DNF4 and portable DNF5 advisories derive from protected native inputs and survive R2 readback', async t => {
+  const f = await fixture(t, { portableAdvisory: true }), local = await s3(t);
+  const selected = ['linux/deb/ubuntu/24.04/arm64','linux/rpm/centos/10/x86_64','linux/rpm/x86_64'];
+  const offers = selected.map(name => f.advisoryOffers.find(offer => offer.source.repository.endsWith(name + '/repository')));
+  const mapText = JSON.stringify({ schemaVersion: 1, files: [...f.expectedFiles.values()].sort((a,b) => a.path.localeCompare(b.path)) });
+  await writeFile(f.options.sources, json({ schemaVersion:1, platforms:f.platforms }));
+  const approved = json({schemaVersion:1, installRelease:'0.1.0/1', baseSha256:sha(await readFile(f.options.base)), mapSha256:sha(mapText)});
+  await writeFile(f.options.selection,approved);
+  const stored = await storeQualifiedFiles({...f.options, 'selection-sha256':sha(approved)}, local.client);
+  assert.equal(stored.mapSha256, sha(mapText));
+  const map = parseDownloadManifest(mapText,'production');
+  function fromStore(key,body) {
+    const bytes = local.data.get(key.slice(7));
+    return bytes && {size:bytes.length,checksums:{sha256:Uint8Array.from(Buffer.from(sha(bytes),'hex')).buffer},
+      ...(body ? {body:new Response(bytes).body} : {})};
+  }
+  const env={APPLICATION_DOWNLOADS:mapText,APPLICATION_RELEASE_CHANNEL:'production',
+    APPLICATION_RELEASES:{get:key=>fromStore(key,true),head:key=>fromStore(key,false)}};
+  for (const {coordinate, expected} of offers) {
+    for (const method of ['GET','HEAD']) {
+      const reply = await applicationDownload(new Request(origin + coordinate,{method}),env);
+      assert.equal(reply.status,200);
+      assert.equal(reply.headers.get('etag'),'"sha256:' + sha(json(expected)) + '"');
+      assert.equal(await reply.text(),method === 'GET' ? json(expected) : '');
+    }
+  }
+  const [ubuntu, centos, portable] = offers;
+  const centosReport = JSON.parse(await readFile(centos.source.repository,'utf8'));
+  const companion = centosReport.transaction_helper.signed_package_sha256, saved = local.data.get(companion);
+  local.data.delete(companion);
+  for (const method of ['GET', 'HEAD']) {
+    const reply = await applicationDownload(new Request(origin + centos.coordinate,{method}),env);
+    assert.equal(reply.status,503);
+  }
+  local.data.set(companion,saved);
+  const unchangedSources = join(f.root, 'unchanged-native-sources'), currentMap = join(f.root, 'active-download-map');
+  await writeFile(currentMap, mapText, { mode: 0o600 });
+  await writeFile(unchangedSources, json({ schemaVersion: 1, platforms: f.platforms.map(({advisory, ...row}) => row) }), { mode: 0o600 });
+  async function useActiveMap(baseText, workspace) {
+    await writeFile(currentMap, baseText);
+    const approved = json({schemaVersion:1, installRelease:'0.1.0/1', baseSha256:sha(baseText), mapSha256:sha(baseText)});
+    const selection = join(f.root, workspace + '-selection');
+    await writeFile(selection, approved, { mode: 0o600 });
+    return storeQualifiedFiles({ sources:unchangedSources, base:currentMap, selection, 'selection-sha256':sha(approved),
+      workspace:join(f.root,workspace) },local.client);
+  }
+  assert.equal((await useActiveMap(mapText, 'retained-advisories')).mapSha256, stored.mapSha256);
+  const incomplete = JSON.parse(mapText), historic = json({...ubuntu.expected, releases: []});
+  Object.assign(incomplete.files.find(row=>row.path===ubuntu.coordinate),fact(historic));
+  local.data.set(sha(historic),Buffer.from(historic));
+  await assert.rejects(useActiveMap(JSON.stringify(incomplete),'missing-current-offer'),/inspect_receipts/);
+  await assert.rejects(readFile(join(f.root,'missing-current-offer','result.json')),{code:'ENOENT'});
+  const otherHost = JSON.parse(await readFile(centos.source.advisory.lock, 'utf8'));
+  otherHost.observed_host.architecture = 'arm64';
+  const record = JSON.parse(await readFile(centos.source.advisory.compatibility,'utf8'));
+  record.core.compatibility_lock_sha256 = 'sha256:' + sha(json(otherHost));
+  const observed = JSON.parse(await readFile(centos.source.repository,'utf8'));
+  observed.compatibility_sha256 = sha(json(record));
+  assert.throws(() => prepareIndex(json(record),json(otherHost),mapText,{track:'stable',revision},undefined,
+    json(observed),json({...centos.distribution,compatibility_sha256:'sha256:'+observed.compatibility_sha256})),
+    {code:'release_records_differ'});
+  for (const edit of [doc => { delete doc.linux_distribution; }, doc => { doc.linux_distribution = 'ubuntu/26.04'; },
+    doc => { doc.releases[0].installation_owner='dnf'; },
+    doc => { doc.releases[0].delivery.path=doc.releases[0].delivery.path.replace('ubuntu/24.04','ubuntu/26.04'); }]) {
+    const changed=structuredClone(ubuntu.expected);
+    edit(changed);
+    assert.throws(()=>parseUpdateIndex(json(changed),ubuntu.coordinate,'production',map));
+  }
+  assert.throws(()=>parseUpdateIndex(json(centos.expected),portable.coordinate,'production',map));
+  assert.throws(()=>parseUpdateIndex(json(portable.expected),centos.coordinate,'production',map));
+  assert.throws(()=>parseUpdateIndex(json(centos.expected),centos.coordinate.replace('centos/10','rhel/10'),'production',map));
+  assert.throws(()=>parseUpdateIndex(json(ubuntu.expected),ubuntu.coordinate,'staging',map));
+  const raw = await readFile(f.options.sources, 'utf8');
+  await assert.rejects(nativeFilePlan(raw,'0.1.0/1',mapText),/prior_advisory_differs/);
+  for (const { source } of f.advisoryOffers) source.advisory.previous = source.advisory.index;
+  const refresh = json({ schemaVersion:1, platforms:f.platforms });
+  assert.ok((await nativeFilePlan(refresh,'0.1.0/1',mapText)).files.some(row=>row.path===ubuntu.coordinate));
+  const swappedHistory = JSON.parse(refresh);
+  swappedHistory.platforms.find(row => row.repository === ubuntu.source.repository).advisory.previous = centos.source.advisory.index;
+  await assert.rejects(nativeFilePlan(json(swappedHistory),'0.1.0/1',mapText));
+  await writeFile(ubuntu.source.advisory.index,json({ ...ubuntu.expected, releases: [] }));
+  await assert.rejects(nativeFilePlan(raw,'0.1.0/1'),/advisory_differs_from_protected_native_inputs/);
+  await writeFile(ubuntu.source.advisory.index,json(ubuntu.expected));
+  await writeFile(ubuntu.source.advisory.distribution,json({...ubuntu.distribution, linux_distribution:'ubuntu/26.04'}));
+  await assert.rejects(nativeFilePlan(raw,'0.1.0/1'),/protected_application_distribution_differs/);
+});
+
+test('native-only preview is allowed while an absent protected update route stops final storage before any R2 request', async t => {
+  const f = await fixture(t, { includeAdvisories: false }), local = await s3(t);
+  const shown = await previewQualifiedFiles({ ...f.options, 'install-release': '0.1.0/1', workspace: join(f.root, 'seed-map') });
+  assert.equal(shown.uploaded, false);
+  await assert.rejects(storeQualifiedFiles(f.options, local.client), /required_scoped_advisory_missing/);
+  assert.deepEqual(local.requested, []);
+});
+
+test('CentOS native selection rejects a missing companion, mixed architectures and a swapped application/helper receipt', async t => {
+  const f = await fixture(t, {includeAdvisories: false});
+  const src = f.platforms.find(row => row.repository?.endsWith('centos/10/arm64/repository'));
+  const report = JSON.parse(await readFile(src.repository,'utf8'));
+  const plan = value => linuxPlan(value,src.public,'production');
+  const app = linuxApplicationPackage(report,plan(report).files), helper = report.transaction_helper;
+  assert.throws(()=>plan({...report, objects: report.objects.filter(row=>row.sha256 !== helper.signed_package_sha256)}));
+  assert.throws(()=>plan({...report,transaction_helper:{...helper,architecture:'x86_64'}}));
+  assert.throws(()=>plan({...report,dnf_plugin_sha256:sha('legacy plugin')}));
+  const swapped = {...report,transaction_helper:{...helper,signed_package_sha256:app.sha256,signed_bytes:app.size}};
+  await assert.rejects(verifyDnf4Catalog(swapped,plan(swapped)), /CentOS primary catalog/);
 });

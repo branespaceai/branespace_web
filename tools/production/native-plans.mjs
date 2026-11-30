@@ -1,11 +1,15 @@
 /** Materialize public file coordinates from the existing, independently inspected native observations. */
+import { createHash } from 'node:crypto';
 import { isAbsolute, join, resolve } from 'node:path';
-import { linuxInstallerPlan, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
+import { linuxApplicationPackage, linuxInstallerPlan, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
 import { macosPlan } from '../../apps/site/scripts/prepare-macos-release.mjs';
 import { windowsPlan } from '../../apps/site/scripts/prepare-windows-release.mjs';
+import { prepareIndex } from '../../apps/site/scripts/prepare-update-index.mjs';
+import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
 import { readPrivateControl, sourceFacts, verifySource } from '../../apps/site/scripts/stage-application-object.mjs';
 import { verifyAptIndexes } from './apt-indexes.mjs';
-import { isProductionAptDistribution } from '../../apps/site/src/worker/downloads.ts';
+import { verifyDnf4Catalog } from './dnf4-catalog.mjs';
+import { isProductionLinuxDistribution, parseDownloadManifest } from '../../apps/site/src/worker/downloads.ts';
 
 function fields(row, expected) {
   if (!row || Object.keys(row).sort().join() !== expected) throw Error('unexpected_native_input_fields');
@@ -16,15 +20,18 @@ function source(path) {
 }
 async function record(path) { return JSON.parse(await readPrivateControl(source(path))); }
 
-function installerAptDistributions(script) {
-  const matches = [...script.matchAll(/^ *readonly APT_DISTRIBUTIONS=([^\r\n]+)$/gm)];
-  if (matches.length !== 1) throw Error('missing_or_ambiguous_installer_apt_distributions');
+function installerDistributions(script, owner) {
+  const name = owner === 'apt' ? 'APT_DISTRIBUTIONS' : 'DNF_DISTRIBUTIONS';
+  const matches = [...script.matchAll(new RegExp('^ *readonly ' + name + '=([^\\r\\n]+)$', 'gm'))];
+  // Earlier native installers support generic DNF5 only.
+  if (owner === 'dnf' && !matches.length) return [];
+  if (matches.length !== 1) throw Error('missing_or_ambiguous_installer_distributions');
   const literal = matches[0][1];
   if (literal === "''") return [];
   const names = (literal.startsWith("'") && literal.endsWith("'") ? literal.slice(1,-1) : literal).split(' ');
   const sorted = [...new Set(names)].sort();
-  if (!names.every(isProductionAptDistribution) || literal !== (sorted.length === 1 ? sorted[0] : "'" + sorted.join(' ') + "'")) {
-    throw Error('invalid_installer_apt_distributions');
+  if (!names.every(name => isProductionLinuxDistribution(owner, name)) || literal !== (sorted.length === 1 ? sorted[0] : "'" + sorted.join(' ') + "'")) {
+    throw Error('invalid_installer_distributions');
   }
   return sorted;
 }
@@ -43,16 +50,24 @@ async function platformPlan(row, version, revision) {
     return result;
   }
   if (row.platform === 'linux') {
-    fields(row, 'fingerprint,installer,platform,public,repository');
+    fields(row, (row.advisory === undefined ? '' : 'advisory,') + 'fingerprint,installer,platform,public,repository');
     const report = await record(row.repository);
     if (report.fingerprint !== row.fingerprint || report.package_coordinates?.release_version !== version ||
         report.package_coordinates?.revision !== Number(revision)) throw Error('linux_signer_or_release_differs');
     const selected = linuxPlan(report, source(row.public), 'production');
     if (report.package_format === 'deb') await verifyAptIndexes(report, selected);
+    if (report.dnf_distribution) await verifyDnf4Catalog(report, selected);
     const url = origin + '/downloads/linux/production/install/' + version + '/' + report.architecture + '/install.sh';
     const result = linuxInstallerPlan(report, script, { installer, 'installer-url': url }, selected);
-    return { ...result, linux: { arch: report.architecture, required: installerAptDistributions(script),
-      observed: report.apt_distribution } };
+    const distribution = report.apt_distribution ?? report.dnf_distribution;
+    const owner = report.package_format === 'deb' ? 'apt' : 'dnf';
+    const payload = linuxApplicationPackage(report, selected.files);
+    const scopedOffer = distribution && { path: '/downloads/updates/v1/stable/linux/' + owner + '/' + distribution +
+      '/' + report.architecture + '.json', version, revision: Number(revision), owner, compatibility: 'sha256:' + report.compatibility_sha256,
+      payload: { path: payload.path, sha256: 'sha256:' + payload.sha256, bytes: payload.size } };
+    return { ...result, linux: { arch: report.architecture, required: { apt:installerDistributions(script,'apt'), dnf:installerDistributions(script,'dnf') },
+      observed: { apt:report.apt_distribution, dnf:report.dnf_distribution } }, scopedOffer,
+      advisory: row.advisory === undefined ? undefined : { inputs: row.advisory, report } };
   }
   if (row.platform === 'windows') {
     fields(row, 'installer,payload,platform,signerSha256,verification');
@@ -67,7 +82,22 @@ async function platformPlan(row, version, revision) {
   throw Error('unsupported_native_platform');
 }
 
-export async function nativeFilePlan(raw, release) {
+async function verifiedAdvisory({ inputs, report }, revision, nativeMap, base) {
+  fields(inputs, inputs.previous === undefined ? 'compatibility,distribution,index,lock' : 'compatibility,distribution,index,lock,previous');
+  const [compatibility, lock, distribution, index, previous] = await Promise.all([
+    ...[inputs.compatibility, inputs.lock, inputs.distribution, inputs.index].map(path => readPrivateControl(source(path))),
+    inputs.previous === undefined ? undefined : readPrivateControl(source(inputs.previous)),
+  ]);
+  const offer = prepareIndex(compatibility, lock, nativeMap, { track: 'stable', revision }, previous,
+    JSON.stringify(report), distribution);
+  const prior = base.get(offer.path);
+  if (previous === undefined ? prior !== undefined : !prior || Buffer.byteLength(previous) !== prior.size ||
+      createHash('sha256').update(previous).digest('hex') !== prior.sha256) throw Error('prior_advisory_differs_from_active_map');
+  if (offer.text !== index) throw Error('advisory_differs_from_protected_native_inputs');
+  return { file: source(inputs.index), path: offer.path, sha256: offer.sha256, size: offer.size };
+}
+
+export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion":1,"files":[]}') {
   const doc = JSON.parse(raw);
   fields(doc, 'platforms,schemaVersion');
   if (doc.schemaVersion !== 1 || !Array.isArray(doc.platforms) || !doc.platforms.length || doc.platforms.length > 16) {
@@ -76,13 +106,24 @@ export async function nativeFilePlan(raw, release) {
   const [version, revision] = release.split('/');
   const files = new Map();
   const linux = new Map();
+  const advisories = [];
+  const scopedOffers = new Map();
   for (const row of doc.platforms) {
     const plan = await platformPlan(row, version, revision);
+    if (plan.advisory) advisories.push(plan.advisory);
+    if (plan.scopedOffer) {
+      const prior = scopedOffers.get(plan.scopedOffer.path);
+      if (prior && JSON.stringify(prior) !== JSON.stringify(plan.scopedOffer)) throw Error('native_sources_disagree_on_scoped_offer');
+      scopedOffers.set(plan.scopedOffer.path, plan.scopedOffer);
+    }
     if (plan.linux) {
       const { arch, required, observed } = plan.linux;
-      const host = linux.get(arch) ?? { required, observed: new Set() };
-      if (observed) host.observed.add(observed);
-      linux.set(arch, host);
+      for (const owner of ['apt', 'dnf']) {
+        const key = owner + '/' + arch;
+        const host = linux.get(key) ?? { required: required[owner], observed: new Set() };
+        if (observed[owner]) host.observed.add(observed[owner]);
+        linux.set(key, host);
+      }
     }
     for (const file of plan.files) {
       await verifySource(file);
@@ -95,8 +136,23 @@ export async function nativeFilePlan(raw, release) {
   }
   for (const { required, observed } of linux.values()) {
     if (required.length !== observed.size || !required.every(name => observed.has(name))) {
-      throw Error('each_installer_apt_distribution_requires_its_current_native_repository');
+      throw Error('each_installer_distribution_requires_its_current_native_repository');
     }
   }
-  return { schemaVersion: 1, channel: 'production', files: [...files.values()] };
+  const plan = { schemaVersion: 1, channel: 'production', files: [...files.values()] };
+  if (advisories.length) {
+    const nativeMap = productionPublicationPlan(JSON.stringify(plan), base).candidateText;
+    const current = parseDownloadManifest(base, 'production');
+    for (const advisory of advisories) {
+      const file = await verifiedAdvisory(advisory, revision, nativeMap, current);
+      if (files.has(file.path)) throw Error('duplicate_native_advisory_coordinate');
+      files.set(file.path, file);
+    }
+    plan.files = [...files.values()];
+  }
+  return { plan, scopedOffers };
+}
+
+export async function nativeFilePlan(raw, release, base) {
+  return (await nativeReleaseInputs(raw, release, base)).plan;
 }

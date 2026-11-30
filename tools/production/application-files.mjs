@@ -9,7 +9,7 @@ import { isUpdateIndexPath, MAX_UPDATE_BYTES, parseDownloadManifest, parseUpdate
 import { createProductionClient, inspectProductionReceipt, PRODUCTION_BUCKET, readPrivateControl,
   storeProductionObject } from '../../apps/site/scripts/stage-application-object.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
-import { nativeFilePlan } from './native-plans.mjs';
+import { nativeReleaseInputs } from './native-plans.mjs';
 import { aptCatalogScope, validateAptCatalog } from './apt-indexes.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -47,9 +47,10 @@ function selectedRelease(raw, expected) {
 
 async function candidate(sources, base, installRelease) {
   requireFact(typeof installRelease === 'string' && stable.test(installRelease), 'select_a_stable_release');
-  const plan = JSON.stringify(await nativeFilePlan(sources, installRelease));
+  const native = await nativeReleaseInputs(sources, installRelease, base);
+  const plan = JSON.stringify(native.plan);
   const prepared = productionPublicationPlan(plan, base);
-  return { plan, prepared, selection: { schemaVersion: 1, installRelease,
+  return { plan, prepared, scopedOffers: native.scopedOffers, selection: { schemaVersion: 1, installRelease,
     baseSha256: prepared.baseSha256, mapSha256: prepared.candidateSha256 } };
 }
 
@@ -65,7 +66,7 @@ export async function previewQualifiedFiles(options) {
   return { paths: item.prepared.candidate.files.length, uploaded: false, deployed: false };
 }
 
-async function verifiedReadbacks(prepared, client) {
+async function verifiedReadbacks(prepared, client, scopedOffers) {
   const map = parseDownloadManifest(prepared.candidateText, 'production');
   const digestRows = new Map();
   const aptExpiries = [];
@@ -96,7 +97,15 @@ async function verifiedReadbacks(prepared, client) {
       requireFact(length === size && hash.digest('hex') === checksum, 'stored_object_bytes_differ');
       if (keep) {
         const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
-        for (const index of indexes) parseUpdateIndex(raw, index.path, 'production', map);
+        for (const index of indexes) {
+          parseUpdateIndex(raw, index.path, 'production', map);
+          const expected = scopedOffers.get(index.path);
+          if (expected) requireFact(JSON.parse(raw).releases.some(entry =>
+            entry.version === expected.version && entry.revision === expected.revision && entry.installation_owner === expected.owner &&
+            entry.compatibility_sha256 === expected.compatibility && entry.delivery.path === expected.payload.path &&
+            entry.delivery.sha256 === expected.payload.sha256 && entry.delivery.bytes === expected.payload.bytes),
+          'active_scoped_advisory_does_not_offer_selected_package');
+        }
         for (const scope of aptCatalogs) aptExpiries.push(validateAptCatalog(raw, scope, map));
       }
     } finally { response.Body?.destroy(); }
@@ -109,9 +118,15 @@ export async function storeQualifiedFiles(options, suppliedClient) {
   const [rawSources, base, raw] = await Promise.all([options.sources, options.base, options.selection].map(readPrivateControl));
   const selection = selectedRelease(raw, options['selection-sha256']);
   requireFact(selection.baseSha256 === sha(base), 'qualification_base_differs');
-  const { plan, prepared } = await candidate(rawSources, base, selection.installRelease);
+  const { plan, prepared, scopedOffers } = await candidate(rawSources, base, selection.installRelease);
   requireFact(selection.mapSha256 === prepared.candidateSha256, 'qualification_map_differs');
   const map = parseDownloadManifest(prepared.candidateText, 'production');
+  for (const path of scopedOffers.keys()) requireFact(map.has(path), 'required_scoped_advisory_missing');
+  for (const path of map.keys()) {
+    const root = /^\/downloads\/linux\/production\/(apt|dnf)\/([^/]+\/[^/]+)\/(arm64|x86_64)\/(dists\/production\/InRelease|repodata\/repomd\.xml)$/.exec(path);
+    if (root) requireFact(map.has('/downloads/updates/v1/stable/linux/' + root[1] + '/' + root[2] + '/' + root[3] + '.json'),
+      'required_scoped_advisory_missing');
+  }
   const workspace = resolve(options.workspace);
   await ownedDirectory(dirname(workspace));
   await mkdir(workspace, { mode: 0o700 });
@@ -130,7 +145,7 @@ export async function storeQualifiedFiles(options, suppliedClient) {
     await writeNew(mapFile, prepared.candidateText);
     await storeProductionObject({ file: mapFile, sha256: selection.mapSha256, size: Buffer.byteLength(prepared.candidateText),
       receipt: join(receipts, 'download-map.jsonl') }, client);
-    const aptValidUntil = await verifiedReadbacks(prepared, client);
+    const aptValidUntil = await verifiedReadbacks(prepared, client, scopedOffers);
     await writeNew(join(workspace, 'APPLICATION_DOWNLOADS.json'), prepared.candidateText);
     const result = { schemaVersion: 1, bucket: PRODUCTION_BUCKET, selectionSha256: sha(raw),
       installRelease: selection.installRelease, mapSha256: selection.mapSha256, baseSha256: selection.baseSha256,

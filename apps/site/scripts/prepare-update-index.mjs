@@ -7,37 +7,42 @@ import { parseArgs } from 'node:util';
 import { chocolateyPackageVersion, parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
 import { readPrivateControl } from './stage-application-object.mjs';
 import { windowsManifest } from './prepare-windows-release.mjs';
-import { linuxPlan } from './prepare-linux-release.mjs';
+import { linuxApplicationPackage, linuxPlan } from './prepare-linux-release.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const stop = code => Object.assign(new Error(code), { code });
 
-export function prepareIndex(recordText, lockText, mapText, options, previousText, nativeText) {
+export function prepareIndex(recordText, lockText, mapText, options, previousText, nativeText, productionDistributorText) {
   const record = JSON.parse(recordText), lock = JSON.parse(lockText);
   const os = record.envelope?.operating_system, profile = record.envelope?.support_profile;
   const architecture = os?.name === 'linux' && os.architecture === 'aarch64' ? 'arm64' : os?.architecture;
+  const channel = productionDistributorText === undefined ? 'staging' : 'production';
+  const nativeDesktop = channel === 'production' && lock.schema_id === 'branespace.desktop_release_inputs.v1' &&
+    lock.release?.product === 'branespace' && lock.observed_host?.operating_system === 'linux' &&
+    lock.observed_host.architecture === architecture;
   if (record.schema_id !== 'branespace.web_shell_compatibility.v2' || record.schema_version !== 2 ||
-      lock.schema_id !== 'branespace.release_compatibility_lock.v1' || lock.schema_version !== 1 ||
+      (!nativeDesktop && lock.schema_id !== 'branespace.release_compatibility_lock.v1') || lock.schema_version !== 1 ||
       record.core?.compatibility_lock_sha256 !== `sha256:${sha(lockText)}` ||
       !['macos', 'windows', 'linux'].includes(os?.name) || !['arm64', 'x86_64'].includes(architecture) ||
       (os.name === 'windows' && os.architecture !== 'x86_64') ||
       architecture !== profile?.architecture || !['stable', 'preview'].includes(options.track) ||
       !/^[1-9][0-9]{0,3}$/.test(options.revision)) throw stop('release_records_differ');
   const version = lock.release?.version, revision = Number(options.revision);
-  const downloads = parseDownloadManifest(mapText, 'staging');
+  if (channel === 'production' && (os.name !== 'linux' || options.track !== 'stable')) throw stop('protected_native_linux_production_update_required');
+  const downloads = parseDownloadManifest(mapText, channel);
   const windowsOwner = options['windows-owner'] ?? 'direct';
   if (!['direct', 'chocolatey'].includes(windowsOwner) ||
       (os.name !== 'windows' && options['windows-owner'] !== undefined)) throw stop('invalid_windows_installation_owner');
   const prefix = `/downloads/windows/staging/${version}/x86_64/${revision}/` +
     (windowsOwner === 'chocolatey' ? 'chocolatey/' : '');
-  let expectedPath, installationOwner = 'direct', packageVersion = null;
+  let expectedPath, linuxDistribution, installationOwner = 'direct', packageVersion = null;
   if (os.name === 'windows') {
     installationOwner = windowsOwner;
     if (windowsOwner === 'chocolatey') packageVersion = chocolateyPackageVersion(version, revision);
   }
   if (os.name === 'linux') {
     const report = JSON.parse(nativeText);
-    const plan = linuxPlan(report, '/unused-local-directory');
+    const plan = linuxPlan(report, '/unused-local-directory', channel);
     const labels = report.package_coordinates;
     if (report.package !== 'branespace' || labels.release_version !== version || labels.revision !== revision ||
         report.architecture !== architecture || report.compatibility_sha256 !== sha(recordText) ||
@@ -46,9 +51,19 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
       const mapped = downloads.get(source.path);
       if (!mapped || mapped.sha256 !== source.sha256 || mapped.size !== source.size) throw stop('linux_repository_mapping_differs');
     }
-    expectedPath = plan.files.find(file => file.path.endsWith('.' + report.package_format)).path;
+    expectedPath = linuxApplicationPackage(report, plan.files).path;
     installationOwner = report.package_format === 'deb' ? 'apt' : 'dnf';
     packageVersion = installationOwner === 'apt' ? labels.deb_version : `${labels.rpm_version}-${labels.rpm_release}`;
+    if (channel === 'production') {
+      linuxDistribution = report.apt_distribution ?? report.dnf_distribution;
+      const supplied = JSON.parse(productionDistributorText);
+      const expected = { schema: 'branespace.application_distribution.v1', origin: 'https://branespace.ai',
+        channel, track: options.track, platform: 'linux', architecture, installation_owner: installationOwner,
+        version, revision, compatibility_sha256: 'sha256:' + sha(recordText),
+        ...(linuxDistribution === undefined ? {} : { linux_distribution: linuxDistribution }) };
+      if (!supplied || Object.keys(supplied).sort().join() !== Object.keys(expected).sort().join() ||
+          Object.entries(expected).some(([key, value]) => supplied[key] !== value)) throw stop('protected_application_distribution_differs');
+    }
   } else {
     if (options['linux-repository'] !== undefined) throw stop('exact_release_payload_mapping_required');
     expectedPath = os.name === 'windows' ? prefix + (packageVersion ? `branespace.${packageVersion}.nupkg` : 'payload.json') :
@@ -70,11 +85,12 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
       if (!mapped || mapped.sha256 !== hash || mapped.size !== size) throw stop('windows_manifest_payload_differs');
     }
   }
-  const path = `/downloads/updates/v1/${options.track}/${os.name}/${architecture}.json`;
-  const index = { schema: 'branespace.application_updates.v1', channel: 'staging',
-    track: options.track, platform: os.name, architecture, releases: [] };
+  const scope = linuxDistribution ? installationOwner + '/' + linuxDistribution + '/' : '';
+  const path = `/downloads/updates/v1/${options.track}/${os.name}/${scope}${architecture}.json`;
+  const index = { schema: 'branespace.application_updates.v1', channel, track: options.track, platform: os.name, architecture,
+    ...(linuxDistribution === undefined ? {} : { linux_distribution: linuxDistribution }), releases: [] };
   if (previousText !== undefined) {
-    parseUpdateIndex(previousText, path, 'staging', downloads);
+    parseUpdateIndex(previousText, path, channel, downloads);
     index.releases = JSON.parse(previousText).releases;
   }
   const candidate = { version, revision, compatibility_sha256: `sha256:${sha(recordText)}`,
@@ -84,7 +100,7 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
   if (old && JSON.stringify(old) !== JSON.stringify(candidate)) throw stop('immutable_offer_changed');
   if (!old) index.releases.push(candidate);
   const text = JSON.stringify(index) + '\n';
-  parseUpdateIndex(text, path, 'staging', downloads);
+  parseUpdateIndex(text, path, channel, downloads);
   return { text, path, sha256: sha(text), size: Buffer.byteLength(text) };
 }
 
@@ -94,32 +110,34 @@ async function write(path, text) {
 }
 
 export async function prepareUpdateIndex(options) {
-  const [record, lock, map, previous, manifest] = await Promise.all([
+  const [record, lock, map, previous, manifest, distributor] = await Promise.all([
     readPrivateControl(options.compatibility), readPrivateControl(options.lock), readPrivateControl(options.map),
     options.previous ? readPrivateControl(options.previous) : undefined,
     options['windows-manifest'] ? readPrivateControl(options['windows-manifest']) :
       options['linux-repository'] ? readPrivateControl(options['linux-repository']) : undefined,
+    options['production-distribution'] ? readPrivateControl(options['production-distribution']) : undefined,
   ]);
-  const prepared = prepareIndex(record, lock, map, options, previous, manifest);
+  const channel = distributor === undefined ? 'staging' : 'production';
+  const prepared = prepareIndex(record, lock, map, options, previous, manifest, distributor);
   const workspace = resolve(options.workspace), parent = dirname(workspace), info = await stat(parent);
   if (await realpath(parent) !== parent || !info.isDirectory() ||
       info.uid !== process.getuid() || (info.mode & 0o022)) throw stop('workspace_custody_invalid');
   await mkdir(workspace, { mode: 0o700 });
   const file = join(workspace, 'index.json');
   await write(file, prepared.text);
-  await write(join(workspace, 'plan.json'), JSON.stringify({ schemaVersion: 1, channel: 'staging',
+  await write(join(workspace, 'plan.json'), JSON.stringify({ schemaVersion: 1, channel,
     files: [{ file, path: prepared.path, sha256: prepared.sha256, size: prepared.size }] }, null, 2) + '\n');
   for (const path of [workspace, parent]) {
     const directory = await open(path, 'r');
     try { await directory.sync(); } finally { await directory.close(); }
   }
-  return { mode: 'R&D', channel: 'staging', path: prepared.path, sha256: prepared.sha256,
+  return { mode: channel === 'staging' ? 'R&D' : 'production-preparation', channel, path: prepared.path, sha256: prepared.sha256,
     uploaded: false, signatureVerified: false, qualified: false };
 }
 
 async function main() {
   const { values } = parseArgs({ options: Object.fromEntries(
-    ['compatibility', 'lock', 'map', 'image', 'windows-manifest', 'windows-owner', 'linux-repository', 'track', 'revision', 'workspace', 'previous'].map(key => [key, { type: 'string' }])) });
+    ['compatibility', 'lock', 'map', 'image', 'windows-manifest', 'windows-owner', 'linux-repository', 'production-distribution', 'track', 'revision', 'workspace', 'previous'].map(key => [key, { type: 'string' }])) });
   if (['compatibility', 'lock', 'map', 'track', 'revision', 'workspace'].some(key => !values[key]) ||
       [values.image, values['windows-manifest'], values['linux-repository']].filter(Boolean).length !== 1) {
     throw stop('explicit_release_inputs_required');

@@ -20,7 +20,7 @@ The Windows manifest contains the signed installer's byte count. Core's native o
 
 New APT packages have one source record for each supported distribution and CPU. Core reads `apt_distribution` from the native package. It must be `ubuntu/24.04`, `ubuntu/26.04`, or `debian/13`. Each repository lives at `/downloads/linux/production/apt/<distribution>/<arm64|x86_64>/`. Each architecture's installer pins the exact set of distributions supplied together in this run. Use the system `/usr/bin/tar` on the publication host. The operator reads the control stanza from each actual DEB, compares it with `Packages`, verifies both plain and gzip indexes against their by-hash files and signed `Release` inventory, and checks `InRelease` against the approved bytes. Core's native signing verification and the separately approved selection authenticate these inputs. All feeds use the same selected signing key.
 
-The generic APT coordinates continue to serve previously selected downloads. The existing generic update advisory requires its original package coordinate. Publishing a distribution-bound update offer needs the separately reviewed advisory contract.
+CentOS Stream 10 uses `/downloads/linux/production/dnf/centos/10/<arch>/` for its two signed RPMs. Supply the exact native report with its `transaction_helper`, `dnf4_library_sha256` and `dnf_distribution`. The publication host uses `/usr/bin/python3` and its standard XML parser to verify that the signed catalog and primary metadata select the application, its matching helper and the expected exact-version dependency. Core verifies both RPM signatures. Each per-architecture installer must pin the selected distribution in `DNF_DISTRIBUTIONS`. Portable DNF5 and previously selected generic feeds keep their existing paths.
 
 Prepare the proposed public map offline.
 
@@ -29,7 +29,25 @@ node tools/production/application-files.mjs --preview --sources "$SOURCES" \
   --base "$BASE" --install-release "$VERSION/$REVISION" --workspace "$NEW_PREVIEW"
 ```
 
-The preview writes `APPLICATION_DOWNLOADS.json` and `selection.json`. Review the full map against the independently obtained canonical native release records, including every versioned script, feed index and native package. The protected release authority must approve the exact SHA-256 of the selection. It binds the install version/revision, prior map SHA-256 and selected public-map SHA-256. Convey that digest independently to the publisher as `$APPROVED_SHA256`. A value freshly computed by the uploader from its own proposed file is insufficient.
+The preview writes `APPLICATION_DOWNLOADS.json` and `selection.json`.
+
+### Prepare a native Linux update offer
+
+Use the first preview's map, the same native repository, and the protected `distribution.json`, `release/shell-compatibility.json` and `release/compatibility-lock.json` from that application. For a refresh, supply `--previous "$CURRENT_INDEX"` containing the exact bytes at this advisory's active map coordinate.
+
+```bash
+node apps/site/scripts/prepare-update-index.mjs --map "$NEW_PREVIEW/APPLICATION_DOWNLOADS.json" \
+  --linux-repository "$REPOSITORY" --compatibility "$COMPATIBILITY" --lock "$LOCK" \
+  --production-distribution "$DISTRIBUTION" --track stable --revision "$REVISION" --workspace "$NEW_INDEX"
+```
+
+Add an `advisory` object to the corresponding Linux row in `$SOURCES`. Its `compatibility`, `lock`, `distribution`, and `index` fields are absolute paths to those three controls and `$NEW_INDEX/index.json`. Include `previous` whenever the coordinate already exists. Rerun the preview into a new directory with these inputs. The publisher reconstructs the exact index from the protected application, compatibility lock, native report and active advisory. In a scoped index, `linux_distribution` binds every offer to its exact native installer owner, distribution, CPU and immutable package bytes.
+
+Ubuntu 24.04 on arm64, for example, checks `/downloads/updates/v1/stable/linux/apt/ubuntu/24.04/arm64.json`. CentOS Stream 10 on x86_64 checks `/downloads/updates/v1/stable/linux/dnf/centos/10/x86_64.json`. Portable DNF5 checks the existing `/downloads/updates/v1/stable/linux/x86_64.json`. A generic advisory can only select package files under the original generic coordinate. Publish offers only for independently qualified hosts.
+
+Final storage requires every scoped repository to have a mapped advisory. An existing active advisory can be retained when its R2 bytes contain the exact selected release, revision, compatibility hash and package. Native-only previews remain available for preparing those controls.
+
+Review the final map against the independently obtained canonical native release records, including every script, feed index, advisory and native package. The protected release authority must approve the exact SHA-256 of the selection. It binds the install version/revision, prior map SHA-256 and selected public-map SHA-256. Convey that digest independently to the publisher as `$APPROVED_SHA256`. A value freshly computed by the uploader from its own proposed file is insufficient.
 
 ## Store and reconcile the exact bytes
 

@@ -405,7 +405,30 @@ test('bounded reads reject forged size/checksum, oversized, truncated and invali
 });
 
 
-for (const f of [fixture(), windowsFixture(), windowsFixture('client', '1.1.0', 'chocolatey'), linuxFixture('deb'), linuxFixture('rpm')]) test(`${JSON.parse(f.prepared.text).platform}: the compiled Site Worker serves the prepared index before its HTML gate`, async () => {
+// Wire-level fixtures use inert package bytes. Native provenance is exercised by the production publisher tests.
+function scopedWorkerFixture(format, distribution) {
+  const f = linuxFixture(format);
+  const relocate = path => path.replaceAll('staging', 'production').replace('/' + f.owner + '/arm64/',
+    '/' + f.owner + '/' + distribution + '/arm64/');
+  if (f.owner === 'dnf') {
+    const helper = 'inert signed companion route fixture';
+    const path = '/downloads/linux/staging/dnf/arm64/packages/' + sha(helper) + '.rpm';
+    f.files.push({ path, sha256:sha(helper), size:Buffer.byteLength(helper) });
+    f.contents.set(path,helper);
+  }
+  const doc = JSON.parse(f.prepared.text);
+  doc.channel = 'production';
+  doc.linux_distribution = distribution;
+  doc.releases[0].delivery.path = relocate(doc.releases[0].delivery.path);
+  const text = encode(doc), path = '/downloads/updates/v1/stable/linux/' + f.owner + '/' + distribution + '/arm64.json';
+  return { ...f, channel: 'production', distribution,
+    files: f.files.map(row => ({ ...row, path: relocate(row.path) })),
+    contents: new Map([...f.contents].map(([path, bytes]) => [relocate(path), bytes])),
+    prepared: { path, text, sha256: sha(text), size: Buffer.byteLength(text) } };
+}
+
+for (const f of [fixture(), windowsFixture(), windowsFixture('client', '1.1.0', 'chocolatey'), linuxFixture('deb'), linuxFixture('rpm'),
+  scopedWorkerFixture('deb', 'ubuntu/24.04'), scopedWorkerFixture('rpm', 'centos/10')]) test(`${JSON.parse(f.prepared.text).platform}: the compiled Site Worker serves the prepared index before its HTML gate`, async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-update-worker-'));
   let proxy, worker;
   try {
@@ -413,7 +436,7 @@ for (const f of [fixture(), windowsFixture(), windowsFixture('client', '1.1.0', 
     const main = fileURLToPath(new URL('../src/worker/index.ts', import.meta.url));
     await writeFile(configPath, encode({ name: 'branespace-update-worker-rehearsal', main,
       compatibility_date: '2026-08-05', rules: [{ type: 'Text', globs: ['**/coming-soon.html'], fallthrough: false }],
-      vars: { SITE_MODE: 'coming-soon', APPLICATION_RELEASE_CHANNEL: 'staging',
+      vars: { SITE_MODE: 'coming-soon', APPLICATION_RELEASE_CHANNEL: f.channel ?? 'staging',
         APPLICATION_DOWNLOADS: encode({ schemaVersion: 1, files: [...f.files,
           { path: f.prepared.path, sha256: f.prepared.sha256, size: f.prepared.size }] }) },
       r2_buckets: [{ binding: 'APPLICATION_RELEASES', bucket_name: 'disposable-update-releases' }] }));
@@ -430,6 +453,14 @@ for (const f of [fixture(), windowsFixture(), windowsFixture('client', '1.1.0', 
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('Content-Type'), 'application/json');
     assert.equal(await response.text(), f.prepared.text);
+    const head = await worker.fetch(f.prepared.path, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('etag'), response.headers.get('etag'));
+    assert.equal(await head.text(), '');
+    if (f.channel === 'production') {
+      const sibling = await worker.fetch(f.prepared.path.replace(f.distribution, f.owner === 'apt' ? 'ubuntu/26.04' : 'rhel/10'));
+      assert.equal(sibling.status, 404);
+    }
     const home = await worker.fetch('/');
     assert.equal(home.status, 200); assert.match(home.headers.get('Content-Type'), /text\/html/);
     const absent = await worker.fetch('/downloads/updates/v1/stable/linux/unknown.json');
