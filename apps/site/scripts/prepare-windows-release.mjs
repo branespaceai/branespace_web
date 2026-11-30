@@ -14,6 +14,19 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const size = (value, maximum) => Number.isSafeInteger(value) && value > 0 && value <= maximum;
 
+/** Windows verifies Authenticode; the production map binds that observation to both byte sequences. */
+function verifyBootstrap(unsigned, signed, verification, pins) {
+  const keys = 'qualified,schema,signed_bytes,signed_sha256,signer_sha256,timestamped,unsigned_bytes,unsigned_sha256,verified';
+  const signatureBlock = /^(?:\r?\n)?# SIG # Begin signature block\r?\n(?:# [A-Za-z0-9+/=]{1,120}\r?\n)+# SIG # End signature block(?:\r?\n)?$(?![\s\S])/;
+  if (typeof unsigned !== 'string' || !unsigned.endsWith('\n') || /[^\x09\x0a\x0d\x20-\x7e]/.test(unsigned) ||
+      unsigned.includes('# SIG #') || !signed.startsWith(unsigned) || !signatureBlock.test(signed.slice(unsigned.length)) ||
+      !verification || Object.keys(verification).sort().join() !== keys || verification.schema !== 'branespace.windows_bootstrap_signature.v1' ||
+      verification.qualified !== false || verification.verified !== true || verification.timestamped !== true ||
+      !pins.includes(verification.signer_sha256) || verification.unsigned_sha256 !== sha(unsigned) ||
+      verification.unsigned_bytes !== Buffer.byteLength(unsigned) || verification.signed_sha256 !== sha(signed) ||
+      verification.signed_bytes !== Buffer.byteLength(signed)) throw stop('windows_bootstrap_signature_differs');
+}
+
 /** Match Core's canonical manifest without treating JSON observations as signing proof. */
 export function windowsManifest(raw) {
   let value;
@@ -62,6 +75,7 @@ export function windowsPlan(report, manifestText, script, catalog, options, pack
   expected.push(['[long]$ExpectedArchiveBytes', String(manifest.archive_bytes)],
     ['$AllowedSignerSha256', `@(${pins.map(pin => `'${pin}'`).join(',')})`]);
   if (typeof script !== 'string' || Buffer.byteLength(script) > 65536) throw stop('invalid_windows_installer_script');
+  if (production && !chocolatey) verifyBootstrap(options.unsignedBootstrap, script, options.bootstrapVerification, pins);
   for (const [key, value] of expected) {
     const lines = script.split(/\r?\n/).filter(line => line.startsWith(key + '='));
     if (lines.length !== 1 || lines[0] !== `${key}=${value}`) throw stop('windows_installer_pins_differ');

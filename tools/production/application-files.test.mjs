@@ -24,6 +24,14 @@ const json = value => JSON.stringify(value) + '\n';
 const version = '0.1.0', revision = '1', origin = 'https://branespace.ai';
 const team = 'EXAMPLE123', winPin = 'a'.repeat(64), pgp = 'B'.repeat(40);
 
+// Inert POSIX publisher input. Only Windows can produce the real Authenticode observation.
+function bootstrapFixture(source) {
+  const signed = source + '\r\n# SIG # Begin signature block\r\n# aW5lcnQ=\r\n# SIG # End signature block\r\n';
+  return { signed, verification: { schema:'branespace.windows_bootstrap_signature.v1', qualified:false,
+    verified:true, timestamped:true, signer_sha256:winPin, unsigned_sha256:sha(source),
+    unsigned_bytes:Buffer.byteLength(source), signed_sha256:sha(signed), signed_bytes:Buffer.byteLength(signed) } };
+}
+
 async function inertDeb(root, arch, distribution) {
   await mkdir(root, { recursive:true, mode:0o700 });
   const control = 'Package: branespace\nVersion: 0.1.0-1\nArchitecture: ' + arch +
@@ -83,9 +91,13 @@ async function fixture(t, { wrongDebHeader = false, includeAdvisories = true, po
     ExpectedCompatibilitySha256: manifest.compatibility_sha256, ExpectedArchiveSha256: sha(archive) };
   const powershell = Object.entries(p).map(([key, value]) => "$" + key + "='" + value + "'\n").join('') +
     '[long]$ExpectedArchiveBytes=' + archive.length + "\n$AllowedSignerSha256=@('" + winPin + "')\n";
-  const winInstaller = await local('win/install.ps1', powershell, wPrefix + 'install.ps1');
+  const bootstrap = bootstrapFixture(powershell);
+  const winInstaller = await local('win/install.ps1', bootstrap.signed, wPrefix + 'install.ps1');
   const windowsVerification = await local('win/report', json(report));
-  platforms.push({ platform: 'windows', payload: join(root, 'win'), installer: winInstaller, signerSha256: [winPin], verification: windowsVerification });
+  platforms.push({ platform: 'windows', payload: join(root, 'win'), installer: winInstaller,
+    unsignedInstaller:await local('win/unsigned.ps1',powershell),
+    bootstrapVerification:await local('win/script-observation',json(bootstrap.verification)),
+    signerSha256: [winPin], verification: windowsVerification });
 
   for (const arch of ['arm64', 'x86_64']) for (const distribution of ['ubuntu/24.04', 'ubuntu/26.04', 'debian/13', 'centos/10', null]) {
     const format = !distribution || distribution === 'centos/10' ? 'rpm' : 'deb';
@@ -364,15 +376,21 @@ test('production Windows direct and Chocolatey use their own sealed archives, re
     const script = Object.entries({Channel:'production',BaseUrl:url.slice(0,-1),ExpectedVersion:version,ExpectedArchitecture:'x86_64',
       ExpectedCompatibilitySha256:sha(compatibility),ExpectedArchiveSha256:sha(archive)}).map(([k,v])=>"$"+k+"='"+v+"'\n").join('') +
       '[long]$ExpectedArchiveBytes='+archive.length+"\n$AllowedSignerSha256=@('"+winPin+"')\n";
-    const row = {platform:'windows',owner,payload,installer:await write(join(payload,'script'),script),signerSha256:[winPin],
+    const row = {platform:'windows',owner,payload,signerSha256:[winPin],
       verification:await write(join(payload,'native-observation'),json(report)),advisory};
     if (managed) {
+      row.installer = await write(join(payload,'script'),script);
       const recipe = 'inert observed signed package bytes';
       row.package = await write(join(payload,'branespace.0.1.0.1.nupkg'),recipe);
       row.packageVerification = await write(join(payload,'package-observation'),json({
         schema:'branespace.chocolatey_package_observation.v1',qualified:false,verified:true,version,revision:1,package_version:'0.1.0.1',
         package_sha256:sha(recipe),package_bytes:recipe.length,allowed_signer_sha256:[winPin],compatibility_sha256:sha(compatibility),
         manifest_sha256:sha(manifest),bootstrap_sha256:sha(script),bootstrap_bytes:Buffer.byteLength(script)}));
+    } else {
+      const { signed, verification } = bootstrapFixture(script);
+      row.installer = await write(join(payload,'script'),signed);
+      row.unsignedInstaller = await write(join(payload,'unsigned-script'),script);
+      row.bootstrapVerification = await write(join(payload,'bootstrap-observation'),json(verification));
     }
     rows.push(row);
   }
@@ -415,6 +433,22 @@ test('production Windows direct and Chocolatey use their own sealed archives, re
   }
   assert.equal(map.has(prefix+'install.ps1'),false);
   const [direct,managed]=rows;
+  const observed = JSON.parse(await readFile(direct.bootstrapVerification,'utf8'));
+  for (const method of ['HEAD', 'GET']) {
+    const reply = await applicationDownload(new Request(origin+windowsPrefix+'install.ps1',{method}),env);
+    assert.equal(reply.status,200);
+    assert.equal(reply.headers.get('etag'),'"sha256:'+observed.signed_sha256+'"');
+    assert.equal((await reply.arrayBuffer()).byteLength,method==='HEAD'?0:observed.signed_bytes);
+  }
+  for (const change of [{installer:direct.unsignedInstaller},{unsignedInstaller:direct.installer},
+    {bootstrapVerification:direct.verification},{bootstrapVerification:managed.packageVerification}]) {
+    await assert.rejects(nativeFilePlan(json({schemaVersion:1,platforms:[{...direct,...change}]}),'0.1.0/1'));
+  }
+  for (const change of [{signer_sha256:'c'.repeat(64)},{unsigned_sha256:'b'.repeat(64)},
+    {signed_sha256:'a'.repeat(64)},{timestamped:false},{verified:false},{signed_bytes:1}]) {
+    const bootstrapVerification = await write(join(root,'changed-script-observation'),json({...observed,...change}));
+    await assert.rejects(nativeFilePlan(json({schemaVersion:1,platforms:[{...direct,bootstrapVerification}]}),'0.1.0/1'));
+  }
   for (const change of [{payload:direct.payload},{verification:direct.verification},{installer:direct.installer},
     {packageVerification:direct.verification},{signerSha256:['d'.repeat(64)]},{owner:'direct'},
     {advisory:{...managed.advisory,distribution:direct.advisory.distribution}}]) {

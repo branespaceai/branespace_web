@@ -501,6 +501,10 @@ test('public PowerShell bootstrap serves the exact versioned bytes with mutable-
   assert.equal(response.status, 200);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), payload);
   assert.match(response.headers.get('Cache-Control'), /no-store/);
+  const head = await worker.fetch(page('/install.ps1','HEAD'), env);
+  assert.equal(response.headers.get('ETag'), '"sha256:' + digest + '"');
+  assert.equal(head.headers.get('ETag'), response.headers.get('ETag'));
+  assert.equal(await head.text(), '');
   assert.equal((await worker.fetch(page('/install.ps1'), publicRelease(files.slice(1)))).status, 503);
 });
 

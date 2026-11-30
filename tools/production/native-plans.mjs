@@ -121,15 +121,19 @@ async function platformPlan(row, version, revision) {
   if (row.platform === 'windows') {
     const owner = row.owner ?? 'direct', managed = owner === 'chocolatey';
     if (!['direct', 'chocolatey'].includes(owner)) throw Error('invalid_windows_installation_owner');
-    fields(row, row.owner === undefined ? 'installer,payload,platform,signerSha256,verification' :
-      'advisory,installer,owner,' + (managed ? 'package,packageVerification,' : '') + 'payload,platform,signerSha256,verification');
+    const expectedFields = ['installer','payload','platform','signerSha256','verification',
+      ...(row.owner === undefined ? [] : ['advisory','owner']),
+      ...(managed ? ['package','packageVerification'] : ['bootstrapVerification','unsignedInstaller'])];
+    fields(row, expectedFields.sort().join());
     const payload = source(row.payload);
     const report = await record(row.verification);
     const manifest = await readPrivateControl(join(payload, 'payload.json'));
     const catalog = await sourceFacts(join(payload, 'payload.cat'), 16 * 1024 ** 2);
     const options = { payload, installer, 'signer-sha256': row.signerSha256,
       'base-url': origin + '/downloads/windows/production/' + version + '/x86_64/' + revision + (managed ? '/chocolatey' : ''),
-      ...(managed ? { package: source(row.package) } : {}) };
+      ...(managed ? { package: source(row.package) } : {
+        unsignedBootstrap: await readPrivateControl(source(row.unsignedInstaller)),
+        bootstrapVerification: await record(row.bootstrapVerification) }) };
     const packageReport = managed ? await record(row.packageVerification) : undefined;
     const packageFacts = managed ? await sourceFacts(options.package, 16 * 1024 ** 2) : undefined;
     const result = windowsPlan(report, manifest, script, catalog, options, packageReport, packageFacts, 'production');

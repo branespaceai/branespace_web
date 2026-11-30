@@ -170,7 +170,7 @@ export const sourceInstallation: DocPage = {
     { type: 'paragraph', text: 'Check the published release for your Linux distribution, version and CPU. For example, Ubuntu 24.04 and Ubuntu 26.04 require separate packages. A listed CentOS Stream 10 build includes its DNF 4 transaction helper. Run the installer with sudo to verify the signing key, configure the repository and install the selected package.' },
     { type: 'code', language: 'shell', code: INSTALLATION.linux },
     { type: 'heading', level: 2, text: 'Windows' },
-    { type: 'paragraph', text: 'Install the application from an administrator PowerShell window. Then sign in with a standard Windows account outside the Administrators group and open Branespace there. Automatic Agentic setup needs the local computer provider, which rejects Administrators group members even in a non-elevated session.' },
+    { type: 'paragraph', text: 'Use 64-bit administrator Windows PowerShell. The command verifies the download and timestamped publisher. On a new unmanaged PC it uses AllSigned only for this installation process. Choose Run once if Windows asks about the verified publisher. If a configured policy blocks the script, use your organization’s approved installation route. If the installer reports MSVCP140.dll is missing, install Microsoft’s Visual C++ v14 Redistributable for x64 and repeat the command. Then sign in with a standard Windows account outside the Administrators group and open Branespace there. Automatic Agentic setup needs the local computer provider, which rejects Administrators group members even in a non-elevated session.' },
     { type: 'code', language: 'powershell', code: INSTALLATION.windows },
     { type: 'heading', level: 2, text: 'Package managers' },
     {
