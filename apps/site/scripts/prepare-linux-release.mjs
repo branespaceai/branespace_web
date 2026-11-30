@@ -59,11 +59,11 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
   }
   const manager = report.package_format === 'deb' ? 'apt' : 'dnf';
   const scoped = production && manager === 'apt';
-  if (scoped ? !isProductionLinuxDistribution('apt', report.apt_distribution) : report.apt_distribution !== undefined) {
+  if (scoped ? !isProductionLinuxDistribution('apt', report.apt_distribution, report.architecture) : report.apt_distribution !== undefined) {
     throw fail('unexpected_apt_distribution');
   }
   if (report.dnf_distribution !== undefined && (!production || manager !== 'dnf' ||
-      !isProductionLinuxDistribution('dnf', report.dnf_distribution))) throw fail('unexpected_dnf_distribution');
+      !isProductionLinuxDistribution('dnf', report.dnf_distribution, report.architecture))) throw fail('unexpected_dnf_distribution');
   if (enterprise ? report.dnf_plugin_sha256 !== undefined : report.transaction_helper !== undefined ||
       report.dnf4_library_sha256 !== undefined) throw fail('unexpected_dnf_transaction_selection');
   const selectedDistribution = report.apt_distribution ?? report.dnf_distribution;

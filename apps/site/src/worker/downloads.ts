@@ -29,9 +29,10 @@ const knownAptDistribution = new RegExp('^' + APT_DISTRIBUTION + '$');
 export function isProductionAptDistribution(value: unknown): value is string {
   return typeof value === 'string' && knownAptDistribution.test(value);
 }
-const DNF_DISTRIBUTION = 'centos/10';
-export function isProductionLinuxDistribution(owner: string, value: unknown): value is string {
-  return owner === 'apt' ? isProductionAptDistribution(value) : owner === 'dnf' && value === DNF_DISTRIBUTION;
+export function isProductionLinuxDistribution(owner: string, value: unknown, architecture: string): value is string {
+  if (architecture !== 'arm64' && architecture !== 'x86_64') return false;
+  return owner === 'apt' ? isProductionAptDistribution(value) :
+    owner === 'dnf' && (value === 'centos/10' || (value === 'rhel/10.3' && architecture === 'x86_64'));
 }
 export const MAX_UPDATE_BYTES = 65536;
 const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
@@ -76,7 +77,7 @@ function updateRoute(path: string, channel = 'production'): UpdateRoute | null {
     return { track: match[1]!, platform: match[2]!, arch: match[3]! };
   }
   const scoped = /^\/downloads\/updates\/v1\/(stable)\/linux\/(apt|dnf)\/([^/]+\/[^/]+)\/(arm64|x86_64)\.json$/.exec(path);
-  if (channel !== 'production' || !scoped || !isProductionLinuxDistribution(scoped[2]!, scoped[3])) return null;
+  if (channel !== 'production' || !scoped || !isProductionLinuxDistribution(scoped[2]!, scoped[3], scoped[4]!)) return null;
   return { track: scoped[1]!, platform: 'linux', arch: scoped[4]!, owner: scoped[2]!, distribution: scoped[3] };
 }
 
@@ -122,10 +123,11 @@ function coordinate(path: string, channel: string | undefined) {
     if (!filename) return null;
     return details(filename, filename.endsWith('.gz') ? 'application/gzip' : 'text/plain; charset=utf-8', false);
   }
-  const dnfScope = channel === 'production' ? `(?:${DNF_DISTRIBUTION}/)?` : '';
-  const rpm = new RegExp(`^dnf/${dnfScope}(?:arm64|x86_64)/packages/(${DIGEST})\\.rpm$`).exec(relative);
+  const feed = /^dnf\/(?:(\w+\/[\d.]+)\/)?(arm64|x86_64)\/(.+)$/.exec(relative);
+  if (!feed || (feed[1] && (channel !== 'production' || !isProductionLinuxDistribution('dnf', feed[1], feed[2]!)))) return null;
+  const rpm = new RegExp(`^packages/(${DIGEST})\\.rpm$`).exec(feed[3]!);
   if (rpm?.[1]) return details(`${rpm[1]}.rpm`, 'application/x-rpm', true, rpm[1]);
-  const dnf = new RegExp(`^dnf/${dnfScope}(?:arm64|x86_64)/repodata/(repomd\\.xml(?:\\.asc)?|(${DIGEST})-(?:(?:primary|filelists|other)\\.xml\\.(?:gz|zst)|(?:primary|filelists|other)_db\\.sqlite\\.bz2))$`).exec(relative);
+  const dnf = new RegExp(`^repodata/(repomd\\.xml(?:\\.asc)?|(${DIGEST})-(?:(?:primary|filelists|other)\\.xml\\.(?:gz|zst)|(?:primary|filelists|other)_db\\.sqlite\\.bz2))$`).exec(feed[3]!);
   const filename = dnf?.[1];
   if (!filename) return null;
   return details(filename, filename.endsWith('.asc') ? 'application/pgp-signature' :
@@ -306,7 +308,9 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
       for (const file of metadata) references.set(file.path, file);
       if (route.owner === 'dnf') {
         const packages = [...downloads.values()].filter(file => file.path.startsWith(prefix + 'packages/'));
-        if (packages.length < 2) throw new Error('CentOS requires both the application and transaction helper RPMs.');
+        if (packages.length < 2) throw new Error('DNF 4 requires both the application and transaction helper RPMs.');
+        if ([...downloads.keys()].some(path => path !== delivery.path && path.startsWith('/downloads/linux/production/dnf/') &&
+            path.endsWith('/packages/' + hash + '.rpm'))) throw new Error('Application RPM is mapped to a different native feed.');
         for (const file of packages) references.set(file.path, file);
       }
     } else {

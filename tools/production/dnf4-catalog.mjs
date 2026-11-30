@@ -1,4 +1,4 @@
-/** Match the selected CentOS metadata and exact signed package pair from the native signing operation. */
+/** Match the selected DNF 4 metadata and exact signed package pair from the native signing operation. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

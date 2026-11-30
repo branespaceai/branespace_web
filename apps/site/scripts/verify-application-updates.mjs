@@ -408,13 +408,13 @@ test('bounded reads reject forged size/checksum, oversized, truncated and invali
 
 
 // Wire-level fixtures use inert package bytes. Native provenance is exercised by the production publisher tests.
-function scopedWorkerFixture(format, distribution) {
-  const f = linuxFixture(format);
-  const relocate = path => path.replaceAll('staging', 'production').replace('/' + f.owner + '/arm64/',
-    '/' + f.owner + '/' + distribution + '/arm64/');
+function scopedWorkerFixture(format, distribution, architecture = 'arm64') {
+  const f = linuxFixture(format, architecture);
+  const relocate = path => path.replaceAll('staging', 'production').replace('/' + f.owner + '/' + architecture + '/',
+    '/' + f.owner + '/' + distribution + '/' + architecture + '/');
   if (f.owner === 'dnf') {
     const helper = 'inert signed companion route fixture';
-    const path = '/downloads/linux/staging/dnf/arm64/packages/' + sha(helper) + '.rpm';
+    const path = '/downloads/linux/staging/dnf/' + architecture + '/packages/' + sha(helper) + '.rpm';
     f.files.push({ path, sha256:sha(helper), size:Buffer.byteLength(helper) });
     f.contents.set(path,helper);
   }
@@ -422,15 +422,37 @@ function scopedWorkerFixture(format, distribution) {
   doc.channel = 'production';
   doc.linux_distribution = distribution;
   doc.releases[0].delivery.path = relocate(doc.releases[0].delivery.path);
-  const text = encode(doc), path = '/downloads/updates/v1/stable/linux/' + f.owner + '/' + distribution + '/arm64.json';
+  const text = encode(doc), path = '/downloads/updates/v1/stable/linux/' + f.owner + '/' + distribution + '/' + architecture + '.json';
   return { ...f, channel: 'production', distribution,
     files: f.files.map(row => ({ ...row, path: relocate(row.path) })),
     contents: new Map([...f.contents].map(([path, bytes]) => [relocate(path), bytes])),
     prepared: { path, text, sha256: sha(text), size: Buffer.byteLength(text) } };
 }
 
+test('RHEL 10.3 refuses undeclared package, repository and advisory coordinates before payload access', async () => {
+  const f = scopedWorkerFixture('rpm', 'rhel/10.3', 'x86_64');
+  const files = [...f.files, { path: f.prepared.path, sha256: f.prepared.sha256, size: f.prepared.size }];
+  const raw = encode({ schemaVersion: 1, files });
+  const calls = [];
+  const env = { APPLICATION_DOWNLOADS: raw, APPLICATION_RELEASE_CHANNEL: 'production',
+    APPLICATION_RELEASES: { get(key) { calls.push(key); }, head(key) { calls.push(key); } } };
+  for (const file of files.filter(item => item.path.includes('/rhel/10.3/'))) {
+    for (const [part, other] of [['x86_64', 'arm64'], ['10.3', '10.4'], ['10.3', '10'], ['rhel', 'rocky']]) {
+      const path = file.path.replace(part, other);
+      assert.throws(() => parseDownloadManifest(encode({ schemaVersion: 1, files: [{ ...file, path }] }), 'production'));
+      for (const method of ['GET', 'HEAD']) {
+        assert.equal((await applicationDownload(new Request('https://fixture.invalid' + path, { method }), env)).status, 404);
+      }
+    }
+    assert.throws(() => parseDownloadManifest(encode({ schemaVersion: 1, files: [{ ...file,
+      path: file.path.replace('/production/', '/staging/') }] }), 'staging'));
+  }
+  assert.deepEqual(calls, []);
+});
+
 for (const f of [fixture(), fixture('arm64', '1.1.0', 2, 'homebrew'), windowsFixture(), windowsFixture('client', '1.1.0', 'chocolatey'), linuxFixture('deb'), linuxFixture('rpm'),
-  scopedWorkerFixture('deb', 'ubuntu/24.04'), scopedWorkerFixture('rpm', 'centos/10')]) test(`${JSON.parse(f.prepared.text).platform}: the compiled Site Worker serves the prepared index before its HTML gate`, async () => {
+  scopedWorkerFixture('deb', 'ubuntu/24.04'), scopedWorkerFixture('rpm', 'centos/10'),
+  scopedWorkerFixture('rpm', 'rhel/10.3', 'x86_64')]) test(`${f.distribution ?? JSON.parse(f.prepared.text).platform}: the compiled Site Worker serves the prepared index before its HTML gate`, async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-update-worker-'));
   let proxy, worker;
   try {
@@ -462,6 +484,18 @@ for (const f of [fixture(), fixture('arm64', '1.1.0', 2, 'homebrew'), windowsFix
     if (f.channel === 'production') {
       const sibling = await worker.fetch(f.prepared.path.replace(f.distribution, f.owner === 'apt' ? 'ubuntu/26.04' : 'rhel/10'));
       assert.equal(sibling.status, 404);
+    }
+    if (f.distribution === 'rhel/10.3') {
+      for (const file of f.files) {
+        const reply = await worker.fetch(file.path);
+        assert.equal(reply.status, 200);
+        assert.equal(sha(Buffer.from(await reply.arrayBuffer())), file.sha256);
+      }
+      for (const path of [f.prepared.path, ...f.files.filter(file => file.path.includes('/rhel/10.3/')).map(file => file.path)]) {
+        for (const altered of [path.replace('x86_64', 'arm64'), path.replace('10.3', '10.4')]) {
+          assert.equal((await worker.fetch(altered)).status, 404);
+        }
+      }
     }
     const home = await worker.fetch('/');
     assert.equal(home.status, 200); assert.match(home.headers.get('Content-Type'), /text\/html/);

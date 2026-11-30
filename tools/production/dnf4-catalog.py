@@ -11,7 +11,7 @@ RPM = "{http://linux.duke.edu/metadata/rpm}"
 
 def require(condition):
     if not condition:
-        raise ValueError("Selected CentOS repository and package evidence differ")
+        raise ValueError("Selected DNF 4 repository and package evidence differ")
 
 
 def parse_xml(text):
@@ -98,5 +98,5 @@ if __name__ == "__main__":
         verify(json.load(sys.stdin))
     except (KeyError, ValueError, TypeError, ET.ParseError):
         sys.exit(
-            "The selected CentOS primary catalog does not bind the exact application and helper RPMs."
+            "The selected DNF 4 primary catalog does not bind the exact application and helper RPMs."
         )

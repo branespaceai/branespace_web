@@ -51,7 +51,7 @@ async function inertDeb(root, arch, distribution) {
   return Buffer.concat(parts);
 }
 
-async function fixture(t, { wrongDebHeader = false, includeAdvisories = true, portableAdvisory = false } = {}) {
+async function fixture(t, { wrongDebHeader = false, includeAdvisories = true, portableAdvisory = false, includeRhel = false } = {}) {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-production-store-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const expectedFiles = new Map(), platforms = [];
@@ -99,8 +99,9 @@ async function fixture(t, { wrongDebHeader = false, includeAdvisories = true, po
     bootstrapVerification:await local('win/script-observation',json(bootstrap.verification)),
     signerSha256: [winPin], verification: windowsVerification });
 
-  for (const arch of ['arm64', 'x86_64']) for (const distribution of ['ubuntu/24.04', 'ubuntu/26.04', 'debian/13', 'centos/10', null]) {
-    const format = !distribution || distribution === 'centos/10' ? 'rpm' : 'deb';
+  for (const arch of ['arm64', 'x86_64']) for (const distribution of ['ubuntu/24.04', 'ubuntu/26.04', 'debian/13', 'centos/10',
+    ...(includeRhel && arch === 'x86_64' ? ['rhel/10.3'] : []), null]) {
+    const format = distribution?.startsWith('ubuntu/') || distribution === 'debian/13' ? 'deb' : 'rpm';
     const manager = format === 'deb' ? 'apt' : 'dnf';
     const scope = distribution ? distribution + '/' : '';
     const linux = 'linux/' + format + '/' + scope + arch;
@@ -172,7 +173,8 @@ async function fixture(t, { wrongDebHeader = false, includeAdvisories = true, po
       fingerprint: pgp, objects };
     const repository = await local(linux + '/repository', json(inventory));
     const pins = { CHANNEL: 'production', BASE_URL: origin + '/downloads/linux/production', REPOSITORY_HOST: 'branespace.ai',
-      KEY_FINGERPRINT: pgp, ARCHITECTURE: arch, APT_DISTRIBUTIONS: "'debian/13 ubuntu/24.04 ubuntu/26.04'", DNF_DISTRIBUTIONS: 'centos/10',
+      KEY_FINGERPRINT: pgp, ARCHITECTURE: arch, APT_DISTRIBUTIONS: "'debian/13 ubuntu/24.04 ubuntu/26.04'",
+      DNF_DISTRIBUTIONS: includeRhel && arch === 'x86_64' ? "'centos/10 rhel/10.3'" : 'centos/10',
       RELEASE_VERSION: version, DEB_VERSION: version + '-1',
       RPM_VERSION: version, RPM_RELEASE: revision, PACKAGE: 'branespace' };
     const installer = await local(linux + '/installer', readonly(pins),
@@ -499,23 +501,22 @@ test('an uncertain object write is reconciled by read-only receipt inspection', 
 });
 
 test('Linux publishes exactly the selected scoped and portable feeds for each architecture', async t => {
-  const f = await fixture(t, { includeAdvisories: false });
+  const f = await fixture(t, { includeAdvisories: false, includeRhel: true });
   const rows = [];
   for (const row of f.platforms.filter(item => item.platform === 'linux')) {
     const report = JSON.parse(await readFile(row.repository, 'utf8'));
-    if (report.architecture === 'arm64') {
-      rows.push({ row, distro: report.apt_distribution ?? report.dnf_distribution ?? 'dnf5' });
-    }
+    rows.push({ row, arch: report.architecture, distro: report.apt_distribution ?? report.dnf_distribution ?? 'dnf5' });
   }
-  const base = await readFile(rows[0].row.installer, 'utf8');
   const installer = join(f.root, 'selected-linux-installer');
-  async function select(names, apt, dnf, generic) {
+  async function select(names, apt, dnf, generic, architecture = 'arm64') {
+    const candidates = rows.filter(row => row.arch === architecture);
+    const base = await readFile(candidates[0].row.installer, 'utf8');
     let script = base.replace(/^readonly APT_DISTRIBUTIONS=.*$/m, 'readonly APT_DISTRIBUTIONS=' + apt)
       .replace(/^readonly DNF_DISTRIBUTIONS=.*$/m, 'readonly DNF_DISTRIBUTIONS=' + dnf)
       .replace(/^readonly GENERIC_FEEDS=.*\n/gm, '');
     if (generic !== null) script += 'readonly GENERIC_FEEDS=' + generic + '\n';
     await writeFile(installer, script, { mode: 0o600 });
-    const platforms = rows.filter(({ distro }) => names.includes(distro)).map(({ row }) => ({ ...row, installer }));
+    const platforms = candidates.filter(({ distro }) => names.includes(distro)).map(({ row }) => ({ ...row, installer }));
     return nativeFilePlan(json({ schemaVersion: 1, platforms }), '0.1.0/1');
   }
   const empty = "''";
@@ -535,6 +536,11 @@ test('Linux publishes exactly the selected scoped and portable feeds for each ar
     [['ubuntu/24.04'], 'ubuntu/24.04', empty, 'apt'],
     [['dnf5'], empty, empty, "'dnf5 dnf5'"],
   ]) await assert.rejects(select(names, apt, dnf, generic), /installer_(distribution|generic_feeds)/);
+  for (const [names, dnf] of [[['rhel/10.3'], 'rhel/10.3'], [['centos/10', 'rhel/10.3'], "'centos/10 rhel/10.3'"]]) {
+    assert.ok((await select(names, empty, dnf, empty, 'x86_64')).files.length);
+  }
+  await assert.rejects(select(['centos/10'], empty, "'centos/10 rhel/10.3'", empty, 'x86_64'), /each_installer_distribution/);
+  await assert.rejects(select(['centos/10'], empty, "'centos/10 rhel/10.3'", empty, 'arm64'), /invalid_installer_distributions/);
 });
 
 test('APT distro records bind their own archive, current signed catalog and both immutable package indexes', async t => {
@@ -670,9 +676,9 @@ async function addAdvisory(source, nativeMap) {
   return { source, coordinate, expected, distribution };
 }
 
-test('fresh production APT, CentOS DNF4 and portable DNF5 advisories derive from protected native inputs and survive R2 readback', async t => {
-  const f = await fixture(t, { portableAdvisory: true }), local = await s3(t);
-  const selected = ['linux/deb/ubuntu/24.04/arm64','linux/rpm/centos/10/x86_64','linux/rpm/x86_64'];
+test('fresh production APT, CentOS and RHEL DNF 4, and portable DNF5 advisories survive R2 readback', async t => {
+  const f = await fixture(t, { portableAdvisory: true, includeRhel: true }), local = await s3(t);
+  const selected = ['linux/deb/ubuntu/24.04/arm64','linux/rpm/centos/10/x86_64','linux/rpm/x86_64','linux/rpm/rhel/10.3/x86_64'];
   const offers = selected.map(name => f.advisoryOffers.find(offer => offer.source.repository.endsWith(name + '/repository')));
   const mapText = JSON.stringify({ schemaVersion: 1, files: [...f.expectedFiles.values()].sort((a,b) => a.path.localeCompare(b.path)) });
   await writeFile(f.options.sources, json({ schemaVersion:1, platforms:f.platforms }));
@@ -696,7 +702,14 @@ test('fresh production APT, CentOS DNF4 and portable DNF5 advisories derive from
       assert.equal(await reply.text(),method === 'GET' ? json(expected) : '');
     }
   }
-  const [ubuntu, centos, portable] = offers;
+  const [ubuntu, centos, portable, rhel] = offers;
+  assert.throws(() => parseUpdateIndex(json(centos.expected), rhel.coordinate, 'production', map));
+  assert.throws(() => parseUpdateIndex(json(rhel.expected), centos.coordinate, 'production', map));
+  const rhelRpm = map.get(rhel.expected.releases[0].delivery.path);
+  const wrongPath = rhelRpm.path.replace('rhel/10.3', 'centos/10');
+  const mixed = new Map(map);
+  mixed.set(wrongPath, { ...rhelRpm, path: wrongPath });
+  assert.throws(() => parseUpdateIndex(json(rhel.expected), rhel.coordinate, 'production', mixed), /different native feed/);
   const centosReport = JSON.parse(await readFile(centos.source.repository,'utf8'));
   const companion = centosReport.transaction_helper.signed_package_sha256, saved = local.data.get(companion);
   local.data.delete(companion);
@@ -775,5 +788,5 @@ test('CentOS native selection rejects a missing companion, mixed architectures a
   assert.throws(()=>plan({...report,transaction_helper:{...helper,architecture:'x86_64'}}));
   assert.throws(()=>plan({...report,dnf_plugin_sha256:sha('legacy plugin')}));
   const swapped = {...report,transaction_helper:{...helper,signed_package_sha256:app.sha256,signed_bytes:app.size}};
-  await assert.rejects(verifyDnf4Catalog(swapped,plan(swapped)), /CentOS primary catalog/);
+  await assert.rejects(verifyDnf4Catalog(swapped,plan(swapped)), /DNF 4 primary catalog/);
 });

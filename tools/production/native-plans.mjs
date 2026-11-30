@@ -22,7 +22,7 @@ function source(path) {
 }
 async function record(path) { return JSON.parse(await readPrivateControl(source(path))); }
 
-function installerDistributions(script, owner) {
+function installerDistributions(script, owner, architecture) {
   const name = owner === 'apt' ? 'APT_DISTRIBUTIONS' : 'DNF_DISTRIBUTIONS';
   const matches = [...script.matchAll(new RegExp('^ *readonly ' + name + '=([^\\r\\n]+)$', 'gm'))];
   // Earlier native installers support generic DNF5 only.
@@ -32,15 +32,15 @@ function installerDistributions(script, owner) {
   if (literal === "''") return [];
   const names = (literal.startsWith("'") && literal.endsWith("'") ? literal.slice(1,-1) : literal).split(' ');
   const sorted = [...new Set(names)].sort();
-  if (!names.every(name => isProductionLinuxDistribution(owner, name)) || literal !== (sorted.length === 1 ? sorted[0] : "'" + sorted.join(' ') + "'")) {
+  if (!names.every(name => isProductionLinuxDistribution(owner, name, architecture)) || literal !== (sorted.length === 1 ? sorted[0] : "'" + sorted.join(' ') + "'")) {
     throw Error('invalid_installer_distributions');
   }
   return sorted;
 }
 
-function installerFeeds(script) {
-  const apt = installerDistributions(script, 'apt');
-  const dnf = installerDistributions(script, 'dnf');
+function installerFeeds(script, architecture) {
+  const apt = installerDistributions(script, 'apt', architecture);
+  const dnf = installerDistributions(script, 'dnf', architecture);
   const matches = [...script.matchAll(/^ *readonly GENERIC_FEEDS=([^\r\n]*)$/gm)];
   // Earlier scripts reached DNF5 on other RPM systems and generic APT when the APT list was empty.
   if (!matches.length) return { apt: apt.length ? apt : [null], dnf: [...dnf, null] };
@@ -114,7 +114,7 @@ async function platformPlan(row, version, revision) {
     const scopedOffer = distribution && { path: '/downloads/updates/v1/stable/linux/' + owner + '/' + distribution +
       '/' + report.architecture + '.json', version, revision: Number(revision), owner, compatibility: 'sha256:' + report.compatibility_sha256,
       payload: { path: payload.path, sha256: 'sha256:' + payload.sha256, bytes: payload.size } };
-    return { ...result, linux: { arch: report.architecture, required: installerFeeds(script), owner,
+    return { ...result, linux: { arch: report.architecture, required: installerFeeds(script, report.architecture), owner,
       distribution: distribution ?? null }, scopedOffer,
       advisory: row.advisory === undefined ? undefined : { inputs: row.advisory, report } };
   }
