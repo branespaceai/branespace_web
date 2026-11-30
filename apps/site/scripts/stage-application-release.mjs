@@ -18,7 +18,18 @@ export function publicationPlan(planText, baseText) {
 }
 
 export function productionPublicationPlan(planText, baseText) {
-  return buildPlan(planText, baseText, 'production');
+  const prepared = buildPlan(planText, baseText, 'production');
+  const aptScopes = new Map();
+  for (const file of prepared.candidate.files) {
+    const parts = file.path.split('/');
+    if (parts.length !== 10 || parts[4] !== 'apt' || parts[8] !== 'pool') continue;
+    const scope = parts.slice(5, 8).join('/');
+    if (aptScopes.has(file.sha256) && aptScopes.get(file.sha256) !== scope) {
+      throw stop('same_native_apt_archive_in_different_distribution_or_architecture');
+    }
+    aptScopes.set(file.sha256, scope);
+  }
+  return prepared;
 }
 
 function buildPlan(planText, baseText, channel) {

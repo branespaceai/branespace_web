@@ -172,6 +172,14 @@ test('APT and DNF may offer the same version without changing each other or prod
   assert.throws(() => parseUpdateIndex(encode(duplicate), combined.path, 'staging', parseDownloadManifest(map, 'staging')));
 });
 
+test('the generic Linux advisory cannot select a single distribution-specific package', () => {
+  const f = linuxFixture('deb');
+  const scoped = raw => raw.replaceAll('staging', 'production').replaceAll('apt/arm64/', 'apt/ubuntu/24.04/arm64/');
+  const map = parseDownloadManifest(scoped(f.map), 'production');
+  assert.throws(() => parseUpdateIndex(scoped(f.prepared.text), f.prepared.path, 'production', map),
+    /Wrong Linux package coordinate/);
+});
+
 for (const format of ['deb', 'rpm']) test(`Linux ${format} actual index CLI uses a private repository report and new workspace`, async () => {
   const f = linuxFixture(format), root = await mkdtemp(join(await realpath(tmpdir()), 'brane-linux-index-'));
   try {

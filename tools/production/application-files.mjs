@@ -10,6 +10,7 @@ import { createProductionClient, inspectProductionReceipt, PRODUCTION_BUCKET, re
   storeProductionObject } from '../../apps/site/scripts/stage-application-object.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
 import { nativeFilePlan } from './native-plans.mjs';
+import { aptCatalogScope, validateAptCatalog } from './apt-indexes.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
@@ -67,6 +68,7 @@ export async function previewQualifiedFiles(options) {
 async function verifiedReadbacks(prepared, client) {
   const map = parseDownloadManifest(prepared.candidateText, 'production');
   const digestRows = new Map();
+  const aptExpiries = [];
   digestRows.set(prepared.candidateSha256, [{ size: Buffer.byteLength(prepared.candidateText), path: '' }]);
   for (const item of map.values()) {
     const entries = digestRows.get(item.sha256) ?? [];
@@ -76,6 +78,8 @@ async function verifiedReadbacks(prepared, client) {
   for (const [checksum, entries] of digestRows) {
     const size = entries[0].size;
     const indexes = entries.filter(item => isUpdateIndexPath(item.path));
+    const aptCatalogs = entries.map(item => aptCatalogScope(item.path)).filter(Boolean);
+    const keep = indexes.length > 0 || aptCatalogs.length > 0;
     const response = await client.send(new GetObjectCommand({ Bucket: PRODUCTION_BUCKET,
       Key: 'sha256/' + checksum, ChecksumMode: 'ENABLED' }), { abortSignal: AbortSignal.timeout(480000) });
     try {
@@ -85,17 +89,19 @@ async function verifiedReadbacks(prepared, client) {
       let length = 0;
       for await (const chunk of response.Body) {
         length += chunk.length;
-        requireFact(length <= size && (!indexes.length || length <= MAX_UPDATE_BYTES), 'stored_object_size_differs');
+        requireFact(length <= size && (!keep || length <= MAX_UPDATE_BYTES), 'stored_object_size_differs');
         hash.update(chunk);
-        if (indexes.length) chunks.push(chunk);
+        if (keep) chunks.push(chunk);
       }
       requireFact(length === size && hash.digest('hex') === checksum, 'stored_object_bytes_differ');
-      if (indexes.length) {
+      if (keep) {
         const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
         for (const index of indexes) parseUpdateIndex(raw, index.path, 'production', map);
+        for (const scope of aptCatalogs) aptExpiries.push(validateAptCatalog(raw, scope, map));
       }
     } finally { response.Body?.destroy(); }
   }
+  return aptExpiries.length ? Math.min(...aptExpiries) : null;
 }
 
 /** The supplied client is used by loopback tests. The production CLI has no endpoint override. */
@@ -124,11 +130,11 @@ export async function storeQualifiedFiles(options, suppliedClient) {
     await writeNew(mapFile, prepared.candidateText);
     await storeProductionObject({ file: mapFile, sha256: selection.mapSha256, size: Buffer.byteLength(prepared.candidateText),
       receipt: join(receipts, 'download-map.jsonl') }, client);
-    await verifiedReadbacks(prepared, client);
+    const aptValidUntil = await verifiedReadbacks(prepared, client);
     await writeNew(join(workspace, 'APPLICATION_DOWNLOADS.json'), prepared.candidateText);
     const result = { schemaVersion: 1, bucket: PRODUCTION_BUCKET, selectionSha256: sha(raw),
       installRelease: selection.installRelease, mapSha256: selection.mapSha256, baseSha256: selection.baseSha256,
-      downloadMapBinding: 'sha256:' + selection.mapSha256,
+      downloadMapBinding: 'sha256:' + selection.mapSha256, aptValidUntil,
       verifiedPaths: map.size, verifiedObjects: new Set([selection.mapSha256, ...prepared.all.map(row => row.sha256)]).size, deployed: false };
     await writeNew(join(workspace, 'result.json'), JSON.stringify(result) + '\n');
     return result;

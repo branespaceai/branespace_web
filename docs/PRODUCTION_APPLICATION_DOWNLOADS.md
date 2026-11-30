@@ -18,6 +18,10 @@ Provide `$SOURCES` as a JSON object with `schemaVersion: 1` and a `platforms` ar
 
 The Windows manifest contains the signed installer's byte count. Core's native observation binds its digest and both Authenticode signers. The Mac receipt must report the accepted, stapled bytes. Linux uses Core's `production-signing` result for the stable `branespace` package. For a live installation, complete the native checks on each OS and CPU advertised.
 
+New APT packages have one source record for each supported distribution and CPU. Core reads `apt_distribution` from the native package. It must be `ubuntu/24.04`, `ubuntu/26.04`, or `debian/13`. Each repository lives at `/downloads/linux/production/apt/<distribution>/<arm64|x86_64>/`. Each architecture's installer pins the exact set of distributions supplied together in this run. Use the system `/usr/bin/tar` on the publication host. The operator reads the control stanza from each actual DEB, compares it with `Packages`, verifies both plain and gzip indexes against their by-hash files and signed `Release` inventory, and checks `InRelease` against the approved bytes. Core's native signing verification and the separately approved selection authenticate these inputs. All feeds use the same selected signing key.
+
+The generic APT coordinates continue to serve previously selected downloads. The existing generic update advisory requires its original package coordinate. Publishing a distribution-bound update offer needs the separately reviewed advisory contract.
+
 Prepare the proposed public map offline.
 
 ```bash
@@ -60,6 +64,6 @@ gh workflow run production-workers.yml --repo branespaceai/branespace_web --ref 
   -f app=site -f revision="$WEB_REV" -f apply_migrations=false -f site_selection_sha256="$APPROVED_SHA256"
 ```
 
-The workflow checks the selected digest, store receipt and live base before uploading. It checks the candidate's bindings and source revision and rereads the active deployment before advancing exactly that version to 100%. It logs the version and deployment IDs before and after activation. Keep other production writers serialized during this ceremony. The version API provides no atomic compare-and-swap with an unrelated administrator. On interruption, inspect recorded IDs and current traffic before any retry.
+The store reads every selected APT distribution catalog back from R2, including any retained from the active map, and records their earliest signed expiry in its receipt. Refresh affected catalogs and obtain a new selection if that time passes. The workflow checks the selected digest, store receipt and live base before uploading. It checks the candidate's bindings, source revision and catalog freshness and rereads the active deployment before advancing exactly that version to 100%. It logs the version and deployment IDs before and after activation. Keep other production writers serialized during this ceremony. The version API provides no atomic compare-and-swap with an unrelated administrator. On interruption, inspect recorded IDs and current traffic before any retry.
 
 Use HTTPS GET and HEAD on the bootstrap URLs and fetch each mapped file in full. Compare observed sizes and digests with the approved map, check the returned versioned URLs, and run the native installation on each supported host. The Linux bootstrap selects the native CPU; the pinned installer chooses and verifies APT or DNF. Any native store or package-manager submission has its own independent approval and receipt.

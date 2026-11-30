@@ -9,13 +9,18 @@ const id = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const release = /^(?:0|[1-9][0-9]{0,3})\.(?:0|[1-9][0-9]{0,3})\.(?:0|[1-9][0-9]{0,3})\/[1-9][0-9]{0,3}$/;
 const emptyMap = '{"schemaVersion":1,"files":[]}';
 
+export function assertAptCurrent(validUntil) {
+  assert.ok(validUntil === null || (Number.isSafeInteger(validUntil) && validUntil > Date.now()),
+    'Refresh and reapprove the expired signed APT distribution catalogs before activation.');
+}
+
 export function siteSelection(approvedSha256, selectionText, receiptText) {
   assert.ok(hash.test(approvedSha256) && digest(selectionText) === approvedSha256, 'The protected approval differs from the selected release.');
   const selected = JSON.parse(selectionText), result = JSON.parse(receiptText);
   assert.ok(selected && Object.keys(selected).sort().join() === 'baseSha256,installRelease,mapSha256,schemaVersion' &&
     selected.schemaVersion === 1 && release.test(selected.installRelease) && hash.test(selected.baseSha256) &&
     hash.test(selected.mapSha256), 'Invalid native release selection.');
-  assert.ok(result && Object.keys(result).sort().join() === 'baseSha256,bucket,deployed,downloadMapBinding,installRelease,mapSha256,schemaVersion,selectionSha256,verifiedObjects,verifiedPaths' &&
+  assert.ok(result && Object.keys(result).sort().join() === 'aptValidUntil,baseSha256,bucket,deployed,downloadMapBinding,installRelease,mapSha256,schemaVersion,selectionSha256,verifiedObjects,verifiedPaths' &&
     result.schemaVersion === 1 && result.bucket === 'branespace-app-releases' && result.deployed === false &&
     result.selectionSha256 === approvedSha256 && result.baseSha256 === selected.baseSha256 &&
     result.mapSha256 === selected.mapSha256 && result.installRelease === selected.installRelease &&
@@ -23,6 +28,7 @@ export function siteSelection(approvedSha256, selectionText, receiptText) {
     Number.isSafeInteger(result.verifiedPaths) && result.verifiedPaths > 0 && result.verifiedPaths <= 256 &&
     Number.isSafeInteger(result.verifiedObjects) && result.verifiedObjects > 0 && result.verifiedObjects <= result.verifiedPaths + 1,
     'The completed production store receipt differs from the selected release.');
+  assertAptCurrent(result.aptValidUntil);
   return selected;
 }
 

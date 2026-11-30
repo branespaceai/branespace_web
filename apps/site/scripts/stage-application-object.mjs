@@ -48,7 +48,7 @@ async function ownedFile(path, privateFile = false) {
   } catch (error) { await handle.close(); throw error; }
 }
 
-async function readControl(handle, before) {
+async function readControlBytes(handle, before) {
   if (before.size < 1n || before.size > 65536n) throw fail('control_file_size_invalid');
   const buffer = Buffer.alloc(Number(before.size) + 1);
   let offset = 0;
@@ -60,7 +60,18 @@ async function readControl(handle, before) {
   if (offset !== Number(before.size) || !unchanged(before, await handle.stat({ bigint: true }))) {
     throw fail('control_file_changed');
   }
-  return buffer.subarray(0, offset).toString('utf8');
+  return buffer.subarray(0, offset);
+}
+
+async function readControl(handle, before) {
+  return (await readControlBytes(handle, before)).toString('utf8');
+}
+
+/** Bounded immutable read of small release metadata from the native operation. */
+export async function readReleaseMetadata(path) {
+  const input = await ownedFile(path);
+  try { return await readControlBytes(input.handle, input.info); }
+  finally { await input.handle.close(); }
 }
 
 /** Local owner-held publication controls; never loads ambient configuration. */
@@ -101,11 +112,18 @@ export async function sourceFacts(file, maximum) {
   } finally { await input.handle.close(); }
 }
 
-/** Verify an explicitly selected local artifact without credentials or network. */
-export async function verifySource({ file, sha256, size }) {
+/** Inspect the same unchanging descriptor whose digest matches the explicitly selected local artifact. */
+export async function verifySource({ file, sha256, size }, inspect) {
   const facts = selection(sha256, size);
   const input = await ownedFile(file);
-  try { await verifyInput(input.handle, input.info, facts); }
+  try {
+    await verifyInput(input.handle, input.info, facts);
+    if (inspect) {
+      const result = await inspect(input.handle, size);
+      if (!unchanged(input.info, await input.handle.stat({ bigint: true }))) throw fail('input_changed');
+      return result;
+    }
+  }
   finally { await input.handle.close(); }
 }
 

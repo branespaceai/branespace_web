@@ -24,6 +24,11 @@ const VERSION = '[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(?:(?:a|b|rc)[1-9][0-9]{0,3
 const OS_VERSION = '[0-9]{1,3}\\.[0-9]{1,3}(?:\\.[0-9]{1,3})?';
 const RELEASE_PATH = new RegExp(`^/downloads/${VERSION}/macos-${OS_VERSION}/(?:arm64|x86_64)/[1-9][0-9]{0,3}/(?:Branespace\\.dmg|install\\.sh)$`);
 const DIGEST = '[a-f0-9]{64}';
+const APT_DISTRIBUTION = '(?:ubuntu/(?:24\\.04|26\\.04)|debian/13)';
+const knownAptDistribution = new RegExp('^' + APT_DISTRIBUTION + '$');
+export function isProductionAptDistribution(value: unknown): value is string {
+  return typeof value === 'string' && knownAptDistribution.test(value);
+}
 export const MAX_UPDATE_BYTES = 65536;
 const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
 const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/x86_64/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`);
@@ -90,7 +95,8 @@ function coordinate(path: string, channel: string | undefined) {
   if (new RegExp(`^install/${VERSION}/(?:arm64|x86_64)/install\\.sh$`).test(relative)) {
     return details('install.sh', 'text/plain; charset=utf-8', true);
   }
-  const apt = new RegExp(`^apt/(arm64|x86_64)/(?:pool/(${DIGEST})\\.deb|dists/${channel}/(?:(InRelease|Release)|main/binary-(arm64|amd64)/(Packages(?:\\.gz)?|by-hash/SHA256/(${DIGEST}))))$`).exec(relative);
+  const scope = channel === 'production' ? `(?:${APT_DISTRIBUTION}/)?` : '';
+  const apt = new RegExp(`^apt/${scope}(arm64|x86_64)/(?:pool/(${DIGEST})\\.deb|dists/${channel}/(?:(InRelease|Release)|main/binary-(arm64|amd64)/(Packages(?:\\.gz)?|by-hash/SHA256/(${DIGEST}))))$`).exec(relative);
   if (apt) {
     if (apt[4] && apt[4] !== (apt[1] === 'arm64' ? 'arm64' : 'amd64')) return null;
     if (apt[2]) return details(`${apt[2]}.deb`, 'application/vnd.debian.binary-package', true, apt[2]);

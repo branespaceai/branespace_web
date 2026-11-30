@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { open, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readActiveSite, readWorker, siteSelection } from './site-selection.mjs';
+import { assertAptCurrent, readActiveSite, readWorker, siteSelection } from './site-selection.mjs';
 import { uploadedVersion } from '../staging/versions.mjs';
 import { APPLICATION_ACCOUNT } from '../../apps/site/scripts/stage-application-object.mjs';
 
@@ -60,6 +60,7 @@ export async function activateSiteDownloads({ config, receipt, selectionText, st
     assert.equal(current.deployment, before.deployment);
     assert.equal(current.versionId, before.versionId);
     assert.equal(current.mapSha256, selected.baseSha256);
+    assertAptCurrent(JSON.parse(storeReceiptText).aptValidUntil);
     await note('activation_intent');
     await run(['versions','deploy',versionId + '@100%','--config',config,'--yes','--message','Branespace ' + revision]);
     const after = await readActive(account, token);

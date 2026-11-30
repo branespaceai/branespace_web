@@ -567,3 +567,32 @@ test('production R2 map above 5 KB is verified once for the bootstrap and accept
   assert.equal((await worker.fetch(page(publicMacInstaller),env)).status,503);
   assert.equal(mapReads,count);
 });
+
+test('production APT serves each admitted distribution and architecture without crossing channels or ABI labels', async () => {
+  for (const distribution of ['ubuntu/24.04','ubuntu/26.04','debian/13']) {
+    for (const [cpu,native] of [['arm64','arm64'],['x86_64','amd64']]) {
+      const base='/downloads/linux/production/apt/'+distribution+'/'+cpu+'/';
+      for (const relative of ['pool/'+digest+'.deb','dists/production/InRelease','dists/production/Release',
+        'dists/production/main/binary-'+native+'/Packages','dists/production/main/binary-'+native+'/Packages.gz',
+        'dists/production/main/binary-'+native+'/by-hash/SHA256/'+digest]) {
+        const route=base+relative,env=downloadEnvironment(route);
+        env.APPLICATION_RELEASE_CHANNEL='production';
+        assert.equal((await worker.fetch(page(route),env)).status,200,route);
+      }
+      const wrong=base+'dists/production/main/binary-'+(native==='arm64'?'amd64':'arm64')+'/Packages';
+      const mapped=downloadEnvironment(wrong);
+      mapped.APPLICATION_RELEASE_CHANNEL='production';
+      assert.equal((await worker.fetch(page(wrong),mapped)).status,503);
+    }
+  }
+  for (const [channel,distribution] of [['staging','ubuntu/24.04'],['production','ubuntu/24.10'],
+    ['production','debian/12'],['production','ubuntu/13'],['production','debian/26.04']]) {
+    const route='/downloads/linux/'+channel+'/apt/'+distribution+'/arm64/pool/'+digest+'.deb';
+    const env=downloadEnvironment(route); env.APPLICATION_RELEASE_CHANNEL=channel;
+    assert.equal((await worker.fetch(page(route),env)).status,503);
+  }
+  // Existing unscoped production data can still be read under the original coordinate.
+  const generic='/downloads/linux/production/apt/arm64/pool/'+digest+'.deb';
+  const previous=downloadEnvironment(generic); previous.APPLICATION_RELEASE_CHANNEL='production';
+  assert.equal((await worker.fetch(page(generic),previous)).status,200);
+});

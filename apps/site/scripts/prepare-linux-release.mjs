@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { productionPublicationPlan, publicationPlan } from './stage-application-release.mjs';
 import { readPrivateControl, verifySource } from './stage-application-object.mjs';
+import { isProductionAptDistribution } from '../src/worker/downloads.ts';
 
 const ORIGIN = 'https://branespace-site-staging.ivansivak.workers.dev';
 const fail = code => Object.assign(new Error(code), { code });
@@ -48,7 +49,12 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
     throw fail('unsupported_linux_preparation_record');
   }
   const manager = report.package_format === 'deb' ? 'apt' : 'dnf';
-  const prefix = `${channel}/${manager}/${report.architecture}/`;
+  const scoped = production && manager === 'apt';
+  if (scoped ? !isProductionAptDistribution(report.apt_distribution) : report.apt_distribution !== undefined) {
+    throw fail('unexpected_apt_distribution');
+  }
+  const distribution = scoped ? report.apt_distribution + '/' : '';
+  const prefix = `${channel}/${manager}/${distribution}${report.architecture}/`;
   const files = report.objects.map(object => {
     if (!object || Object.keys(object).sort().join() !== 'path,role,sha256,size' ||
         typeof object.path !== 'string' ||
@@ -69,6 +75,21 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
   if (!names.has(channel + '/application-key.asc') || catalogs.some(path => !names.has(prefix + path)) || packages.length !== 1 ||
       (manager === 'apt' && packages[0].sha256 !== report.input_package_sha256)) {
     throw fail('incomplete_linux_preparation_inventory');
+  }
+  if (scoped) {
+    const dist = prefix + 'dists/production/';
+    const index = dist + 'main/binary-' + (report.architecture === 'arm64' ? 'arm64' : 'amd64') + '/';
+    const objects = new Map(report.objects.map(object => [object.path, object]));
+    if (objects.get(dist + 'InRelease')?.role !== 'catalog' || objects.get(dist + 'Release')?.role !== 'catalog' ||
+        packages[0].role !== 'immutable' || objects.get(channel + '/application-key.asc')?.role !== 'immutable') {
+      throw fail('incomplete_signed_distribution_catalog');
+    }
+    for (const filename of ['Packages', 'Packages.gz']) {
+      const entry = objects.get(index + filename);
+      const immutable = entry && objects.get(index + 'by-hash/SHA256/' + entry.sha256);
+      if (entry?.role !== 'index-alias' || immutable?.role !== 'immutable' ||
+          immutable.sha256 !== entry.sha256 || immutable.size !== entry.size) throw fail('incomplete_distribution_package_index');
+    }
   }
   // These fields describe a preparation result, not cryptographic authority.
   // The operator still owns signature/expiry checks and approval of the release.
