@@ -1,8 +1,16 @@
 # Cloudflare deployment
 
-The current hosted setup is an **R&D staging environment** on `workers.dev`.
-It is not an official distribution, a package trust root, a release-qualified
-service, or a launch of public `id.branespace.ai`.
+## Production
+
+The website, docs, braneID and Registry use `branespace.ai`, `docs.branespace.ai`, `id.branespace.ai` and `registry.branespace.ai`. The Registry also has a private scheduled signing Worker. It has no public hostname.
+
+Before the first deployment, create the production D1 databases `branespace-id` and `branespace-registry`. Create the R2 buckets `branespace-app-releases`, `branespace-registry-packages` and `branespace-registry-quarantine`. Use the checked-in migrations for each database. Configure Cloudflare Email Service for the verified sender `noreply@branespace.ai`. Register the production Registry client with braneID using the [identity setup](../apps/registry/docs/IDENTITY.md) and provision the [publication authority](../apps/registry/docs/PUBLICATION.md) in a production key store.
+
+The GitHub `production` environment supplies the public configuration variables `CLOUDFLARE_ACCOUNT_ID`, `ID_D1_ID`, `REGISTRY_D1_ID`, `REGISTRY_ID_CLIENT_ID` and `REGISTRY_TUF_ROOT_SHA256`. Its encrypted `CLOUDFLARE_API_TOKEN` deploys the Workers and custom domains. Provision identity, OAuth client and signing secrets as Worker secrets. The public Registry receives the publication credential and online snapshot/timestamp keys. Only the private signer receives the delegated targets key. Keep the offline bootstrap root private.
+
+Run `npm ci`, `npm run build`, then `node tools/production/rehearse.mjs` for an offline dry run of all five bundles. For cutover, choose **Production Workers** in GitHub Actions and enter the exact Web main commit that passed release qualification. Deploy ID, Registry and the private signer. Publish the signed plugins and check the Registry from a fresh Core instance. Deploy Docs and the site, then verify the four public HTTPS origins. An interrupted deployment requires reading its active Worker version before retrying. The standard staging runbook below uses separate resources.
+
+The site preserves its operator-managed download map. To enable the public install scripts, bind the verified production files in `APPLICATION_DOWNLOADS` and the exact stable version and packaging revision in `APPLICATION_INSTALL_RELEASE` (for example `0.1.0/1`). First upload the immutable native packages, versioned installers and signed repository data into the production application bucket. A missing download returns an HTTP error so the commands never receive the website HTML.
 
 ## Isolated staging targets
 

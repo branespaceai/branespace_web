@@ -4,6 +4,8 @@
 
 Branespace is a local-first workspace where conversations can use models, tools and interactive apps. You choose which plugins to activate and which permissions to grant. This repository hosts the website, documentation, plugin registry and optional identity service. [Branespace website](https://branespace.ai/)
 
+[![Production Workers](https://github.com/branespaceai/branespace_web/actions/workflows/production-workers.yml/badge.svg?branch=main)](https://github.com/branespaceai/branespace_web/actions/workflows/production-workers.yml)
+
 ## Try Branespace
 
 For a developer installation, start with the [Core source installation](https://github.com/branespaceai/branespace#install-from-source). It walks you through installing from source with Python 3.14 and creating a personal SQLite instance. Personal setup works without a hosted account.
