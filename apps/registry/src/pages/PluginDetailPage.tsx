@@ -2,6 +2,7 @@ import { A, useParams } from '@solidjs/router';
 import type { PluginDetail } from '@branespace/registry-contracts';
 import { For, Show, createResource } from 'solid-js';
 import { registryApi } from '../api/client';
+import { architectureLabel, publishedArchitectures } from '../api/published-architectures';
 import { Badge } from '../components/Badge';
 import { CodeBlock } from '../components/CodeBlock';
 import { PluginGallery } from '../components/PluginGallery';
@@ -16,6 +17,7 @@ export function PluginDetailPage() {
   const params = useParams<{ slug: string }>();
   const [plugin, { refetch }] = createResource(() => params.slug, (slug) => registryApi.getPlugin(slug));
   const currentPlugin = () => plugin.error || plugin.loading ? undefined : plugin();
+  const [architectures] = createResource(currentPlugin, item => publishedArchitectures(item));
   usePageMeta(() => ({
     title: currentPlugin() ? `${currentPlugin()!.displayName}: branespace registry` : 'Plugin: branespace registry',
     description: currentPlugin()?.summary ?? 'Explore plugin capabilities, permissions and releases.',
@@ -66,7 +68,15 @@ export function PluginDetailPage() {
             <aside class="plugin-sidebar" aria-label="Release information">
               <section class="release-availability"><RegistryIcon name="package" /><h2>Install this plugin</h2><p>In your Branespace Shell, open System → Registries, add this registry, and confirm its signing root. Browse the catalog and choose Install.</p><p>Installation keeps the plugin disabled until you enable it.</p><A class="secondary-button" href="/get-started">Installation guide <RegistryIcon name="arrow" /></A><CodeBlock label="After trusting the registry" code={`branespace plugin-registries install SOURCE_ID ${item().id} --version ${item().currentVersion} --expected-revision SOURCE_REVISION`} /></section>
               <section><h2>Release details</h2><dl><div><dt>Current version</dt><dd>v{item().currentVersion}</dd></div><div><dt>Last updated</dt><dd><time dateTime={item().updatedAt}>{formatDate(item().updatedAt)}</time></dd></div><div><dt>License</dt><dd>{item().licenseSpdx}</dd></div></dl></section>
-              <section><h2>Compatibility</h2><dl><div><dt>Kernel</dt><dd>{item().compatibility.kernel}</dd></div><Show when={item().compatibility.frontendSdk}><div><dt>Frontend SDK</dt><dd>{item().compatibility.frontendSdk}</dd></div></Show><Show when={item().compatibility.backendSdk}><div><dt>Backend SDK</dt><dd>{item().compatibility.backendSdk}</dd></div></Show><div><dt>Platforms</dt><dd>{item().compatibility.platforms.map(platform => ({ darwin: 'macOS', linux: 'Linux', win32: 'Windows' }[platform] ?? platform)).join(', ')}</dd></div></dl></section>
+              <section><h2>Compatibility</h2><dl>
+                <div><dt>Kernel</dt><dd>{item().compatibility.kernel}</dd></div>
+                <Show when={item().compatibility.frontendSdk}><div><dt>Frontend SDK</dt><dd>{item().compatibility.frontendSdk}</dd></div></Show>
+                <Show when={item().compatibility.backendSdk}><div><dt>Backend SDK</dt><dd>{item().compatibility.backendSdk}</dd></div></Show>
+                <div><dt>Platforms</dt><dd>{item().compatibility.platforms.map(platform => ({ darwin: 'macOS', linux: 'Linux', win32: 'Windows' }[platform] ?? platform)).join(', ')}</dd></div>
+                <Show when={!architectures.loading && architectures()}>
+                  {values => <div><dt>CPU architectures</dt><dd>{values().map(arch => architectureLabel(arch, item().compatibility.platforms)).join(', ')}</dd></div>}
+                </Show>
+              </dl></section>
               <section class="release-links"><h2>Inspect the source</h2><Show when={item().sourceRepositoryUrl}>{(url) => <a href={url()} target="_blank" rel="noopener noreferrer">Source repository ↗</a>}</Show><a href={`/api/registry/v1/plugins/${encodeURIComponent(item().id)}/versions/${encodeURIComponent(item().currentVersion)}`} target="_blank" rel="noopener noreferrer">Release descriptor ↗</a><a href={`/api/registry/v1/plugins/${encodeURIComponent(item().id)}/versions/${encodeURIComponent(item().currentVersion)}/manifest`} target="_blank" rel="noopener noreferrer">Manifest ↗</a></section>
               <Show when={item().dependencies.length > 0}><section><h2>Dependencies</h2><For each={item().dependencies}>{(dependency) => <p><code>{dependency.pluginId}</code><br />{dependency.versionRange}{dependency.optional ? ' · optional' : ''}</p>}</For></section></Show>
             </aside>
