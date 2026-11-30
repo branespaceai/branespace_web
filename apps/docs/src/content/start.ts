@@ -170,7 +170,7 @@ export const sourceInstallation: DocPage = {
     { type: 'paragraph', text: 'Use a supported Debian-family or Fedora-family system. The installer checks the repository signing key and configures APT or DNF.' },
     { type: 'code', language: 'shell', code: INSTALLATION.linux },
     { type: 'heading', level: 2, text: 'Windows' },
-    { type: 'paragraph', text: 'Use an administrator PowerShell window for machine installation. Set up your personal instance using your ordinary Windows account.' },
+    { type: 'paragraph', text: 'Install the application from an administrator PowerShell window. Then sign in with a standard Windows account outside the Administrators group and open Branespace there. Automatic Agentic setup needs the local computer provider, which rejects Administrators group members even in a non-elevated session.' },
     { type: 'code', language: 'powershell', code: INSTALLATION.windows },
     { type: 'heading', level: 2, text: 'Package managers' },
     {
