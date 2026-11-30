@@ -1,3 +1,4 @@
+import { INSTALLATION } from '@branespace/brand';
 import type { DocPage } from './types';
 
 export const overview: DocPage = {
@@ -115,7 +116,7 @@ export const statusAndSupport: DocPage = {
   blocks: [
     {
       type: 'paragraph',
-      text: 'The source preview includes work for macOS, Linux and Windows. Start with the source instructions for development. For a packaged build, use the installation instructions and platform requirements supplied with that release.',
+      text: 'Branespace has installers for macOS, Linux and Windows. Check the operating-system version and CPU architecture listed for the release before installing.',
     },
     { type: 'heading', level: 2, text: 'At a glance' },
     {
@@ -155,29 +156,38 @@ export const statusAndSupport: DocPage = {
 export const sourceInstallation: DocPage = {
   slug: 'source-installation',
   title: 'Install branespace',
-  summary: 'Build a personal instance from source and see which installer formats the project prepares.',
+  summary: 'Install a personal instance on macOS, Linux or Windows, or build Core from source.',
   availability: 'source',
   blocks: [
     {
       type: 'paragraph',
-      text: 'The steps below run the source preview. The table describes formats used by the packaging project. For a packaged install, use the coordinates and verification instructions supplied for that release. A successful staging build alone does not publish a package.',
+      text: 'Choose the instructions for your platform. The macOS and Linux scripts take an exact release version. The Windows script verifies the signed release before running the installer.',
     },
-    // TODO(launch): add the exact install command for each channel once the script URLs, tap name and repository URLs are final.
+    { type: 'heading', level: 2, text: 'macOS' },
+    { type: 'paragraph', text: 'Run in Terminal as your ordinary user. The installer verifies the disk image, Apple signing identity and notarization.' },
+    { type: 'code', language: 'shell', code: INSTALLATION.macos },
+    { type: 'heading', level: 2, text: 'Linux' },
+    { type: 'paragraph', text: 'Use a supported Debian-family or Fedora-family system. The installer checks the repository signing key and configures APT or DNF.' },
+    { type: 'code', language: 'shell', code: INSTALLATION.linux },
+    { type: 'heading', level: 2, text: 'Windows' },
+    { type: 'paragraph', text: 'Use an administrator PowerShell window for machine installation. Set up your personal instance using your ordinary Windows account.' },
+    { type: 'code', language: 'powershell', code: INSTALLATION.windows },
+    { type: 'heading', level: 2, text: 'Package managers' },
     {
       type: 'table',
-      columns: ['Packaging format', 'Purpose'],
+      columns: ['Manager', 'Command', 'Source'],
       rows: [
-        ['Install script (macOS and Linux)', 'A script prepared for a specific release checks your platform and verifies the selected macOS image or Linux package before installation.'],
-        ['PowerShell (Windows)', 'PowerShell verifies the selected release and runs its signed Windows installer. First installation adds the application and bundled runtime. Set up your instance and any automatic startup separately.'],
-        ['Homebrew', 'Installs a packaged build using the tap supplied with that release.'],
-        ['Chocolatey', 'A Chocolatey package built from the same release files.'],
-        ['APT and DNF5', 'Signed repositories for the supported Debian and RPM-based Linux targets.'],
+        ['Homebrew', 'brew install --cask branespace', 'The cask tap identified on the release.'],
+        ['Chocolatey', 'choco install branespace', 'The Chocolatey source identified on the release.'],
+        ['APT', 'sudo apt install branespace', 'The signed Debian repository configured by the Linux installer.'],
+        ['DNF', 'sudo dnf install branespace', 'The signed RPM repository configured by the Linux installer.'],
       ],
     },
+    { type: 'links', items: [{ label: 'Release files and platform requirements', href: 'https://github.com/branespaceai/branespace/releases', description: 'Check the minimum operating system, CPU architecture and package source for each build.', external: true }] },
     { type: 'heading', level: 2, text: 'Build from source' },
     {
       type: 'paragraph',
-      text: 'These commands use a macOS or Linux shell and CPython 3.14 (>=3.14,<3.15). Start from a source checkout and give the preview its own temporary home.',
+      text: 'These commands use a macOS or Linux shell and CPython 3.14 (>=3.14,<3.15). Start from a source checkout and give the source installation its own temporary home.',
     },
     { type: 'heading', level: 3, text: 'Create a disposable home' },
     {

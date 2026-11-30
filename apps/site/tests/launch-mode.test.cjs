@@ -9,10 +9,12 @@ const root = path.resolve(__dirname, '..');
 const comingSoon = fs.readFileSync(path.join(root, 'src/worker/coming-soon.html'), 'utf8');
 const metadata = fs.readFileSync(path.join(root, 'public/oauth/client-metadata.json'), 'utf8');
 const downloads = load('src/worker/downloads.ts', { Request, Response, TextEncoder, TextDecoder, crypto: require('node:crypto').webcrypto });
+const installers = load('src/worker/installers.ts', { Request, Response, TextEncoder, require: () => downloads });
 const worker = load('src/worker/index.ts', {
   Request, Response,
   require(name) {
     if (name === './downloads') return downloads;
+    if (name === './installers') return installers;
     assert.equal(name, './coming-soon.html');
     return { default: comingSoon };
   },
@@ -454,4 +456,73 @@ test('Windows missing or mismatched objects never serve application bytes', asyn
     assert.equal(response.status, 503); assert.equal(response.headers.get('Cache-Control'), 'no-store');
     assert.equal(env.calls.length, 0);
   }
+});
+
+const publicMacInstaller = '/downloads/0.1.0/macos-27.0.1/arm64/1/install.sh';
+const publicLinuxInstaller = '/downloads/linux/production/install/0.1.0/x86_64/install.sh';
+const publicWindowsPrefix = '/downloads/windows/production/0.1.0/x86_64/1/';
+
+function publicRelease(paths) {
+  const env = downloadEnvironment();
+  env.APPLICATION_RELEASE_CHANNEL = 'production';
+  env.APPLICATION_INSTALL_RELEASE = '0.1.0/1';
+  env.APPLICATION_DOWNLOADS = JSON.stringify({ schemaVersion: 1, files: paths.map(path => ({
+    path, sha256: digest, size: payload.length,
+  })) });
+  return env;
+}
+
+test('public shell bootstrap names only the selected immutable installers and verifies them before execution', async () => {
+  const env = publicRelease([publicMacInstaller, publicMacInstaller.replace('install.sh', 'Branespace.dmg'),
+    publicLinuxInstaller, '/downloads/linux/production/application-key.asc', installerPath]);
+  const get = await worker.fetch(page('/install.sh'), env);
+  assert.equal(get.status, 200);
+  assert.match(get.headers.get('Cache-Control'), /no-store/);
+  const script = await get.text();
+  assert.match(script, /Darwin\/arm64/);
+  assert.match(script, /Linux\/x86_64/);
+  assert.ok(script.includes('https://branespace.ai' + publicMacInstaller));
+  assert.ok(script.includes(digest));
+  assert.ok(!script.includes('rc1'));
+  const bash = require('node:child_process').spawnSync;
+  assert.equal(bash('bash', ['-n'], { input: script }).status, 0);
+  assert.equal(bash('bash', ['-s', '--', '--version', '0.2.0'], { input: script }).status, 2);
+  const head = await worker.fetch(page('/install.sh', 'HEAD'), env);
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('Content-Length'), String(Buffer.byteLength(script)));
+  assert.equal(await head.text(), '');
+});
+
+test('public PowerShell bootstrap serves the exact versioned bytes with mutable-alias cache policy', async () => {
+  const files = ['payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe', 'install.ps1']
+    .map(name => publicWindowsPrefix + name);
+  const env = publicRelease(files);
+  const response = await worker.fetch(page('/install.ps1'), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), payload);
+  assert.match(response.headers.get('Cache-Control'), /no-store/);
+  assert.equal((await worker.fetch(page('/install.ps1'), publicRelease(files.slice(1)))).status, 503);
+});
+
+test('aliases reject missing, ambiguous, unavailable and staging inputs without falling back to HTML', async () => {
+  const macImage = publicMacInstaller.replace('install.sh', 'Branespace.dmg');
+  const env = publicRelease([publicMacInstaller, macImage]);
+  for (const release of [undefined, 'latest', '0.1.0rc1/1', '0.1.0/01']) {
+    env.APPLICATION_INSTALL_RELEASE = release;
+    assert.ok((await worker.fetch(page('/install.sh'), env)).status >= 400);
+  }
+  env.APPLICATION_INSTALL_RELEASE = '0.1.0/1';
+  env.APPLICATION_RELEASE_CHANNEL = 'staging';
+  assert.equal((await worker.fetch(page('/install.sh'), env)).status, 404);
+  env.APPLICATION_RELEASE_CHANNEL = 'production';
+  assert.equal((await worker.fetch(new Request('https://other.example/install.sh'), env)).status, 404);
+  assert.equal((await worker.fetch(page('/install.sh?version=latest'), env)).status, 404);
+  assert.equal((await worker.fetch(page('/install.sh', 'POST'), env)).status, 405);
+  env.object = null;
+  assert.equal((await worker.fetch(page('/install.sh'), env)).status, 503);
+  assert.equal((await worker.fetch(page('/install.sh'), publicRelease([publicMacInstaller]))).status, 503);
+  const second = publicMacInstaller.replace('27.0.1','26.0.0');
+  assert.equal((await worker.fetch(page('/install.sh'), publicRelease([
+    publicMacInstaller, macImage, second, second.replace('install.sh','Branespace.dmg'),
+  ]))).status, 503);
 });

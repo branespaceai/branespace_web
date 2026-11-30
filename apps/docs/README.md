@@ -1,11 +1,11 @@
 # Branespace documentation
 
-[![Read the documentation preview](https://img.shields.io/badge/docs-staging_preview-3856a5)](https://branespace-docs-staging.ivansivak.workers.dev/)
+[![Read the documentation](https://img.shields.io/badge/docs-guides-3856a5)](https://docs.branespace.ai/)
 
 The docs help you set up a personal instance, choose a database, run Agents with the permissions you intend, and build plugins for the Shell. Each guide describes which workflows are available in source and which are still planned.
 
-- [Install from source](https://branespace-docs-staging.ivansivak.workers.dev/source-installation) and [check the supported platforms](https://branespace-docs-staging.ivansivak.workers.dev/status-and-support).
-- [Explore the plugin SDK](https://branespace-docs-staging.ivansivak.workers.dev/sdk-today) for manifests, contracts and interactive views.
+- [Install from source](https://docs.branespace.ai/source-installation) and [check the supported platforms](https://docs.branespace.ai/status-and-support).
+- [Explore the plugin SDK](https://docs.branespace.ai/sdk-today) for manifests, contracts and interactive views.
 
 ## Run locally
 

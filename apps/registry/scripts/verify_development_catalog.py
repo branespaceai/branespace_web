@@ -80,6 +80,8 @@ class DevelopmentCatalogTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(first["manifest"], (self.plugin / "plugin.json").read_text())
         self.assertTrue(first["source"]["nonPublishable"])
+        self.assertEqual(first["catalogSummary"], self.manifest["name"])
+        self.assertEqual(first["catalogDescription"], self.manifest["name"])
         del self.manifest["id"]
         self.write_manifest()
         with self.assertRaises(ValueError):

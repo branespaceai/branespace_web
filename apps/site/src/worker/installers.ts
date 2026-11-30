@@ -1,0 +1,109 @@
+import { applicationDownload, parseDownloadManifest, type DownloadEnvironment, type DownloadFile } from './downloads';
+
+export interface InstallerEnvironment extends DownloadEnvironment {
+  /** Exact public application version and packaging revision, for example 0.1.0/1. */
+  APPLICATION_INSTALL_RELEASE?: string;
+}
+
+const RELEASE = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\/[1-9][0-9]{0,3}$/;
+const OFFICIAL_ORIGIN = 'https://branespace.ai';
+
+function response(request: Request, status: number, content: string, filename?: string) {
+  return new Response(request.method === 'HEAD' ? null : content, {
+    status,
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Length': String(new TextEncoder().encode(content).length),
+      'Cache-Control': status === 200 ? 'no-store, no-transform' : 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...(status === 405 ? { Allow: 'GET, HEAD' } : {}),
+      ...(filename ? { 'Content-Disposition': `attachment; filename="${filename}"` } : {}),
+    },
+  });
+}
+
+function shellInstaller(version: string, entries: Map<string, DownloadFile>): string {
+  const cases = [...entries].map(([platform, file]) =>
+    `  ${platform}) url='${OFFICIAL_ORIGIN}${file.path}'; digest='${file.sha256}'; bytes=${file.size} ;;`);
+  return [
+    '#!/bin/bash',
+    'set -eu',
+    'PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH',
+    `version='${version}'`,
+    'if [ "$#" -ne 2 ] || [ "$1" != --version ] || [ "$2" != "$version" ]; then',
+    '  echo "Usage: bash install.sh --version $version (use sudo on Linux)" >&2; exit 2',
+    'fi',
+    'system=$(uname -s)',
+    'case "$system/$(uname -m)" in',
+    ...cases,
+    '  *) echo "This release has no published installer for this platform." >&2; exit 1 ;;',
+    'esac',
+    'if [ "$system" = Darwin ] && [ "$(id -u)" = 0 ]; then echo "Run as your ordinary macOS user." >&2; exit 1; fi',
+    'if [ "$system" = Linux ] && [ "$(id -u)" != 0 ]; then echo "Run the Linux installer with sudo." >&2; exit 1; fi',
+    'umask 077',
+    'work=$(mktemp -d /tmp/branespace-bootstrap.XXXXXXXX)',
+    'trap \'rm -f "$work/install.sh"; rmdir "$work"\' EXIT',
+    'trap \'exit 1\' HUP INT TERM',
+    'curl --disable --fail --silent --show-error --proto "=https" --tlsv1.2 --max-time 120 --max-filesize "$bytes" --output "$work/install.sh" "$url"',
+    '[ "$(wc -c < "$work/install.sh")" -eq "$bytes" ] || { echo "Installer size verification failed." >&2; exit 1; }',
+    'if [ "$system" = Darwin ]; then actual=$(shasum -a 256 "$work/install.sh"); else actual=$(sha256sum "$work/install.sh"); fi',
+    '[ "${actual%% *}" = "$digest" ] || { echo "Installer checksum verification failed." >&2; exit 1; }',
+    'if [ "$system" = Darwin ]; then /bin/bash "$work/install.sh"; else /bin/bash "$work/install.sh" --version "$version"; fi',
+    '',
+  ].join('\n');
+}
+
+/** Serve only bootstraps for the operator-selected, immutable production release. */
+export async function publicInstaller(request: Request, env: InstallerEnvironment): Promise<Response> {
+  const url = new URL(request.url);
+  const missing = () => response(request, 404, 'This installer is not available.\n');
+  const unavailable = () => response(request, 503, 'This installer is temporarily unavailable.\n');
+  if (request.method !== 'GET' && request.method !== 'HEAD') return response(request, 405, 'Use GET or HEAD.\n');
+  if (url.search || url.origin !== OFFICIAL_ORIGIN || env.APPLICATION_RELEASE_CHANNEL !== 'production' ||
+      !env.APPLICATION_INSTALL_RELEASE) return missing();
+  if (!RELEASE.test(env.APPLICATION_INSTALL_RELEASE)) return unavailable();
+  const [version, revision] = env.APPLICATION_INSTALL_RELEASE.split('/') as [string, string];
+  try {
+    const files = parseDownloadManifest(env.APPLICATION_DOWNLOADS, 'production');
+    if (url.pathname === '/install.ps1') {
+      const prefix = `/downloads/windows/production/${version}/x86_64/${revision}/`;
+      const installer = files.get(prefix + 'install.ps1');
+      if (!installer) return missing();
+      if (installer.size > 65536) return unavailable();
+      for (const name of ['payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe']) {
+        const check = await applicationDownload(new Request(OFFICIAL_ORIGIN + prefix + name, { method: 'HEAD' }), env);
+        if (!check.ok) return unavailable();
+      }
+      const selected = await applicationDownload(new Request(OFFICIAL_ORIGIN + prefix + 'install.ps1', { method: request.method }), env);
+      if (!selected.ok) return unavailable();
+      const result = new Response(selected.body, selected);
+      result.headers.set('Cache-Control', 'no-store, no-transform');
+      return result;
+    }
+    if (url.pathname !== '/install.sh') return missing();
+    const entries = new Map<string, DownloadFile>();
+    for (const file of files.values()) {
+      if (!file.path.endsWith('/install.sh')) continue;
+      const parts = file.path.split('/');
+      let platform: string;
+      const related: string[] = [];
+      if (parts[2] === version && parts[5] === revision && parts[3]?.startsWith('macos-')) {
+        platform = `Darwin/${parts[4]}`;
+        related.push(file.path.replace(/install\.sh$/, 'Branespace.dmg'));
+      } else if (parts[2] === 'linux' && parts[3] === 'production' && parts[4] === 'install' && parts[5] === version) {
+        platform = parts[6] === 'arm64' ? 'Linux/aarch64' : 'Linux/x86_64';
+        related.push('/downloads/linux/production/application-key.asc');
+      } else continue;
+      if (entries.has(platform) || file.size > 65536) return unavailable();
+      for (const path of [file.path, ...related]) {
+        const check = await applicationDownload(new Request(OFFICIAL_ORIGIN + path, { method: 'HEAD' }), env);
+        if (!check.ok) return unavailable();
+      }
+      entries.set(platform, file);
+    }
+    if (!entries.size) return missing();
+    return response(request, 200, shellInstaller(version, entries), 'install.sh');
+  } catch {
+    return unavailable();
+  }
+}

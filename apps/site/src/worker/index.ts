@@ -1,7 +1,8 @@
 import comingSoon from './coming-soon.html';
-import { applicationDownload, isDownloadPath, type DownloadEnvironment } from './downloads';
+import { applicationDownload, isDownloadPath } from './downloads';
+import { publicInstaller, type InstallerEnvironment } from './installers';
 
-export interface SiteEnvironment extends DownloadEnvironment {
+export interface SiteEnvironment extends InstallerEnvironment {
   ASSETS: { fetch(request: Request): Promise<Response> };
   SITE_MODE?: string;
 }
@@ -39,6 +40,7 @@ export default {
   async fetch(request: Request, env: SiteEnvironment): Promise<Response> {
     const url = new URL(request.url);
     // Downloads never pass through presentation gates or the HTML fallback.
+    if (url.pathname === '/install.sh' || url.pathname === '/install.ps1') return publicInstaller(request, env);
     if (isDownloadPath(url.pathname)) return applicationDownload(request, env);
     // Operational routes are independent of the public presentation. The
     // current site hosts OAuth metadata as an asset; future API handlers belong

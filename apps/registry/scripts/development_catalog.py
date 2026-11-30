@@ -72,7 +72,7 @@ def read_sources(path: Path) -> list[Path]:
     return sources
 
 
-def validate_listing(manifest, summary: str = NOTICE) -> None:
+def validate_listing(manifest, summary: str) -> None:
     from branespace.app.services.extensions.registry.contracts import (
         RegistryProtocolValidationError,
     )
@@ -127,7 +127,9 @@ def prepare_plugin(source: Path) -> tuple[dict, bytes]:
     manifest_path = source / "plugin.json"
     manifest = load_plugin_manifest(manifest_path)
     metadata = read_plugin_catalog_metadata(manifest_path, manifest.id)
-    validate_listing(manifest, metadata.get("summary", NOTICE))
+    summary = metadata.get("summary") or manifest.name
+    description = metadata.get("description") or summary
+    validate_listing(manifest, summary)
     raw = manifest_path.read_bytes()
     if len(raw) > 262_144 or json.loads(raw)["id"] != manifest.id:
         raise ValueError("Manifest changed during validation.")
@@ -169,8 +171,8 @@ def prepare_plugin(source: Path) -> tuple[dict, bytes]:
         "id": manifest.id,
         "name": manifest.name,
         "version": manifest.version,
-        "catalogSummary": metadata.get("summary", NOTICE),
-        "catalogDescription": metadata.get("description", NOTICE),
+        "catalogSummary": summary,
+        "catalogDescription": description,
         "source": {"path": str(source), **coordinate},
         "manifest": raw.decode("utf-8"),
         "manifestSha256": digest(raw),
@@ -267,8 +269,8 @@ def import_sql(bundle: dict) -> str:
                     "slug": slug,
                     "publisher_id": PUBLISHER,
                     "display_name": plugin["name"],
-                    "summary": plugin.get("catalogSummary", NOTICE),
-                    "description": plugin.get("catalogDescription", NOTICE),
+                    "summary": plugin.get("catalogSummary") or plugin["name"],
+                    "description": plugin.get("catalogDescription") or plugin.get("catalogSummary") or plugin["name"],
                     "trust_mode": "trusted-native",
                     "verification": "unverified",
                     "current_version": plugin["version"],

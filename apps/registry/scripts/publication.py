@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Prepare, inspect and publish first-party releases to staging or disposable Workers.
+"""Prepare, inspect and publish signed first-party Registry releases.
 
-Production origins are deliberately outside this command's admitted scope.
 No operation retries an uncertain publication. Inspect its durable receipt first.
 """
 
@@ -28,15 +27,17 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def endpoint(environment, origin, registry_id):
-    if environment == "staging":
-        if (
-            origin != "https://branespace-registry-staging.ivansivak.workers.dev"
-            or registry_id != "ai.branespace.registry.staging"
-        ):
-            raise ValueError(
-                "Staging publication requires its exact approved origin and identity."
-            )
-    else:
+    deployments = {
+        "production": ("https://registry.branespace.ai", "ai.branespace.registry.official"),
+        "staging": (
+            "https://branespace-registry-staging.ivansivak.workers.dev",
+            "ai.branespace.registry.staging",
+        ),
+    }
+    if environment in deployments:
+        if (origin, registry_id) != deployments[environment]:
+            raise ValueError("Publication requires the deployment's exact origin and identity.")
+    elif environment == "disposable":
         url = urlsplit(origin)
         if (
             url.scheme != "http"
@@ -50,6 +51,8 @@ def endpoint(environment, origin, registry_id):
             raise ValueError(
                 "Disposable publication requires an explicit loopback test origin and identity."
             )
+    else:
+        raise ValueError("Unknown Registry publication environment.")
     return origin
 
 
@@ -265,7 +268,7 @@ def main():
     keys.add_argument("--keys", type=Path, required=True)
     preparation = subparsers.add_parser("prepare")
     preparation.add_argument(
-        "--environment", choices=("staging", "disposable"), required=True
+        "--environment", choices=("production", "staging", "disposable"), required=True
     )
     preparation.add_argument("--origin", required=True)
     preparation.add_argument("--registry-id", required=True)

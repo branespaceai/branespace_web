@@ -6,13 +6,13 @@ Branespace is a local-first workspace where conversations can use models, tools 
 
 ## Try Branespace
 
-With access to the Core repository, start with the [Core source installation](https://github.com/branespaceai/branespace#install-from-source). It walks you through installing from source with Python 3.14 and creating a personal SQLite instance. Personal setup works without a hosted account.
+For a developer installation, start with the [Core source installation](https://github.com/branespaceai/branespace#install-from-source). It walks you through installing from source with Python 3.14 and creating a personal SQLite instance. Personal setup works without a hosted account.
 
-The project prepares macOS disk images and Homebrew packaging, Debian and RPM packages for Linux, and Windows installers and Chocolatey packages. Public binary installation instructions follow publication of a release. [Read the installation guide (preview)](https://branespace-docs-staging.ivansivak.workers.dev/source-installation)
+Choose the installer for your operating system, or use the Homebrew, Chocolatey, APT or DNF instructions for your release. [Read the installation guide](https://docs.branespace.ai/source-installation)
 
 ## Build a plugin
 
-A plugin starts with a manifest declaring its capabilities. The SDK guide covers provider entry points, runtime contracts and interactive workspace views. To read it locally, start the Docs app below and open [Plugin SDK today](http://127.0.0.1:5178/sdk-today). [Read the SDK guide (preview)](https://branespace-docs-staging.ivansivak.workers.dev/sdk-today) · [Workspace bridge TypeScript declarations](apps/docs/public/sdk/workspace-v6/plugin-app-api.d.ts)
+A plugin starts with a manifest declaring its capabilities. The SDK guide covers provider entry points, runtime contracts and interactive workspace views. To read it locally, start the Docs app below and open [Plugin SDK today](http://127.0.0.1:5178/sdk-today). [Read the SDK guide](https://docs.branespace.ai/sdk-today) · [Workspace bridge TypeScript declarations](apps/docs/public/sdk/workspace-v6/plugin-app-api.d.ts)
 
 ## Run the web apps
 

@@ -1,13 +1,12 @@
-# Signed first-party publication (staging R&D)
+# Publish signed first-party plugins
 
 ADR-176 and Core's exact registry-package companion govern this path. Only a
 committed release with its immutable package in R2 enters the public catalog.
 Catalog browsing, package trust, local installation and activation are separate.
-Production domains and a qualified macOS distribution are outside this rollout.
+Application installers use their own signing authority.
 
-The official plugin source is the private `branespaceai/branespace_plugins`
-monorepo. Publication deliberately makes the packaged source anonymously
-available through staging. First-party code uses AGPL-3.0-only; packages retain
+The official plugin source is the `branespaceai/branespace_plugins`
+monorepo. Once a release is published, anyone can download its packaged source. First-party code uses AGPL-3.0-only; packages retain
 component notices, tests and source provenance. The 13 Core catalog manifests
 are declarations/contracts, not additional downloadable feature releases.
 
@@ -17,11 +16,10 @@ Keep keys outside Git in an owned mode-0700 directory, with mode-0600 files.
 `publication.py keys` creates distinct root, targets, snapshot and timestamp
 Ed25519 keys plus an owner credential. Never print them or place them in ordinary
 Worker vars. Keep root and targets keys local; install only the owner credential
-and snapshot/timestamp keys as encrypted staging Worker secrets. The helper
+and snapshot/timestamp keys as encrypted secrets for the selected Worker. The helper
 `publication_signing.worker_secrets()` returns values for private stdin transfer.
 
-Staging bindings are fixed in `wrangler.jsonc`: its D1 database, R2 bucket,
-registry identity and workers.dev origin are distinct from production.
+Use separate signing keys, owner credentials, D1 databases and R2 buckets for production and staging. The production Registry identity is `ai.branespace.registry.official` at `https://registry.branespace.ai`.
 `REGISTRY_TUF_ROOT_SHA256` is a public bootstrap fingerprint. Confirm it against
 the private operator's `root.json` before enabling package trust in Core.
 
@@ -50,9 +48,9 @@ SIGNING_DIRECTORY=/absolute/private/operator/registry-publication
 CANDIDATE_DIRECTORY=/absolute/private/disposable/candidate
 
 "$CORE_PYTHON" apps/registry/scripts/publication.py --core-root "$CORE_ROOT" prepare \
-  --environment staging \
-  --origin https://branespace-registry-staging.ivansivak.workers.dev \
-  --registry-id ai.branespace.registry.staging \
+  --environment production \
+  --origin https://registry.branespace.ai \
+  --registry-id ai.branespace.registry.official \
   --keys "$SIGNING_DIRECTORY" \
   --plugin-repository "$PLUGIN_REPOSITORY" \
   --source-root "$PLUGIN_REPOSITORY" \
@@ -82,9 +80,7 @@ an automatic retry. Existing release coordinates cannot be replaced.
 
 ## Focused verification
 
-Use a disposable Worker configuration, database, bucket and keys. The script
-also admits only an explicit 127.0.0.1 disposable origin/registry identity.
-Production origins are rejected by the operator command.
+Use a disposable Worker configuration, database, bucket and keys. For local testing, select the disposable environment and its loopback origin and identity. The publisher checks the environment, origin and Registry identity together before opening any authenticated connection. For staging, select the staging environment, the staging Worker origin and `ai.branespace.registry.staging`.
 
 ```sh
 node apps/registry/scripts/verify-publication.mjs FIRST_DISPOSABLE_CANDIDATE DISPOSABLE_KEYS

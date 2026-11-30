@@ -1,14 +1,14 @@
 # braneID
 
-[![Open staging sign-in](https://img.shields.io/badge/braneID-staging-3856a5)](https://branespace-id-staging.ivansivak.workers.dev/sign-in)
-[![OpenID Connect discovery](https://img.shields.io/badge/OpenID_Connect-discovery-475569)](https://branespace-id-staging.ivansivak.workers.dev/.well-known/openid-configuration)
+[![Open sign-in](https://img.shields.io/badge/braneID-sign_in-3856a5)](https://id.branespace.ai/sign-in)
+[![OpenID Connect discovery](https://img.shields.io/badge/OpenID_Connect-discovery-475569)](https://id.branespace.ai/.well-known/openid-configuration)
 
 braneID signs you in to participating Branespace applications. The Registry uses it to identify contributors. You can browse plugins and use a personal Core workspace without an account.
 
 ## Try it
 
-1. Open [staging sign-up](https://branespace-id-staging.ivansivak.workers.dev/sign-up) and follow the verification link in your email.
-2. [Sign in](https://branespace-id-staging.ivansivak.workers.dev/sign-in) to see and revoke your active ID sessions. To contribute a plugin, start sign-in from the [Registry contributor portal](https://branespace-registry-staging.ivansivak.workers.dev/publish).
+1. Open [sign-up](https://id.branespace.ai/sign-up) and follow the verification link in your email.
+2. [Sign in](https://id.branespace.ai/sign-in) to see and revoke your active ID sessions. To contribute a plugin, start sign-in from the [Registry contributor portal](https://registry.branespace.ai/publish).
 
 ## Run locally
 
