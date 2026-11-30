@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load } = require('./load-typescript.cjs');
-const { marginLayout, backingSize, MARGIN_FIELD } = load('src/lib/marginGeometry.ts');
+const { marginLayout, marginReveal, backingSize, MARGIN_FIELD } = load('src/lib/marginGeometry.ts');
 const fixture = (width = 1440) => ({
   viewportWidth: width, viewportHeight: 900,
   contentLeft: (width - Math.min(1320, width - 96)) / 2,
@@ -61,7 +61,31 @@ test('backing stores are bounded at high density and extreme viewport sizes', ()
     }
   }
 });
-test('central hero scene remains removed; margin interaction stays confined to the outer canvases', () => {
+test('the scene stays out of the full-width hero and fades in underneath it', () => {
+  // Canvas from y = 82 to 900. The hero ends below the viewport: nothing shows.
+  assert.deepEqual({ ...marginReveal(82, 818, 962) }, { cut: 818, fade: 0, shown: 0 });
+  // Scrolling brings the end of the hero up the canvas; the fade never exceeds what is covered or what shows.
+  const partial = marginReveal(82, 818, 482);
+  assert.deepEqual({ ...partial }, { cut: 400, fade: MARGIN_FIELD.revealFade, shown: 418 });
+  assert.equal(marginReveal(82, 818, 882).fade, 18);
+  assert.equal(marginReveal(82, 818, 100).fade, 18);
+  // Once the hero has left, the canvases are whole again, exactly as before.
+  assert.deepEqual({ ...marginReveal(82, 818, 82) }, { cut: 0, fade: 0, shown: 818 });
+  assert.deepEqual({ ...marginReveal(82, 818, -400) }, { cut: 0, fade: 0, shown: 818 });
+  for (const value of [NaN, Infinity]) assert.equal(marginReveal(82, 818, value).shown, 0);
+  assert.equal(marginReveal(82, 0, 500).shown, 0);
+});
+test('the hero is the only full-width band, and the margins measure the page column, not the hero', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const home = read('src/pages/HomePage.tsx');
+  assert.match(home, /<AmbientMargins page=\{\(\) => home\} content=\{\(\) => contentColumn\} revealBelow=\{\(\) => hero\} \/>/);
+  assert.match(home, /<div class="hero-body hero-wide">/);
+  assert.match(home, /<div class="page-width margin-column" ref=\{contentColumn\} aria-hidden="true" \/>/);
+  assert.equal((home.match(/hero-wide/g) || []).length, 1);
+  const animator = read('src/lib/marginAnimator.ts');
+  assert.match(animator, /canvas\.style\.pointerEvents = reveal\.cut > 0 \? 'none' : ''/);
+});
+test('the old central hero scene remains removed; margin interaction stays confined to the outer canvases', () => {
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   assert.ok(!fs.existsSync(path.join(__dirname, '../src/components/HeroBraneScene.tsx')));
   const home = read('src/pages/HomePage.tsx');

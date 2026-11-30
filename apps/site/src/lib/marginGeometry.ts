@@ -10,6 +10,10 @@ export const MARGIN_FIELD = {
   fallbackFramesPerSecond: 15,
   maximumPixelRatio: 1.5,
   pixelsPerCanvas: 500_000,
+  /** How softly the scene fades in under a section it must stay out of. */
+  revealFade: 150,
+  /** Below this much visible canvas there is nothing worth drawing. */
+  minimumReveal: 24,
 } as const;
 
 export interface MarginMeasurements {
@@ -54,4 +58,22 @@ export function backingSize(width: number, height: number, devicePixelRatio: num
     Math.sqrt(MARGIN_FIELD.pixelsPerCanvas / Math.max(1, width * height)),
   );
   return { width: Math.max(1, Math.floor(width * pixelRatio)), height: Math.max(1, Math.floor(height * pixelRatio)) };
+}
+
+export interface MarginReveal {
+  /** Pixels of the canvas, from its top, still covered by the section above. */
+  cut: number;
+  /** Length of the fade below the cut. */
+  fade: number;
+  /** Pixels of the canvas that show. */
+  shown: number;
+}
+
+/** The page may open with a full-width section the scene must stay out of. The canvases keep their size, so the
+ *  scene never rescales while scrolling; this says how much of them that section still covers. */
+export function marginReveal(canvasTop: number, canvasHeight: number, coverBottom: number): MarginReveal {
+  if (![canvasTop, canvasHeight, coverBottom].every(Number.isFinite) || canvasHeight <= 0) return { cut: 0, fade: 0, shown: 0 };
+  const cut = Math.round(clamp(coverBottom - canvasTop, 0, canvasHeight));
+  const shown = canvasHeight - cut;
+  return { cut, fade: Math.min(cut, shown, MARGIN_FIELD.revealFade), shown };
 }

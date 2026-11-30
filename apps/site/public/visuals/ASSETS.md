@@ -19,6 +19,43 @@ The founder and office WebP images are unchanged from v3. The social preview
 was recaptured on 11 November 2026 from the current hero, with the new logo, in
 a 1440 × 756 dark-theme browser window scaled to 1200 × 630.
 
+## Hero film (29 November 2026)
+
+`public/media/` holds the founder's own recordings of the product, copied
+unchanged from the launch media folder:
+
+- `branespace-hero.mp4`: the 29-second silent teaser that plays in the hero
+  (1920 × 1080, H.264, fast-start, about 1.7 MB).
+- `branespace-hero-poster.webp`: the still shown before the teaser has a frame
+  (1920 × 1080, about 67 KB). `index.html` preloads it.
+- `branespace-demo.mp4`: the full 4 min 17 s demo, opened in a dialog and
+  fetched only on request (1920 × 1080, H.264, fast-start, no audio track).
+  At 26,155,428 bytes it is 58,972 bytes under Cloudflare's 25 MiB limit for a
+  single static asset: a longer or higher-bitrate cut will not deploy as an
+  asset and needs re-encoding or another host. `tests/landing-content.test.cjs`
+  checks the limit.
+
+The full-resolution master and the PNG poster stay outside the repository.
+`film-poster.webp` is no longer shown; it remains as the fallback art.
+
+## Showcases captures (29 November 2026)
+
+`public/visuals/showcases/` holds 12 product screenshots cropped below the
+browser address bar and encoded as 1920 × 960 WebP stills from the founder's
+`screenshots/v1` captures:
+
+- `dashboard-composed.webp`, `dashboard-blocks-menu.webp`
+- `cross-plugin-cloudflare-3d.webp`
+- `shumbark-studio-editor.webp`, `shumbark-studio-ai-stage.webp`
+- `cutroom-studio-ai-splits.webp`
+- `simple-crm-workspace.webp`
+- `spatial-constellation.webp`, `spatial-artifact-3d.webp`,
+  `spatial-crm-chart.webp`, `spatial-semantic-links.webp`,
+  `spatial-erp-actions.webp`
+
+All 12 files total about 0.52 MB and stay well under Cloudflare's static-asset
+limit. `tests/showcases.test.cjs` checks their presence and size bounds.
+
 ## Earlier assets retained
 
 

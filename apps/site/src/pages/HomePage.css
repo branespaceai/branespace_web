@@ -28,22 +28,41 @@
 .principle-ambient::before { background: radial-gradient(ellipse at 78% 50%, #274c8029, transparent 44%), radial-gradient(ellipse at 36% 55%, #63438e12, transparent 40%); }
 .closing-ambient::before { background: radial-gradient(ellipse at 45% 90%, #434a8e42, transparent 65%), radial-gradient(ellipse at 72% 42%, #344f7619, transparent 55%); }
 
-/* Hero: the film is part of the first impression, never underneath a wall of copy. */
-.hero-section { padding-block: clamp(42px, 6svh, 96px); }
-.hero-body { display: grid; gap: clamp(36px, 6svh, 72px); }
-.home-hero { display: grid; grid-template-columns: minmax(0, .96fr) minmax(0, 1.08fr); align-items: center; gap: clamp(30px, 4vw, 62px); }
+/* Hero: the film is part of the first impression, never underneath a wall of copy.
+   It is the one band that uses the full width: the film is wide-screen and the copy keeps its measure.
+   On this page the header follows it, so the logo sits above the headline and the actions above the film.
+   The margin scene starts underneath it, and .margin-column measures the page column for that scene. */
+/* One measure sets the space above the hero, below it, and between the film row and the benefits. */
+.hero-section { --hero-gap: clamp(30px, 4.6svh, 68px); padding-block: var(--hero-gap); }
+.hero-wide, .app-shell:has(.bs-home) .site-header-inner { width: min(1840px, calc(100% - 96px)); margin-inline: auto; }
+/* Behind the hero: one membrane seen face-on, a faint grid pulled into slow wells. It fades out toward the
+   header and the next chapter so it never meets them as a line, and it stays under the copy as texture. */
+.hero-field {
+  position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none;
+  opacity: 0; transition: opacity 1.4s ease;
+  /* Two masks multiplied: the vertical fade, and a quieter left side where the copy is read. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 70%, transparent 100%), linear-gradient(to right, rgb(0 0 0 / .62) 0, rgb(0 0 0 / .62) 36%, #000 52%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 70%, transparent 100%), linear-gradient(to right, rgb(0 0 0 / .62) 0, rgb(0 0 0 / .62) 36%, #000 52%);
+  mask-composite: intersect;
+}
+.hero-field.is-ready { opacity: 1; }
+.margin-column { height: 0; }
+.hero-body { display: grid; gap: var(--hero-gap); }
+.home-hero { display: grid; grid-template-columns: minmax(0, clamp(440px, 44%, 620px)) minmax(0, 1fr); align-items: center; gap: clamp(32px, 3.4vw, 56px); }
 .hero-copy { min-width: 0; }
 .hero-copy h1 { font-size: clamp(40px, 4.25vw, 62px); line-height: 1.075; letter-spacing: -.05em; font-weight: 400; }
 .hero-copy h1 span { display: block; }
 .hero-copy h1 span:last-child { color: #ccd2e7; }
-.hero-description { color: #bcc6da; font-size: 17px; line-height: 1.76; margin: 27px 0 28px; max-width: 620px; }
+.hero-description { color: #bcc6da; font-size: 17px; line-height: 1.76; margin: 24px 0 26px; max-width: 620px; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.hero-note { color: var(--subtle); font-size: 13px; line-height: 1.8; margin: 22px 0 0; }
+.hero-note { color: var(--subtle); font-size: 13px; line-height: 1.8; margin: 18px 0 0; }
 .hero-note a { color: #c8baff; }
 .hero-note a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.hero-media { min-width: 0; }
-.film-frame { overflow: hidden; background: #080d18; border: 1px solid #72739a8c; border-radius: 20px; box-shadow: 0 20px 100px #0005, 0 0 70px #43346e20; }
-.film-trigger { position: relative; display: block; border: 0; padding: 0; width: 100%; aspect-ratio: 1.52; overflow: hidden; background: #060b15; color: var(--text); }
+/* The film takes the rest of the row, but never grows so tall that it pushes the benefits off the first screen. */
+.hero-media { min-width: 0; width: 100%; max-width: max(420px, calc((100svh - var(--site-header-height) - 300px) * 16 / 9)); justify-self: center; }
+.film-frame { --film-inset: 16px; --film-control: 44px; position: relative; overflow: hidden; background: #080d18; border: 1px solid #ffffff1a; border-radius: 12px; box-shadow: 0 28px 90px #00000061, 0 0 80px #4b3a9a1f; }
+.film-trigger { position: relative; display: block; border: 0; padding: 0; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #060b15; color: var(--text); }
 .film-art { width: 100%; height: 100%; object-fit: cover; transition: transform .8s ease; }
 .film-trigger:hover .film-art { transform: scale(1.018); }
 .film-trigger::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, #05091770), linear-gradient(0deg, #04081470, transparent 30%); pointer-events: none; }
@@ -53,7 +72,24 @@
 .film-trigger:hover .play-disc { transform: scale(1.06); background: #252543ed; }
 .film-play-label { margin-top: 16px; font-size: 17px; padding: 6px 12px; border-radius: 8px; background: #080d1cdd; }
 .film-bottomline { padding: 16px 20px; color: #b5bed2; font-size: 13px; line-height: 1.5; }
-.benefits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px; border-top: 1px solid #ffffff12; padding-top: 30px; }
+/* With a teaser the frame is a live preview: the poster holds the place, the loop fades in over it, and the
+   play control moves to a corner so it never covers what is being shown. */
+.film-teaser { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s ease; pointer-events: none; }
+.film-frame.is-live .film-teaser { opacity: 1; }
+.film-frame.has-teaser .film-trigger:hover .film-art { transform: none; }
+.film-frame.has-teaser .film-trigger::after { background: linear-gradient(0deg, #040814a6, transparent 24%); }
+/* The play control and the pause button share one height, one inset and one edge, so they sit on a line. */
+.film-frame.has-teaser .film-center { --pad: calc((var(--film-control) - var(--film-disc) - 2px) / 2); --film-disc: 32px; inset: auto auto var(--film-inset) var(--film-inset); box-sizing: border-box; height: var(--film-control); flex-direction: row; gap: 11px; padding: 0 16px 0 var(--pad); border: 1px solid #ffffff21; border-radius: 12px; background: #0a0f1ed9; box-shadow: 0 6px 24px #0000004d; backdrop-filter: blur(12px); transition: border-color .2s, background .2s, transform .2s; }
+.film-frame.has-teaser .film-trigger:hover .film-center { border-color: #b9aeff8f; background: #141833eb; transform: translateY(-1px); }
+.film-frame.has-teaser .play-disc { width: var(--film-disc); height: var(--film-disc); border: 0; border-radius: 8px; background: linear-gradient(145deg, #6c57eb, #4941c8); box-shadow: inset 0 1px 1px #cdc4ff52; }
+.film-frame.has-teaser .film-trigger:hover .play-disc { transform: none; background: linear-gradient(145deg, #7662ee, #5a4be0); }
+.film-frame.has-teaser .play-disc .icon { width: 14px; height: 14px; margin-left: 1px; }
+.film-frame.has-teaser .film-play-label { margin: 0; padding: 0; border-radius: 0; background: none; font-size: 15px; font-weight: 500; }
+.film-duration { color: #aab3ca; font-size: 13px; font-variant-numeric: tabular-nums; }
+.film-pause { position: absolute; z-index: 2; right: var(--film-inset); bottom: var(--film-inset); display: grid; place-items: center; width: var(--film-control); height: var(--film-control); padding: 0; border: 1px solid #ffffff21; border-radius: 12px; background: #0a0f1ed9; color: #dfe4f3; box-shadow: 0 6px 24px #0000004d; backdrop-filter: blur(12px); transition: border-color .2s, background .2s; }
+.film-pause:hover { border-color: #b9aeff8f; background: #141833eb; }
+.film-pause .icon { width: 14px; height: 14px; }
+.benefits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px; border-top: 1px solid #ffffff0f; padding-top: 26px; }
 .benefit { display: flex; gap: 16px; align-items: flex-start; }
 .benefit > .icon { width: 27px; height: 27px; margin-top: 3px; color: #b0aff8; }
 .benefit p { font-size: 14px; line-height: 1.7; margin: 0; }
@@ -131,6 +167,7 @@
 /* Typography carries the explanation. No badges or repeated "explore" labels. */
 .section-heading { max-width: 850px; margin: 0 auto 50px; text-align: center; }
 .section-heading > p { max-width: 670px; margin: 26px auto 22px; color: var(--muted); font-size: 19px; line-height: 1.75; }
+.section-links { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 28px; }
 .category-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .category-card { display: flex; align-items: center; text-align: left; position: relative; min-width: 0; min-height: 190px; padding: 28px 26px; gap: 22px; border: 1px solid #293348; border-radius: 16px; background: linear-gradient(125deg, #10182590, #0b121c70); transition: border-color .2s, background .2s, transform .2s; }
 .category-card:hover { transform: translateY(-3px); border-color: #746d99; background: #121a2a; }
@@ -178,15 +215,16 @@
 .closing-horizon { position: absolute; z-index: -1; pointer-events: none; bottom: 0; inset-inline: 0; height: 190px; background: url('/visuals/horizon.webp') bottom center / cover no-repeat; opacity: .45; mix-blend-mode: screen; mask-image: linear-gradient(transparent 0%, black 80%); }
 
 /* The dialog remains a real player with a truthful missing-film fallback. */
-.film-dialog { color: var(--text); width: min(1050px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 0; border: 1px solid #696496; border-radius: 18px; background: #0a101b; box-shadow: 0 30px 130px #0009; overflow: auto; }
+/* Sized so the wide-screen film fills it without letterboxing, on tall and short windows alike. */
+.film-dialog { color: var(--text); width: min(1400px, calc(100vw - 32px), calc((100dvh - 150px) * 16 / 9 + 42px)); max-height: calc(100dvh - 40px); padding: 0; border: 1px solid #ffffff1f; border-radius: 18px; background: #0a101b; box-shadow: 0 30px 130px #0009; overflow: auto; }
 .film-dialog::backdrop { background: #02040bdc; backdrop-filter: blur(12px); }
-.film-dialog-content { padding: 28px; }
-.film-dialog-heading { display: flex; align-items: flex-start; gap: 24px; justify-content: space-between; margin-bottom: 24px; }
-.film-dialog-heading h2 { font-size: clamp(26px, 3vw, 37px); }
+.film-dialog-content { padding: 20px; }
+.film-dialog-heading { display: flex; align-items: center; gap: 24px; justify-content: space-between; margin-bottom: 16px; }
+.film-dialog-heading h2 { font-size: clamp(22px, 2.3vw, 30px); }
 .film-coming-soon { text-align: center; }
 .film-coming-soon img { width: 100%; max-height: 46dvh; object-fit: contain; background: #060b15; border-radius: 8px; }
 .film-coming-soon p { color: var(--muted); font-size: 17px; line-height: 1.8; max-width: 680px; margin: 25px auto; }
-.film-video { display: block; width: 100%; max-height: 68dvh; }
+.film-video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100dvh - 150px); background: #060b15; border-radius: 10px; }
 .media-error { color: #e9b5cb; line-height: 1.7; font-size: 16px; }
 .media-error a { text-decoration: underline; }
 
@@ -203,13 +241,15 @@
   .category-card > img { width: 58px; height: 65px; }
   .service-teaser-card { padding: 32px 26px 26px; }
 }
+@media (max-width: 1100px) {
+  .hero-wide, .app-shell:has(.bs-home) .site-header-inner { width: var(--page); }
+}
 @media (max-width: 1000px) {
-  .hero-section { padding-block: 40px 60px; }
+  .hero-section { padding-block: 36px 52px; }
   .home-hero { grid-template-columns: 1fr; row-gap: 0; max-width: 760px; margin-inline: auto; }
   .hero-copy { display: contents; }
   .hero-copy h1 { grid-row: 1; font-size: clamp(40px, 6.5vw, 60px); margin-bottom: 30px; }
-  .hero-media { grid-row: 2; margin-bottom: 30px; }
-  .film-trigger { aspect-ratio: 1.8; }
+  .hero-media { grid-row: 2; margin-bottom: 30px; max-width: none; }
   .hero-description { grid-row: 3; font-size: 17px; margin: 0 0 26px; max-width: none; }
   .hero-actions { grid-row: 4; }
   .hero-note { grid-row: 5; }
@@ -232,12 +272,13 @@
 }
 @media (max-width: 760px) {
   .chapter { padding-block: 80px; }
-  .hero-section { padding-block: 34px 56px; }
+  .hero-section { padding-block: 32px 48px; }
   .bs-home h2 { font-size: clamp(36px, 6.9vw, 53px); }
   .hero-copy h1 { font-size: clamp(34px, 7.3vw, 52px); }
   .hero-description { font-size: 16px; line-height: 1.8; }
-  .film-frame { border-radius: 15px; }
-  .film-trigger { aspect-ratio: 1.65; }
+  .film-frame { --film-inset: 12px; --film-control: 40px; }
+  .film-frame.has-teaser .film-center { --film-disc: 30px; gap: 10px; padding-right: 14px; }
+  .film-frame.has-teaser .film-play-label { font-size: 14px; }
   .play-disc { width: 62px; height: 62px; }
   .play-disc .icon { width: 26px; height: 26px; }
   .film-play-label { font-size: 15px; margin-top: 10px; }
@@ -266,9 +307,17 @@
   .closing-lead { font-size: 25px; }
   .closing-body { font-size: 17px; line-height: 1.85; }
   .closing-actions { gap: 18px; }
-  .film-dialog-content { padding: 20px; }
+  .film-dialog-content { padding: 14px; }
+  .film-dialog-heading { margin-bottom: 12px; }
 }
 @media (max-width: 420px) {
+  .film-frame { --film-inset: 10px; --film-control: 36px; }
+  .film-frame.has-teaser .film-center { --film-disc: 26px; gap: 8px; padding-right: 11px; border-radius: 10px; }
+  .film-frame.has-teaser .play-disc { border-radius: 7px; }
+  .film-frame.has-teaser .play-disc .icon { width: 12px; height: 12px; }
+  .film-frame.has-teaser .film-play-label { font-size: 13px; }
+  .film-duration { font-size: 12px; }
+  .film-pause { border-radius: 10px; }
   .hero-copy h1 { font-size: 8.2vw; letter-spacing: -.045em; margin-bottom: 26px; }
   .bs-home .hero-actions .button { padding: 15px 16px; font-size: 14px; }
   .benefits { gap: 26px 20px; }
@@ -281,7 +330,7 @@
   .service-teaser-card { padding: 26px 22px; gap: 0 17px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .film-trigger:hover .film-art, .film-trigger:hover .play-disc, .category-card:hover, .service-teaser-card:hover { transform: none; }
+  .film-trigger:hover .film-art, .film-trigger:hover .play-disc, .film-frame.has-teaser .film-trigger:hover .film-center, .category-card:hover, .service-teaser-card:hover { transform: none; }
 }
 
 /* Light theme ---------------------------------------------------------------
@@ -292,10 +341,12 @@
 :root[data-theme="light"] .principle-ambient::before { background: radial-gradient(ellipse at 78% 50%, #0b86ad12, transparent 44%), radial-gradient(ellipse at 36% 55%, #6c57eb0d, transparent 40%); }
 :root[data-theme="light"] .closing-ambient::before { background: radial-gradient(ellipse at 45% 92%, #6c57eb24, transparent 62%), radial-gradient(ellipse at 72% 42%, #0b86ad0f, transparent 55%); }
 
+/* The field is drawn in light for a dark page; darkening the same pixels turns it into ink, as in the margins. */
+:root[data-theme="light"] .hero-field { filter: brightness(.42) saturate(2.4); }
 :root[data-theme="light"] .hero-copy h1 span:last-child { color: var(--ink-soft); }
 :root[data-theme="light"] .hero-description { color: var(--ink-lead); }
 :root[data-theme="light"] .hero-note a { color: var(--accent-ink); }
-:root[data-theme="light"] .film-frame { color: #edf0f9; border-color: #0d122024; box-shadow: 0 24px 64px #1016302e, 0 0 60px #6c57eb14; }
+:root[data-theme="light"] .film-frame { color: #edf0f9; border-color: #0d12201a; box-shadow: 0 24px 64px #10163029, 0 0 60px #6c57eb12; }
 :root[data-theme="light"] .film-trigger { color: #edf0f9; }
 :root[data-theme="light"] .benefits { border-top-color: #e7e9f2; }
 :root[data-theme="light"] .benefit > .icon { color: var(--accent); }

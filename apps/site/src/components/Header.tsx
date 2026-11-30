@@ -8,6 +8,7 @@ import { ThemeToggle } from './ThemeToggle';
 
 function NavigationLinks() {
   return <>
+    <A href="/showcases">Showcases</A>
     <a href={`${SITE.registryOrigin}/plugins`}>Plugins</a>
     <a href={`${SITE.docsOrigin}/sdk-today`}>Developers</a>
     <A href="/enterprise">Enterprise</A>

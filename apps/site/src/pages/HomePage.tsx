@@ -7,6 +7,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { ProductFilm } from '../components/ProductFilm';
 import { SpaceStack } from '../components/SpaceStack';
 import { AmbientMargins } from '../components/AmbientMargins';
+import { HeroField } from '../components/HeroField';
 import { ModularStory } from '../components/ModularStory';
 import './HomePage.css';
 
@@ -26,6 +27,7 @@ const SERVICES: { icon: IconName; title: string; copy: string; hash: string }[] 
 export function HomePage(props: HomePageProps) {
   usePageMeta(() => ({ title: 'branespace: modular intelligence, unified experience.', description: HERO_COPY, path: '/' }));
   let home!: HTMLDivElement;
+  let hero!: HTMLElement;
   let contentColumn!: HTMLDivElement;
   const [category, setCategory] = createSignal<string>('');
   const selectedCategory = () => PLUGIN_CATEGORIES.find((item) => item.id === category());
@@ -36,9 +38,10 @@ export function HomePage(props: HomePageProps) {
   };
 
   return <div class="bs-home" ref={home}>
-    <AmbientMargins page={() => home} content={() => contentColumn} />
-    <section class="hero-section chapter" aria-labelledby="home-title">
-      <div class="hero-body page-width" ref={contentColumn}>
+    <AmbientMargins page={() => home} content={() => contentColumn} revealBelow={() => hero} />
+    <section class="hero-section chapter" aria-labelledby="home-title" ref={hero}>
+      <HeroField host={() => hero} />
+      <div class="hero-body hero-wide">
         <div class="home-hero">
           <div class="hero-copy">
             <h1 id="home-title"><span>Modular Intelligence.</span><span>Unified Experience.</span></h1>
@@ -49,13 +52,16 @@ export function HomePage(props: HomePageProps) {
             </div>
             <p class="hero-note"><A href="/get-started">Explore the source code <span aria-hidden="true">↗</span></A></p>
           </div>
-          <div class="hero-media"><ProductFilm videoUrl={props.heroVideoUrl || SITE.heroVideoUrl} posterUrl={props.heroPosterUrl || SITE.heroPosterUrl} captionsUrl={SITE.heroCaptionsUrl} /></div>
+          <div class="hero-media"><ProductFilm videoUrl={props.heroVideoUrl || SITE.heroVideoUrl} teaserUrl={SITE.heroTeaserUrl} posterUrl={props.heroPosterUrl || SITE.heroPosterUrl} captionsUrl={SITE.heroCaptionsUrl} duration={props.heroVideoUrl ? undefined : SITE.heroVideoDuration} /></div>
         </div>
         <div class="benefits" aria-label="The branespace promise">
           <For each={BENEFITS}>{(item) => <div class="benefit"><Icon name={item.icon} /><p><strong>{item.title}</strong><span>{item.copy}</span></p></div>}</For>
         </div>
       </div>
     </section>
+
+    {/* The hero uses the full width. Everything below returns to the page column, which this measures for the margins. */}
+    <div class="page-width margin-column" ref={contentColumn} aria-hidden="true" />
 
     <ModularStory />
 
@@ -76,7 +82,10 @@ export function HomePage(props: HomePageProps) {
         <div class="section-heading">
           <h2 id="applications-title">More than integrations.<br /><span>Complete applications.</span></h2>
           <p>A plugin can provide a new AI capability or a complete application. From productivity to creative software, the architecture leaves room for what comes next.</p>
-          <a class="text-link" href={`${SITE.registryOrigin}/plugins`}>Browse plugins <Icon name="arrow" /></a>
+          <div class="section-links">
+            <A class="text-link" href="/showcases">See live showcases <Icon name="arrow" /></A>
+            <a class="text-link" href={`${SITE.registryOrigin}/plugins`}>Browse plugins <Icon name="arrow" /></a>
+          </div>
         </div>
         <div class="category-grid">
           <For each={PLUGIN_CATEGORIES}>{(item) =>

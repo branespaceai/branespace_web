@@ -4,7 +4,7 @@ import { useMotionPreference } from './MotionPreference';
 import './AmbientMargins.css';
 
 /** The page's existing content column is the exclusion zone, not a new layout. */
-export function AmbientMargins(props: { page: () => HTMLElement; content: () => HTMLElement }) {
+export function AmbientMargins(props: { page: () => HTMLElement; content: () => HTMLElement; revealBelow?: () => HTMLElement }) {
   const preference = useMotionPreference();
   let left!: HTMLCanvasElement;
   let right!: HTMLCanvasElement;
@@ -13,6 +13,7 @@ export function AmbientMargins(props: { page: () => HTMLElement; content: () => 
     animator = createMarginAnimator({
       page: props.page(), content: props.content(), left, right,
       header: document.querySelector<HTMLElement>('.site-header'),
+      revealBelow: props.revealBelow?.(),
       motion: { paused: preference.paused(), reduced: preference.reduced() },
       onAvailabilityChange: preference.setAvailable,
     });

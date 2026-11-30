@@ -18,11 +18,15 @@ try {
   const hash = () => page.locator('.ambient-margin').evaluateAll(canvases => canvases.map(c => c.toDataURL()));
   // WebGL where the GPU is usable, otherwise the Canvas 2D fallback; never a mix of neither.
   assert.ok((await page.locator('.ambient-margin').evaluateAll(c => c.map(x => x.dataset.renderer))).every(kind => kind === 'webgl' || kind === 'canvas'));
-  const middle = await page.locator('.hero-body').screenshot();
+  // The margins start under the full-width hero, so the checks run one section down.
+  await page.locator('#principle').scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.querySelector('#principle').scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(200);
+  const middle = await page.locator('.principle-grid .section-copy').screenshot();
   const first = await hash();
   await page.waitForTimeout(350);
   assert.notDeepEqual(await hash(), first, 'Animation must actually change the canvases');
-  assert.deepEqual(await page.locator('.hero-body').screenshot(), middle, 'The central content must stay still');
+  assert.deepEqual(await page.locator('.principle-grid .section-copy').screenshot(), middle, 'The central content must stay still');
   await controls.click();
   assert.equal(await controls.getAttribute('aria-pressed'), 'true');
   const frozen = await hash();
@@ -49,7 +53,8 @@ try {
     await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
     await page.waitForTimeout(100);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    const bounds = await page.locator('.hero-body').boundingBox();
+    // The zero-height .margin-column carries the page column's edges; the hero itself is wider.
+    const bounds = await page.locator('.margin-column').evaluate(node => { const r = node.getBoundingClientRect(); return { x: r.left, width: r.width }; });
     const space = width >= 1080 && Math.min(bounds.x, width - bounds.x - bounds.width) >= 42;
     assert.equal(await controls.count(), space ? 1 : 0, `Control availability at ${width}`);
     const canvases = await page.locator('.ambient-margin').evaluateAll(nodes => nodes.map(c => ({

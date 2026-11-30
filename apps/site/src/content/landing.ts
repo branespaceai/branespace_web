@@ -25,7 +25,7 @@ export const SPACE_LABELS = [
 
 /** The "why" of branespace, in the founder's launch wording. One chapter per arrangement of the story stage;
  *  ids match src/lib/storyStage.ts. */
-export const STORY_HEADING = { lead: 'Welcome to', accent: 'modular intelligence.' } as const;
+export const STORY_HEADING = { lead: 'Why', accent: 'modular intelligence?' } as const;
 
 export const STORY_STEPS = [
   { id: 'worlds', title: 'Today’s software is fragmented.', copy: 'On one side, you have non-AI software, SaaS, business apps, and databases scattered across orgs and users. On the other side, you have the modern AI paradigm and its assistants. Attempts to adopt and unify these two worlds are often messy or painfully slow.' },

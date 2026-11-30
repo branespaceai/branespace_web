@@ -46,14 +46,15 @@ test('video frame remains early on mobile and drops its small decorative labels'
   assert.doesNotMatch(film, /coming soon|on its way|upcoming/i);
   assert.ok(film.includes('This is a visual concept, not recorded product footage.'));
 });
-test('only the margins animate, with one shared accessible motion preference', () => {
+test('decorative motion is drawn on canvases, with one shared accessible motion preference', () => {
   assert.doesNotMatch(css, /animation:\s*ambient-drift|data-in-view/);
   const preference = read('src/components/MotionPreference.tsx');
   assert.ok(preference.includes('createContext<MotionPreference>'));
   assert.ok(preference.includes("query.removeEventListener('change', update)"));
   assert.ok(preference.includes("document.removeEventListener('visibilitychange', visibility)"));
   assert.ok(preference.includes('<Show when={preference.available()}>'));
-  assert.ok(preference.includes('Pause margin animation'));
+  assert.ok(preference.includes('Pause animations') && preference.includes('Resume animations'));
+  assert.ok(!preference.includes('margin animation'), 'the control pauses the hero field as well as the margins');
   assert.ok(read('src/components/AppLayout.tsx').includes('<MotionProvider>'));
 });
 test('enterprise also removes its redundant small kickers without changing draft semantics', () => {

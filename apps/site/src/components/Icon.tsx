@@ -1,6 +1,6 @@
 import type { JSX } from 'solid-js';
 
-export type IconName = 'arrow' | 'external' | 'play' | 'close' | 'menu' | 'github' | 'cube' | 'memory' | 'bolt' | 'network' | 'orbit' | 'rings' | 'download' | 'check' | 'apple' | 'windows' | 'linux' | 'pause' | 'shield' | 'calendar' | 'blueprint' | 'user' | 'chevron' | 'chip' | 'spark' | 'chat' | 'file' | 'device' | 'sun' | 'moon' | 'monitor' | 'copy' | 'terminal' | 'cloud' | 'grid' | 'table' | 'mail' | 'plug' | 'tool';
+export type IconName = 'arrow' | 'external' | 'play' | 'close' | 'menu' | 'github' | 'cube' | 'memory' | 'bolt' | 'network' | 'orbit' | 'rings' | 'download' | 'check' | 'apple' | 'windows' | 'linux' | 'pause' | 'shield' | 'calendar' | 'blueprint' | 'user' | 'chevron' | 'chip' | 'spark' | 'chat' | 'file' | 'device' | 'sun' | 'moon' | 'monitor' | 'copy' | 'terminal' | 'cloud' | 'grid' | 'table' | 'mail' | 'plug' | 'tool' | 'expand' | 'swap';
 
 const paths: Record<IconName, () => JSX.Element> = {
   arrow: () => <><path d="M4 12h15M13 6l6 6-6 6" /></>,
@@ -42,6 +42,8 @@ const paths: Record<IconName, () => JSX.Element> = {
   plug: () => <path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0ZM12 17v4" />,
   tool: () => <path d="M14.5 4.2a4.6 4.6 0 0 0-4.3 6.2L4 16.6 7.4 20l6.2-6.2a4.6 4.6 0 0 0 6.2-4.3l-2.9 2.3-2.7-.7-.7-2.7Z" />,
   monitor: () => <><rect x="3" y="4.5" width="18" height="12" rx="1.5" /><path d="M8.5 20h7M12 16.5V20" /></>,
+  expand: () => <><path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6" /></>,
+  swap: () => <><path d="M7 7h11l-3-3M17 17H6l3 3" /></>,
 };
 
 export function Icon(props: { name: IconName; class?: string }) {

@@ -51,7 +51,7 @@ export function MotionProvider(props: { children?: JSX.Element }) {
 
 export function MotionControl(props: { compact?: boolean }) {
   const preference = useMotionPreference();
-  const label = () => preference.reduced() ? 'Reduced motion is enabled in your system settings' : preference.paused() ? 'Resume margin animation' : 'Pause margin animation';
+  const label = () => preference.reduced() ? 'Reduced motion is enabled in your system settings' : preference.paused() ? 'Resume animations' : 'Pause animations';
   return <Show when={preference.available()}><button
     type="button"
     class={props.compact ? 'icon-button motion-toggle' : 'motion-control'}
@@ -62,6 +62,6 @@ export function MotionControl(props: { compact?: boolean }) {
     onClick={preference.toggle}
   >
     <Icon name={preference.paused() ? 'play' : 'pause'} />
-    <span class={props.compact ? 'sr-only' : undefined}>{preference.reduced() ? 'Reduced motion' : preference.paused() ? 'Resume margin animation' : 'Pause margin animation'}</span>
+    <span class={props.compact ? 'sr-only' : undefined}>{preference.reduced() ? 'Reduced motion' : preference.paused() ? 'Resume animations' : 'Pause animations'}</span>
   </button></Show>;
 }

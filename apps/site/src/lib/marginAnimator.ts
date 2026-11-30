@@ -1,4 +1,4 @@
-import { backingSize, marginLayout, MARGIN_FIELD, type MarginLayout } from './marginGeometry';
+import { backingSize, marginLayout, marginReveal, MARGIN_FIELD, type MarginLayout, type MarginReveal } from './marginGeometry';
 import {
   BRANE, PLUCK, braneAnchors, braneView, createTrace, pointerCrosses, stringAngle, stringEnd, traceString,
   type Anchor, type BraneSide, type BraneView, type StringEnd, type StringTrace,
@@ -14,6 +14,8 @@ export interface MarginAnimatorOptions {
   left: HTMLCanvasElement;
   right: HTMLCanvasElement;
   header?: HTMLElement | null;
+  /** A full-width section at the top of the page. The scene stays out of it and fades in underneath. */
+  revealBelow?: HTMLElement | null;
   motion: MarginMotion;
   onAvailabilityChange: (available: boolean) => void;
 }
@@ -43,7 +45,7 @@ function createRenderer(canvas: HTMLCanvasElement, side: BraneSide, events: Rend
 
 /** Bounded scene lifetime. No timer, full-page pointer listener, or canvas behind content. */
 export function createMarginAnimator(options: MarginAnimatorOptions): MarginAnimator {
-  const { page, content, left, right, header, onAvailabilityChange } = options;
+  const { page, content, left, right, header, revealBelow, onAvailabilityChange } = options;
   let suspended = false, painted = false;
   const events: RendererEvents = {
     lost() { suspended = true; stop(); measure(); },
@@ -61,6 +63,7 @@ export function createMarginAnimator(options: MarginAnimatorOptions): MarginAnim
   let lastDraw: number | null = null, seconds = 0, reportedAvailability: boolean | undefined;
   let viewportWidth = 0, waistX = 0;
   let layout: MarginLayout = { top: 0, height: 0, left: 0, right: 0, strength: 0, available: false };
+  let reveal: MarginReveal = { cut: 0, fade: 0, shown: 0 };
   const plucks = new Float64Array(BRANE.strings);
 
   function gutter(side: BraneSide, canvas: HTMLCanvasElement, renderer: MarginRenderer): Gutter {
@@ -86,7 +89,9 @@ export function createMarginAnimator(options: MarginAnimatorOptions): MarginAnim
   const gutters = [leftGutter, rightGutter];
   const framesPerSecond = gutters.some(g => g.renderer.kind === 'canvas') ? MARGIN_FIELD.fallbackFramesPerSecond : MARGIN_FIELD.framesPerSecond;
 
-  function visible() { return !suspended && layout.available && layout.height >= MARGIN_FIELD.minimumHeight && !document.hidden; }
+  function visible() {
+    return !suspended && layout.available && layout.height >= MARGIN_FIELD.minimumHeight && reveal.shown >= MARGIN_FIELD.minimumReveal && !document.hidden;
+  }
   function canAnimate() { return !disposed && visible() && !motion.paused && !motion.reduced; }
   function stop() {
     if (drawingFrame) cancelAnimationFrame(drawingFrame);
@@ -162,8 +167,13 @@ export function createMarginAnimator(options: MarginAnimatorOptions): MarginAnim
       headerBottom: header?.getBoundingClientRect().bottom || 0, pageTop: pageBounds.top, pageBottom: pageBounds.bottom,
     });
     const available = !suspended && layout.available && layout.height >= MARGIN_FIELD.minimumHeight;
+    const oldReveal = reveal;
+    reveal = revealBelow
+      ? marginReveal(layout.top, layout.height, revealBelow.getBoundingClientRect().bottom)
+      : { cut: 0, fade: 0, shown: layout.height };
+    const revealed = reveal.shown >= MARGIN_FIELD.minimumReveal;
     const sizeChanged = old.left !== layout.left || old.right !== layout.right || old.height !== layout.height;
-    if (sizeChanged || old.top !== layout.top || !available) clearPointers();
+    if (sizeChanged || old.top !== layout.top || !available || reveal.cut > 0) clearPointers();
     let backingChanged = false;
     for (const { canvas, side } of gutters) {
       canvas.hidden = !available;
@@ -177,9 +187,19 @@ export function createMarginAnimator(options: MarginAnimatorOptions): MarginAnim
       const backing = backingSize(width, layout.height, window.devicePixelRatio || 1);
       if (canvas.width !== backing.width) { canvas.width = backing.width; backingChanged = true; }
       if (canvas.height !== backing.height) { canvas.height = backing.height; backingChanged = true; }
+      if (oldReveal.cut !== reveal.cut || oldReveal.fade !== reveal.fade || oldReveal.shown !== reveal.shown || sizeChanged) {
+        // While the top section is on screen the canvas is only partly shown and never takes the pointer,
+        // so nothing in that section is covered or blocked.
+        const mask = reveal.cut > 0 ? `linear-gradient(to bottom, transparent ${reveal.cut}px, #000 ${reveal.cut + reveal.fade}px)` : '';
+        canvas.style.setProperty('-webkit-mask-image', mask); canvas.style.maskImage = mask;
+        canvas.style.pointerEvents = reveal.cut > 0 ? 'none' : '';
+        canvas.style.visibility = revealed ? '' : 'hidden';
+      }
     }
     if (sizeChanged || backingChanged || !available) painted = false;
-    if (reportedAvailability !== available) { reportedAvailability = available; onAvailabilityChange(available); }
+    // The pause control follows whether the margins exist on this page, not whether they are showing right now.
+    const offered = available || (!suspended && layout.available && Boolean(revealBelow));
+    if (reportedAvailability !== offered) { reportedAvailability = offered; onAvailabilityChange(offered); }
     if (!painted) paint();
     reconcile();
   }
@@ -199,7 +219,7 @@ export function createMarginAnimator(options: MarginAnimatorOptions): MarginAnim
     canvas.addEventListener('pointercancel', leave);
   }
   const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(scheduleMeasure);
-  resize?.observe(page); resize?.observe(content); if (header) resize?.observe(header);
+  resize?.observe(page); resize?.observe(content); if (header) resize?.observe(header); if (revealBelow) resize?.observe(revealBelow);
   window.addEventListener('resize', scheduleMeasure, { passive: true });
   window.addEventListener('scroll', scheduleMeasure, { passive: true });
   window.addEventListener('blur', clearPointers);
