@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute, join, resolve } from 'node:path';
 import { linuxApplicationPackage, linuxInstallerPlan, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
-import { macosPlan } from '../../apps/site/scripts/prepare-macos-release.mjs';
+import { macosImage, macosPlan } from '../../apps/site/scripts/prepare-macos-release.mjs';
 import { windowsPlan } from '../../apps/site/scripts/prepare-windows-release.mjs';
 import { prepareIndex } from '../../apps/site/scripts/prepare-update-index.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
@@ -38,6 +38,35 @@ function installerDistributions(script, owner) {
 
 async function platformPlan(row, version, revision) {
   const origin = 'https://branespace.ai';
+  if (row.platform === 'macos' && row.owner !== undefined) {
+    const owner = row.owner;
+    if (!['direct', 'homebrew'].includes(owner)) throw Error('invalid_macos_installation_owner');
+    fields(row, 'advisory,image,imageUrl,' + (owner === 'direct' ? 'installer,' : '') + 'notarization,owner,package,platform,teamId');
+    const [report, packaged, distribution] = await Promise.all([record(row.notarization), record(row.package),
+      readPrivateControl(source(row.advisory.distribution))]);
+    const actual = JSON.parse(distribution);
+    const payload = macosImage(report, source(row.image), row.imageUrl, 'production', owner);
+    const release = packaged.release, helper = packaged.package_helper;
+    if (packaged.schema !== 'branespace.macos_package_preparation.v1' || packaged.notarization !== 'not_submitted' ||
+        packaged.release_qualified !== false || packaged.publication_eligible !== false ||
+        packaged.installation_owner !== owner || actual.installation_owner !== owner ||
+        packaged.distribution_sha256 !== createHash('sha256').update(distribution).digest('hex') ||
+        packaged.signing?.team_id !== row.teamId || report.team_id !== row.teamId ||
+        packaged.image_sha256 !== report.submitted_image.sha256 || packaged.image_size !== report.submitted_image.size ||
+        !helper || !/^[0-9a-f]{64}$/.test(helper.sha256) || !Number.isSafeInteger(helper.size) || helper.size < 1 ||
+        helper.size > 16 * 1024 ** 2 || !Number.isInteger(helper.mode) || !(helper.mode & 0o100) || (helper.mode & 0o022) ||
+        release?.version !== version || release.bundle_build !== Number(revision) ||
+        release.architecture !== actual.architecture || release.compatibility_sha256 !== actual.compatibility_sha256 ||
+        payload.path !== `/downloads/${version}/macos-${release.os_version}/${release.architecture}/${revision}/` +
+          (owner === 'homebrew' ? 'homebrew/Branespace.dmg' : 'Branespace.dmg')) throw Error('macos_signed_distribution_differs');
+    const result = owner === 'homebrew' ? { files: [payload] } :
+      macosPlan(report, await readPrivateControl(source(row.installer)),
+        { image: source(row.image), installer: row.installer, 'image-url': row.imageUrl }, 'production');
+    const scopedOffer = { path: '/downloads/updates/v1/stable/macos/' + release.architecture + '.json', version,
+      revision: Number(revision), owner, compatibility: release.compatibility_sha256,
+      payload: { path: payload.path, sha256: 'sha256:' + payload.sha256, bytes: payload.size } };
+    return { ...result, scopedOffer, advisory: { inputs: row.advisory, mac: { owner, path: payload.path } } };
+  }
   const installer = source(row.installer);
   const script = await readPrivateControl(installer);
   if (row.platform === 'macos') {
@@ -82,22 +111,28 @@ async function platformPlan(row, version, revision) {
   throw Error('unsupported_native_platform');
 }
 
-async function verifiedAdvisory({ inputs, report }, revision, nativeMap, base) {
+async function verifiedAdvisory({ inputs, report, mac }, revision, nativeMap, base, groups) {
   fields(inputs, inputs.previous === undefined ? 'compatibility,distribution,index,lock' : 'compatibility,distribution,index,lock,previous');
   const [compatibility, lock, distribution, index, previous] = await Promise.all([
     ...[inputs.compatibility, inputs.lock, inputs.distribution, inputs.index].map(path => readPrivateControl(source(path))),
     inputs.previous === undefined ? undefined : readPrivateControl(source(inputs.previous)),
   ]);
-  const offer = prepareIndex(compatibility, lock, nativeMap, { track: 'stable', revision }, previous,
-    JSON.stringify(report), distribution);
+  const options = { track: 'stable', revision, ...(mac ? { image: mac.path, 'macos-owner': mac.owner } : {}) };
+  const build = preceding => prepareIndex(compatibility, lock, nativeMap, options, preceding, JSON.stringify(report), distribution);
+  const offer = build(previous);
   const prior = base.get(offer.path);
   if (previous === undefined ? prior !== undefined : !prior || Buffer.byteLength(previous) !== prior.size ||
       createHash('sha256').update(previous).digest('hex') !== prior.sha256) throw Error('prior_advisory_differs_from_active_map');
-  if (offer.text !== index) throw Error('advisory_differs_from_protected_native_inputs');
-  return { file: source(inputs.index), path: offer.path, sha256: offer.sha256, size: offer.size };
+  const group = groups.get(offer.path);
+  if (group && (!mac || group.previous !== previous || group.index !== index ||
+      group.file !== source(inputs.index) || group.owners.has(mac.owner))) throw Error('duplicate_native_advisory_coordinate');
+  const combined = group ? build(group.offer.text) : offer;
+  const owners = group?.owners ?? new Set();
+  owners.add(mac?.owner);
+  groups.set(offer.path, { file: source(inputs.index), index, previous, offer: combined, owners });
 }
 
-export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion":1,"files":[]}') {
+export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion":1,"files":[]}', { payloadsOnly = false } = {}) {
   const doc = JSON.parse(raw);
   fields(doc, 'platforms,schemaVersion');
   if (doc.schemaVersion !== 1 || !Array.isArray(doc.platforms) || !doc.platforms.length || doc.platforms.length > 16) {
@@ -112,9 +147,11 @@ export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion"
     const plan = await platformPlan(row, version, revision);
     if (plan.advisory) advisories.push(plan.advisory);
     if (plan.scopedOffer) {
-      const prior = scopedOffers.get(plan.scopedOffer.path);
+      const offers = scopedOffers.get(plan.scopedOffer.path) ?? [];
+      const prior = offers.find(item => item.owner === plan.scopedOffer.owner);
       if (prior && JSON.stringify(prior) !== JSON.stringify(plan.scopedOffer)) throw Error('native_sources_disagree_on_scoped_offer');
-      scopedOffers.set(plan.scopedOffer.path, plan.scopedOffer);
+      if (!prior) offers.push(plan.scopedOffer);
+      scopedOffers.set(plan.scopedOffer.path, offers);
     }
     if (plan.linux) {
       const { arch, required, observed } = plan.linux;
@@ -140,13 +177,15 @@ export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion"
     }
   }
   const plan = { schemaVersion: 1, channel: 'production', files: [...files.values()] };
-  if (advisories.length) {
+  if (advisories.length && !payloadsOnly) {
     const nativeMap = productionPublicationPlan(JSON.stringify(plan), base).candidateText;
     const current = parseDownloadManifest(base, 'production');
-    for (const advisory of advisories) {
-      const file = await verifiedAdvisory(advisory, revision, nativeMap, current);
-      if (files.has(file.path)) throw Error('duplicate_native_advisory_coordinate');
-      files.set(file.path, file);
+    const groups = new Map();
+    for (const advisory of advisories) await verifiedAdvisory(advisory, revision, nativeMap, current, groups);
+    for (const { file, index, offer } of groups.values()) {
+      if (offer.text !== index) throw Error('advisory_differs_from_protected_native_inputs');
+      if (files.has(offer.path)) throw Error('duplicate_native_advisory_coordinate');
+      files.set(offer.path, { file, path: offer.path, sha256: offer.sha256, size: offer.size });
     }
     plan.files = [...files.values()];
   }

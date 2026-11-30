@@ -15,7 +15,7 @@ const facts = value => value && Object.keys(value).sort().join() === 'sha256,siz
   Number.isSafeInteger(value.size) && value.size > 0 && value.size <= 2 * 1024 ** 3;
 
 /** These are preparation facts, not cryptographic proof of Apple acceptance. */
-export function macosPlan(report, script, { image, installer, 'image-url': imageUrl }, channel = 'staging') {
+export function macosImage(report, image, imageUrl, channel, owner) {
   const production = channel === 'production';
   if (!production && channel !== 'staging') throw stop('unknown_download_channel');
   if (!report || report.state !== 'stapled_verified' || report.status !== 'Accepted' ||
@@ -24,22 +24,32 @@ export function macosPlan(report, script, { image, installer, 'image-url': image
       typeof report.team_id !== 'string' || !/^[A-Z0-9]{10}$/.test(report.team_id) ||
       !Number.isSafeInteger(report.issue_count) || report.issue_count < 0 ||
       !facts(report.image) || !facts(report.submitted_image) ||
-      report.submitted_image_sha256 !== report.submitted_image.sha256 || typeof script !== 'string') {
+      report.submitted_image_sha256 !== report.submitted_image.sha256) {
     throw stop('unsupported_macos_preparation_record');
   }
   const url = new URL(imageUrl);
   if (url.origin !== (production ? 'https://branespace.ai' : ORIGIN) || url.href !== imageUrl || url.search || url.hash ||
-      url.username || url.password || !url.pathname.endsWith('/Branespace.dmg')) {
+      url.username || url.password || !url.pathname.endsWith('/Branespace.dmg') ||
+      !['direct', 'homebrew'].includes(owner) || url.pathname.includes('/homebrew/') !== (owner === 'homebrew')) {
     throw stop('explicit_staging_image_url_required');
   }
-  const scriptPath = url.pathname.slice(0, -'Branespace.dmg'.length) + 'install.sh';
+  const file = { path: url.pathname, file: image, ...report.image };
+  const mapped = { schemaVersion: 1, channel, files: [file] };
+  (production ? productionPublicationPlan : publicationPlan)(JSON.stringify(mapped), JSON.stringify({ schemaVersion: 1, files: [] }));
+  return file;
+}
+
+export function macosPlan(report, script, { image, installer, 'image-url': imageUrl }, channel = 'staging') {
+  if (typeof script !== 'string') throw stop('unsupported_macos_preparation_record');
+  const selected = macosImage(report, image, imageUrl, channel, 'direct');
+  const scriptPath = selected.path.slice(0, -'Branespace.dmg'.length) + 'install.sh';
   const plan = { schemaVersion: 1, channel, files: [
-    { path: url.pathname, file: image, ...report.image },
+    selected,
     { path: scriptPath, file: installer, sha256: sha(script), size: Buffer.byteLength(script, 'utf8') },
   ] };
   // The Site handler owns URL/version admission; this tool cannot widen its grammar.
-  (production ? productionPublicationPlan : publicationPlan)(JSON.stringify(plan), JSON.stringify({ schemaVersion: 1, files: [] }));
-  const parts = url.pathname.split('/');
+  (channel === 'production' ? productionPublicationPlan : publicationPlan)(JSON.stringify(plan), JSON.stringify({ schemaVersion: 1, files: [] }));
+  const parts = selected.path.split('/');
   const pins = { RELEASE_VERSION: parts[2], OS_VERSION: parts[3].slice('macos-'.length),
     ARCHITECTURE: parts[4], BUNDLE_BUILD: parts[5], IMAGE_SHA256: report.image.sha256,
     IMAGE_SIZE: String(report.image.size), IMAGE_URL: imageUrl, TEAM_ID: report.team_id };

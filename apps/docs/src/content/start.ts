@@ -177,7 +177,7 @@ export const sourceInstallation: DocPage = {
       type: 'table',
       columns: ['Manager', 'Command', 'Source'],
       rows: [
-        ['Homebrew', 'brew install --cask branespace', 'The cask tap identified on the release.'],
+        ['Homebrew', 'brew install --cask branespaceai/tap/branespace', 'Use Homebrew 7.0.10 or later when the release lists the project tap. To update, run brew upgrade --cask branespaceai/tap/branespace.'],
         ['Chocolatey', 'choco install branespace', 'The Chocolatey source identified on the release.'],
         ['APT', 'sudo apt install branespace', 'The signed Debian repository configured by the Linux installer.'],
         ['DNF', 'sudo dnf install branespace', 'The signed RPM repository configured by the Linux installer.'],

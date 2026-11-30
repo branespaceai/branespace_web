@@ -45,9 +45,9 @@ function selectedRelease(raw, expected) {
   return value;
 }
 
-async function candidate(sources, base, installRelease) {
+async function candidate(sources, base, installRelease, payloadsOnly = false) {
   requireFact(typeof installRelease === 'string' && stable.test(installRelease), 'select_a_stable_release');
-  const native = await nativeReleaseInputs(sources, installRelease, base);
+  const native = await nativeReleaseInputs(sources, installRelease, base, { payloadsOnly });
   const plan = JSON.stringify(native.plan);
   const prepared = productionPublicationPlan(plan, base);
   return { plan, prepared, scopedOffers: native.scopedOffers, selection: { schemaVersion: 1, installRelease,
@@ -56,13 +56,14 @@ async function candidate(sources, base, installRelease) {
 
 export async function previewQualifiedFiles(options) {
   const [rawSources, base] = await Promise.all([options.sources, options.base].map(readPrivateControl));
-  const item = await candidate(rawSources, base, options['install-release']);
+  const payloadsOnly = options['preview-payloads'] === true;
+  const item = await candidate(rawSources, base, options['install-release'], payloadsOnly);
   const workspace = resolve(options.workspace);
   await ownedDirectory(dirname(workspace));
   await mkdir(workspace, { mode: 0o700 });
   await syncDirectory(dirname(workspace));
   await writeNew(join(workspace, 'APPLICATION_DOWNLOADS.json'), item.prepared.candidateText);
-  await writeNew(join(workspace, 'selection.json'), JSON.stringify(item.selection) + '\n');
+  if (!payloadsOnly) await writeNew(join(workspace, 'selection.json'), JSON.stringify(item.selection) + '\n');
   return { paths: item.prepared.candidate.files.length, uploaded: false, deployed: false };
 }
 
@@ -99,8 +100,7 @@ async function verifiedReadbacks(prepared, client, scopedOffers) {
         const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
         for (const index of indexes) {
           parseUpdateIndex(raw, index.path, 'production', map);
-          const expected = scopedOffers.get(index.path);
-          if (expected) requireFact(JSON.parse(raw).releases.some(entry =>
+          for (const expected of scopedOffers.get(index.path) ?? []) requireFact(JSON.parse(raw).releases.some(entry =>
             entry.version === expected.version && entry.revision === expected.revision && entry.installation_owner === expected.owner &&
             entry.compatibility_sha256 === expected.compatibility && entry.delivery.path === expected.payload.path &&
             entry.delivery.sha256 === expected.payload.sha256 && entry.delivery.bytes === expected.payload.bytes),
@@ -162,9 +162,10 @@ export async function storeQualifiedFiles(options, suppliedClient) {
 async function main() {
   const entries = ['sources', 'base', 'selection', 'selection-sha256', 'workspace', 'credentials', 'inspect', 'install-release'];
   const { values } = parseArgs({ options: { ...Object.fromEntries(entries.map(key => [key, { type: 'string' }])),
-    preview: { type: 'boolean' } } });
-  if (values.preview) {
-    requireFact(Object.keys(values).sort().join() === 'base,install-release,preview,sources,workspace', 'require_preview_inputs');
+    preview: { type: 'boolean' }, 'preview-payloads': { type: 'boolean' } } });
+  if (values.preview || values['preview-payloads']) {
+    const mode = values.preview ? 'preview' : 'preview-payloads';
+    requireFact(Object.keys(values).sort().join() === 'base,install-release,' + mode + ',sources,workspace', 'require_preview_inputs');
     console.log(JSON.stringify(await previewQualifiedFiles(values)));
   } else if (values.inspect) {
     requireFact(Object.keys(values).sort().join() === 'credentials,inspect', 'require_only_receipt_and_credentials');

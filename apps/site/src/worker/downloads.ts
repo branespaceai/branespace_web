@@ -22,7 +22,7 @@ export interface DownloadEnvironment {
 
 const VERSION = '[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(?:(?:a|b|rc)[1-9][0-9]{0,3})?';
 const OS_VERSION = '[0-9]{1,3}\\.[0-9]{1,3}(?:\\.[0-9]{1,3})?';
-const RELEASE_PATH = new RegExp(`^/downloads/${VERSION}/macos-${OS_VERSION}/(?:arm64|x86_64)/[1-9][0-9]{0,3}/(?:Branespace\\.dmg|install\\.sh)$`);
+const RELEASE_PATH = new RegExp(`^/downloads/${VERSION}/macos-${OS_VERSION}/(?:arm64|x86_64)/[1-9][0-9]{0,3}/(?:(?:homebrew/)?Branespace\\.dmg|install\\.sh)$`);
 const DIGEST = '[a-f0-9]{64}';
 const APT_DISTRIBUTION = '(?:ubuntu/(?:24\\.04|26\\.04)|debian/13)';
 const knownAptDistribution = new RegExp('^' + APT_DISTRIBUTION + '$');
@@ -163,6 +163,12 @@ export function parseDownloadManifest(raw: string | undefined, channel: string |
     }
     files.set(file.path, { ...file, ...delivery });
   }
+  for (const file of files.values()) {
+    if (file.path.endsWith('/homebrew/Branespace.dmg') &&
+        files.get(file.path.replace('/homebrew/Branespace.dmg', '/Branespace.dmg'))?.sha256 === file.sha256) {
+      throw new Error('Direct and Homebrew images must have distinct signed ownership.');
+    }
+  }
   return files;
 }
 
@@ -254,7 +260,7 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
         typeof entry.installation_owner !== 'string' || (route.owner !== undefined && entry.installation_owner !== route.owner) ||
         (route.platform === 'linux' ? !['apt', 'dnf'].includes(entry.installation_owner) :
           route.platform === 'windows' ? !['direct', 'chocolatey'].includes(entry.installation_owner) :
-            entry.installation_owner !== 'direct') ||
+            !['direct', 'homebrew'].includes(entry.installation_owner)) ||
         (entry.installation_owner === 'direct' && entry.package_version !== null)) throw new Error('Invalid native update.');
     if (route.platform === 'linux') {
       const nativeVersion = entry.version.replace(/(a|b|rc)([1-9][0-9]{0,3})$/, '~$1$2');
@@ -269,11 +275,12 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
     const delivery = fields(entry.delivery, 'bytes,path,sha256');
     if (typeof delivery.path !== 'string') throw new Error('Missing update payload path.');
     if (route.platform === 'macos') {
-      const parts = delivery.path.split('/');
-      if (!RELEASE_PATH.test(delivery.path) || parts[2] !== entry.version || parts[4] !== route.arch ||
-          parts[5] !== String(entry.revision) || parts[6] !== 'Branespace.dmg') throw new Error('Wrong update image coordinate.');
-      // Use the supported minimum, not the build machine's observed patch.
-      if (parts[3] !== `macos-${minimum}`) throw new Error('Image OS label differs from support minimum.');
+      const managed = entry.installation_owner === 'homebrew';
+      const expected = `/downloads/${entry.version}/macos-${minimum}/${route.arch}/${entry.revision}/` +
+        (managed ? 'homebrew/Branespace.dmg' : 'Branespace.dmg');
+      if (delivery.path !== expected || (managed && entry.package_version !== `${entry.version},${entry.revision}`)) {
+        throw new Error('Wrong macOS installation owner, cask build or image coordinate.');
+      }
     } else if (route.platform === 'linux') {
       const manager = String(entry.installation_owner), format = manager === 'apt' ? 'deb' : 'rpm';
       const scope = route.distribution ? route.distribution + '/' : '';

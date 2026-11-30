@@ -18,7 +18,8 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
   const architecture = os?.name === 'linux' && os.architecture === 'aarch64' ? 'arm64' : os?.architecture;
   const channel = productionDistributorText === undefined ? 'staging' : 'production';
   const nativeDesktop = channel === 'production' && lock.schema_id === 'branespace.desktop_release_inputs.v1' &&
-    lock.release?.product === 'branespace' && lock.observed_host?.operating_system === 'linux' &&
+    lock.release?.product === 'branespace' && ['linux', 'macos'].includes(os?.name) &&
+    lock.observed_host?.operating_system === os.name &&
     lock.observed_host.architecture === architecture;
   if (record.schema_id !== 'branespace.web_shell_compatibility.v2' || record.schema_version !== 2 ||
       (!nativeDesktop && lock.schema_id !== 'branespace.release_compatibility_lock.v1') || lock.schema_version !== 1 ||
@@ -28,7 +29,7 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
       architecture !== profile?.architecture || !['stable', 'preview'].includes(options.track) ||
       !/^[1-9][0-9]{0,3}$/.test(options.revision)) throw stop('release_records_differ');
   const version = lock.release?.version, revision = Number(options.revision);
-  if (channel === 'production' && (os.name !== 'linux' || options.track !== 'stable')) throw stop('protected_native_linux_production_update_required');
+  if (channel === 'production' && (!['macos', 'linux'].includes(os.name) || options.track !== 'stable')) throw stop('protected_native_production_update_required');
   const downloads = parseDownloadManifest(mapText, channel);
   const windowsOwner = options['windows-owner'] ?? 'direct';
   if (!['direct', 'chocolatey'].includes(windowsOwner) ||
@@ -36,6 +37,13 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
   const prefix = `/downloads/windows/staging/${version}/x86_64/${revision}/` +
     (windowsOwner === 'chocolatey' ? 'chocolatey/' : '');
   let expectedPath, linuxDistribution, installationOwner = 'direct', packageVersion = null;
+  if (options['macos-owner'] !== undefined && (os.name !== 'macos' || !['direct','homebrew'].includes(options['macos-owner']))) {
+    throw stop('invalid_macos_installation_owner');
+  }
+  if (os.name === 'macos') {
+    installationOwner = options['macos-owner'] ?? 'direct';
+    if (installationOwner === 'homebrew') packageVersion = `${version},${revision}`;
+  }
   if (os.name === 'windows') {
     installationOwner = windowsOwner;
     if (windowsOwner === 'chocolatey') packageVersion = chocolateyPackageVersion(version, revision);
@@ -54,20 +62,21 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
     expectedPath = linuxApplicationPackage(report, plan.files).path;
     installationOwner = report.package_format === 'deb' ? 'apt' : 'dnf';
     packageVersion = installationOwner === 'apt' ? labels.deb_version : `${labels.rpm_version}-${labels.rpm_release}`;
-    if (channel === 'production') {
-      linuxDistribution = report.apt_distribution ?? report.dnf_distribution;
-      const supplied = JSON.parse(productionDistributorText);
-      const expected = { schema: 'branespace.application_distribution.v1', origin: 'https://branespace.ai',
-        channel, track: options.track, platform: 'linux', architecture, installation_owner: installationOwner,
-        version, revision, compatibility_sha256: 'sha256:' + sha(recordText),
-        ...(linuxDistribution === undefined ? {} : { linux_distribution: linuxDistribution }) };
-      if (!supplied || Object.keys(supplied).sort().join() !== Object.keys(expected).sort().join() ||
-          Object.entries(expected).some(([key, value]) => supplied[key] !== value)) throw stop('protected_application_distribution_differs');
-    }
+    if (channel === 'production') linuxDistribution = report.apt_distribution ?? report.dnf_distribution;
   } else {
     if (options['linux-repository'] !== undefined) throw stop('exact_release_payload_mapping_required');
     expectedPath = os.name === 'windows' ? prefix + (packageVersion ? `branespace.${packageVersion}.nupkg` : 'payload.json') :
-      `/downloads/${version}/macos-${profile.operating_system?.versions?.minimum}/${architecture}/${revision}/Branespace.dmg`;
+      `/downloads/${version}/macos-${profile.operating_system?.versions?.minimum}/${architecture}/${revision}/` +
+        (installationOwner === 'homebrew' ? 'homebrew/Branespace.dmg' : 'Branespace.dmg');
+  }
+  if (channel === 'production') {
+    const supplied = JSON.parse(productionDistributorText);
+    const expected = { schema: 'branespace.application_distribution.v1', origin: 'https://branespace.ai',
+      channel, track: options.track, platform: os.name, architecture, installation_owner: installationOwner,
+      version, revision, compatibility_sha256: 'sha256:' + sha(recordText),
+      ...(linuxDistribution === undefined ? {} : { linux_distribution: linuxDistribution }) };
+    if (!supplied || Object.keys(supplied).sort().join() !== Object.keys(expected).sort().join() ||
+        Object.entries(expected).some(([key, value]) => supplied[key] !== value)) throw stop('protected_application_distribution_differs');
   }
   const image = downloads.get(expectedPath);
   if (!image || (os.name === 'macos' && (options.image !== expectedPath || nativeText !== undefined)) ||
@@ -137,7 +146,7 @@ export async function prepareUpdateIndex(options) {
 
 async function main() {
   const { values } = parseArgs({ options: Object.fromEntries(
-    ['compatibility', 'lock', 'map', 'image', 'windows-manifest', 'windows-owner', 'linux-repository', 'production-distribution', 'track', 'revision', 'workspace', 'previous'].map(key => [key, { type: 'string' }])) });
+    ['compatibility', 'lock', 'map', 'image', 'macos-owner', 'windows-manifest', 'windows-owner', 'linux-repository', 'production-distribution', 'track', 'revision', 'workspace', 'previous'].map(key => [key, { type: 'string' }])) });
   if (['compatibility', 'lock', 'map', 'track', 'revision', 'workspace'].some(key => !values[key]) ||
       [values.image, values['windows-manifest'], values['linux-repository']].filter(Boolean).length !== 1) {
     throw stop('explicit_release_inputs_required');

@@ -12,7 +12,7 @@ Provide `$SOURCES` as a JSON object with `schemaVersion: 1` and a `platforms` ar
 
 | Platform | Required fields besides `platform` |
 | --- | --- |
-| `macos` | `notarization` (the final post-staple result from Core), `image` (the final DMG), `installer` (the exact versioned shell script), `imageUrl` (the exact production DMG URL), `teamId` (the independently selected Apple Team ID) |
+| `macos` | `owner` (`direct` or `homebrew`), `notarization` (Core’s post-staple result), `package` (Core’s sealed package.json), `image` (the stapled DMG), `imageUrl`, `teamId` (the independently selected Apple Team ID), and `advisory` (described below). The direct row also requires its versioned `installer` script. A historical row containing only `notarization`, `image`, `installer`, `imageUrl` and `teamId` can still supply its original direct download. |
 | `linux` | `repository` (Core's signed production repository.json), `public` (its public data directory), `installer`, `fingerprint` (independently selected uppercase OpenPGP fingerprint). Supply the prepared APT and DNF rows for the architectures actually qualified. |
 | `windows` | `verification` (the native full-payload verification observation), `payload` (directory containing payload.json, payload.cat, application.zip and BranespaceInstaller.exe), `installer` (the released install.ps1), `signerSha256` (array of independently selected Authenticode certificate SHA-256 pins) |
 
@@ -30,6 +30,27 @@ node tools/production/application-files.mjs --preview --sources "$SOURCES" \
 ```
 
 The preview writes `APPLICATION_DOWNLOADS.json` and `selection.json`.
+
+### Prepare the macOS downloads and Homebrew tap
+
+Prepare and sign one app per installation owner with Core’s app builder, using `--installation-owner direct` or `--installation-owner homebrew`. Keep each sealed app, its package.json, and its independent Apple submission, acceptance and stapling results together. The package records the exact protected distribution bytes and signed native helper. The Apple result connects the submitted DMG digest to the final stapled DMG digest. An earlier direct package can supply the historical direct download. A new owner-specific offer requires a package record that identifies the signed owner.
+
+Both owners share `/downloads/<version>/macos-<minimum>/<arch>/<revision>/`. Place the direct image at `Branespace.dmg` and the Homebrew image at `homebrew/Branespace.dmg`. For each source row, use the protected `distribution.json`, `release/shell-compatibility.json` and `release/compatibility-lock.json` from its own signed app for `advisory.distribution`, `advisory.compatibility` and `advisory.lock`. Set both `advisory.index` paths to the same final index file in an owner-private directory. If the index is already live, set both `advisory.previous` paths to its exact active bytes.
+
+Use `--preview-payloads` with the same options as `--preview` to obtain the offline download map before the index exists. Run the following command for each owner in the order of the source rows.
+
+```bash
+node apps/site/scripts/prepare-update-index.mjs --map "$PAYLOAD_PREVIEW/APPLICATION_DOWNLOADS.json" \
+  --image "$OWNER_IMAGE_PATH" --macos-owner "$OWNER" --compatibility "$OWNER_COMPATIBILITY" \
+  --lock "$OWNER_LOCK" --production-distribution "$OWNER_DISTRIBUTION" \
+  --track stable --revision "$REVISION" --workspace "$OWNER_INDEX_WORKSPACE"
+```
+
+For the first owner, include `--previous "$ACTIVE_INDEX"` when the coordinate is already live. For the second owner, pass the first owner’s `index.json` as `--previous`. Use the resulting index as the common `advisory.index` and run the normal `--preview`. The publisher verifies the combined offers against both sealed distributions and the active index before admitting the release selection.
+
+For the project tap, render `Casks/branespace.rb` with Core’s `tools/web_shell/delivery/macos_installer.py`. Supply the Homebrew app’s `--release`, `--expected-compatibility-sha256`, `--bundle-build`, `--team-id`, `--homebrew-cask`, signed `--package-helper`, `--package-record`, `--distribution`, `--notarization-result`, final `--image`, exact production `--image-url` and a fresh `--output` path. Review the rendered cask and confirm its version has the form `0.1.0,1`, which lets Homebrew distinguish new bundle revisions.
+
+Once HTTPS GET and HEAD return the approved image and the native install, update and uninstall checks pass, publish the reviewed recipe to the project-operated `branespaceai/homebrew-tap` during the approved package-manager release step. Homebrew 7.0.10 or later can then run `brew install --cask branespaceai/tap/branespace` and `brew upgrade --cask branespaceai/tap/branespace`. A submission to the central Homebrew cask collection has its own acceptance process. [Homebrew taps](https://docs.brew.sh/Taps) · [Homebrew cask acceptance](https://docs.brew.sh/Acceptable-Casks)
 
 ### Prepare a native Linux update offer
 

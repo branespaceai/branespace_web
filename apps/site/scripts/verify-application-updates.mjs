@@ -14,7 +14,7 @@ import { prepareIndex, prepareUpdateIndex } from './prepare-update-index.mjs';
 process.env.WRANGLER_SEND_METRICS = 'false';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const encode = value => JSON.stringify(value) + '\n';
-function fixture(architecture = 'arm64', version = '1.1.0', revision = 2) {
+function fixture(architecture = 'arm64', version = '1.1.0', revision = 2, owner = 'direct') {
   const bytes = Buffer.from('Inert image fixture, no application or signature.');
   const profile = { architecture, python: { implementation: 'cpython', version: '3.14.0' },
     operating_system: { name: 'macos', versions: { minimum: '26.0', maximum_exclusive: '27.0' } },
@@ -25,10 +25,12 @@ function fixture(architecture = 'arm64', version = '1.1.0', revision = 2) {
   const record = encode({ schema_id: 'branespace.web_shell_compatibility.v2', schema_version: 2,
     core: { compatibility_lock_sha256: `sha256:${sha(lock)}` }, envelope: { support_profile: profile,
       operating_system: { name: 'macos', version: '26.0.1', architecture } } });
-  const image = { path: `/downloads/${version}/macos-26.0/${architecture}/${revision}/Branespace.dmg`,
+  const image = { path: `/downloads/${version}/macos-26.0/${architecture}/${revision}/` +
+    (owner === 'homebrew' ? 'homebrew/Branespace.dmg' : 'Branespace.dmg'),
     sha256: sha(bytes), size: bytes.length };
   const map = encode({ schemaVersion: 1, files: [image] });
-  const options = { image: image.path, revision: String(revision), track: version.includes('rc') ? 'preview' : 'stable' };
+  const options = { image: image.path, revision: String(revision), track: version.includes('rc') ? 'preview' : 'stable',
+    ...(owner === 'homebrew' ? { 'macos-owner': owner } : {}) };
   const prepared = prepareIndex(record, lock, map, options);
   return { bytes, profile, lock, record, image, map, options, prepared, files: [image], contents: new Map([[image.path, bytes]]),
     parse: raw => parseUpdateIndex(raw, prepared.path, 'staging', parseDownloadManifest(map, 'staging')) };
@@ -427,7 +429,7 @@ function scopedWorkerFixture(format, distribution) {
     prepared: { path, text, sha256: sha(text), size: Buffer.byteLength(text) } };
 }
 
-for (const f of [fixture(), windowsFixture(), windowsFixture('client', '1.1.0', 'chocolatey'), linuxFixture('deb'), linuxFixture('rpm'),
+for (const f of [fixture(), fixture('arm64', '1.1.0', 2, 'homebrew'), windowsFixture(), windowsFixture('client', '1.1.0', 'chocolatey'), linuxFixture('deb'), linuxFixture('rpm'),
   scopedWorkerFixture('deb', 'ubuntu/24.04'), scopedWorkerFixture('rpm', 'centos/10')]) test(`${JSON.parse(f.prepared.text).platform}: the compiled Site Worker serves the prepared index before its HTML gate`, async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-update-worker-'));
   let proxy, worker;

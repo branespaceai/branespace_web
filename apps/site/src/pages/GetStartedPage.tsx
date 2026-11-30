@@ -17,7 +17,7 @@ const PLATFORMS: Record<Platform, { icon: IconName; label: string; shell: string
 };
 
 const PACKAGES: Record<Platform, string> = {
-  macos: 'For Homebrew, use brew install --cask branespace from the release’s listed tap.',
+  macos: 'When the release lists Homebrew, run brew install --cask branespaceai/tap/branespace with Homebrew 7.0.10 or later.',
   linux: 'The installer configures the signed package repository. Use sudo apt install branespace on Debian-family systems or sudo dnf install branespace on Fedora-family systems.',
   windows: 'Run the installer in an administrator PowerShell window. For Chocolatey, use choco install branespace from the release’s listed source.',
 };

@@ -240,6 +240,82 @@ test('signed production native observations, separate approval, real conditional
   assert.equal(await readFile(join(f.options.workspace, 'APPLICATION_DOWNLOADS.json'), 'utf8'), f.map);
 });
 
+test('sealed Mac owners publish distinct images and share a verified production advisory', async t => {
+  const f = await fixture(t), old = f.platforms.find(row => row.platform === 'macos');
+  const directory = join(f.root, 'brew'), prefix = '/downloads/0.1.0/macos-27.0.1/arm64/1/';
+  await mkdir(directory, { mode: 0o700 });
+  async function write(name, data) {
+    const path = join(directory, name);
+    await writeFile(path, data, { mode: 0o600 });
+    return path;
+  }
+  const native = f.expectedFiles.get(prefix + 'Branespace.dmg');
+  const brew = 'separate inert Homebrew-owned image';
+  const managed = { path: prefix + 'homebrew/Branespace.dmg', ...fact(brew) };
+  const lock = json({schema_id:'branespace.release_compatibility_lock.v1', schema_version:1, release:{version}});
+  const profile = { architecture:'arm64', python:{implementation:'cpython',version:'3.14.5'},
+    operating_system:{name:'macos',versions:{minimum:'27.0.1',maximum_exclusive:'28.0'}},
+    service:{manager:'launchd',scope:'user-login'}, browser:{name:'safari',versions:{minimum:'27.0',maximum_exclusive:'28.0'},
+      required_features:['eventsource','indexeddb','same-origin-fetch','webcrypto-ecdsa-p256']} };
+  const record = json({schema_id:'branespace.web_shell_compatibility.v2', schema_version:2,
+    core:{compatibility_lock_sha256:'sha256:'+sha(lock)}, envelope:{support_profile:profile,
+      operating_system:{name:'macos',architecture:'arm64',version:'27.0.1'}}});
+  const common = { compatibility:await write('compatibility',record), lock:await write('lock',lock), index:join(directory,'final-index') };
+  const selection = [];
+  for (const owner of ['direct', 'homebrew']) {
+    const payload = owner === 'direct' ? native : managed;
+    const notarized = owner === 'direct' ? f.macProof : {...f.macProof, image:fact(brew),
+      submitted_image:fact('managed before stapling'), submitted_image_sha256:sha('managed before stapling')};
+    const distribution = json({schema:'branespace.application_distribution.v1',origin,
+      channel:'production',track:'stable',platform:'macos',architecture:'arm64',installation_owner:owner,
+      version,revision:1,compatibility_sha256:'sha256:'+sha(record)});
+    const pack = {schema:'branespace.macos_package_preparation.v1', notarization:'not_submitted',
+      release_qualified:false, publication_eligible:false, distribution_sha256:sha(distribution), installation_owner:owner,
+      image_sha256:notarized.submitted_image.sha256, image_size:notarized.submitted_image.size, signing:{team_id:team},
+      release:{version,bundle_build:1,architecture:'arm64',compatibility_sha256:'sha256:'+sha(record),os_version:'27.0.1'},
+      package_helper:{sha256:sha('inert signed helper'),size:18,mode:0o755}};
+    const image = owner === 'direct' ? old.image : await write('managed-image',brew);
+    selection.push({platform:'macos',owner,teamId:team,image,imageUrl:origin+payload.path,
+      ...(owner==='direct'?{installer:old.installer}:{}), package:await write(owner+'-package',json(pack)),
+      notarization:await write(owner+'-notary',json(notarized)),
+      advisory:{...common,distribution:await write(owner+'-distribution',distribution)}});
+  }
+  const input = {schemaVersion:1,platforms:selection};
+  const sources = await write('sources',json(input)), preview = join(directory,'preview');
+  const sourceOptions = {sources,base:f.options.base,'install-release':'0.1.0/1'};
+  await assert.rejects(previewQualifiedFiles({...sourceOptions,workspace:join(directory,'premature')}));
+  const payloads = join(directory,'payloads');
+  await previewQualifiedFiles({...sourceOptions,workspace:payloads,'preview-payloads':true});
+  await assert.rejects(readFile(join(payloads,'selection.json')), {code:'ENOENT'});
+  const mapped = await readFile(join(payloads,'APPLICATION_DOWNLOADS.json'),'utf8');
+  let prior;
+  for (const row of selection) {
+    prior = prepareIndex(record,lock,mapped,{image:new URL(row.imageUrl).pathname,revision,track:'stable','macos-owner':row.owner},
+      prior?.text,undefined,await readFile(row.advisory.distribution,'utf8'));
+  }
+  await write('final-index', prior.text);
+  await previewQualifiedFiles({sources,base:f.options.base,'install-release':'0.1.0/1',workspace:preview});
+  const privateSelection = join(preview,'selection.json'), local = await s3(t);
+  const outcome = await storeQualifiedFiles({sources,base:f.options.base,selection:privateSelection,
+    'selection-sha256':sha(await readFile(privateSelection)),workspace:join(directory,'attempt')},local.client);
+  assert.equal(outcome.verifiedPaths,4);
+  assert.deepEqual(JSON.parse(prior.text).releases.map(entry=>[entry.installation_owner,entry.package_version]),
+    [['direct',null],['homebrew','0.1.0,1']]);
+  for (const mismatch of [
+    {package:selection[0].package}, {notarization:selection[0].notarization},
+    {image:selection[0].image}, {imageUrl:selection[0].imageUrl},
+    {advisory:{...selection[1].advisory,distribution:selection[0].advisory.distribution}},
+  ]) {
+    await assert.rejects(nativeFilePlan(json({...input,platforms:[selection[0],{...selection[1],...mismatch}]}),'0.1.0/1'));
+  }
+  const legacy = await write('legacy',json({...JSON.parse(await readFile(selection[1].package,'utf8')),installation_owner:undefined}));
+  await assert.rejects(nativeFilePlan(json({...input,platforms:[{...selection[1],package:legacy}]}),'0.1.0/1'));
+  assert.throws(()=>parseDownloadManifest(json({schemaVersion:1,files:[native,{...native,path:managed.path}]}),'production'));
+  const changed = JSON.parse(prior.text);
+  changed.releases[1].delivery = changed.releases[0].delivery;
+  assert.throws(()=>parseUpdateIndex(json(changed),prior.path,'production',parseDownloadManifest(mapped,'production')));
+});
+
 test('wrong independent pin, native identity, changed files, and draft evidence stop before any S3 request', async t => {
   const f = await fixture(t), store = await s3(t);
   await assert.rejects(storeQualifiedFiles({ ...f.options, 'selection-sha256': 'f'.repeat(64) }, store.client));
