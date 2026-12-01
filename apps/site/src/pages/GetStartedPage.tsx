@@ -146,6 +146,12 @@ export function GetStartedPage() {
               direct() === 'unavailable' ? `We couldn’t verify the ${current().label} installer. Try again.` :
                 `Checking the ${current().label} installer…`}</p>
           }>
+            <Show when={platform() === 'macos' && availability()?.macImage} keyed>{image =>
+              <div class="bs-start-mac-download">
+                <a class="button button-primary" href={image} download="Branespace.dmg"><Icon name="download" />Download for macOS</a>
+                <p>For Apple Silicon. Open the downloaded DMG in Finder and double-click Branespace. Choose <strong>Install in Applications</strong>, then <strong>Set up Branespace</strong>.</p>
+              </div>
+            }</Show>
             <p class="bs-start-panel__label"><Icon name="terminal" />{current().shell} · {availability()?.architectures.join(', ')}</p>
             <Command command={INSTALLATION[platform()]} prompt={current().prompt} large />
             <Show when={platform() === 'windows'}>
@@ -169,7 +175,7 @@ export function GetStartedPage() {
             <Show when={direct() !== 'available' || (platform() === 'windows' && chocolatey() !== 'available')}>
               <button type="button" class="bs-start-copy" disabled={availability.loading} onClick={() => void refetch()}>Check again</button>
             </Show>
-            <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation`} target="_blank" rel="noreferrer">Installation guide and package managers <Icon name="external" /></a>
+            <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation`} target="_blank" rel="noreferrer">{platform() === 'macos' ? 'Installation guide and Homebrew' : 'Installation guide and package managers'} <Icon name="external" /></a>
           </p>
         </div>
       </section>

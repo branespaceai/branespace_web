@@ -624,8 +624,12 @@ test('Get Started checks actual platform routes in empty, partial and published 
     [[...mac, ...linux], 'available', 'available'], [[publicMacInstaller], 'unavailable', 'unavailable'],
   ]) {
     const env = publicRelease(paths);
-    assert.equal((await probeRelease('macos', env)).direct, expectedMac);
-    assert.equal((await probeRelease('linux', env)).direct, expectedLinux);
+    const macOffer = await probeRelease('macos', env);
+    assert.equal(macOffer.direct, expectedMac);
+    assert.equal(macOffer.macImage, expectedMac === 'available' ? mac[1] : undefined);
+    const linuxOffer = await probeRelease('linux', env);
+    assert.equal(linuxOffer.direct, expectedLinux);
+    assert.equal(linuxOffer.macImage, undefined);
   }
   const mixed = publicRelease([...mac, ...linux]);
   assert.deepEqual([...(await probeRelease('macos', mixed)).architectures], ['arm64']);
@@ -635,6 +639,34 @@ test('Get Started checks actual platform routes in empty, partial and published 
   const otherVersion = publicRelease(mac.map(p => p.replace('0.1.0', '0.2.0')));
   otherVersion.APPLICATION_INSTALL_RELEASE = '0.2.0/1';
   assert.equal((await probeRelease('macos', otherVersion)).direct, 'unavailable');
+});
+
+test('the Mac download offers the selected direct disk image only while its published bytes exist', async () => {
+  const image = publicMacInstaller.replace('install.sh', 'Branespace.dmg');
+  const next = publicMacInstaller.replace('/1/install.sh', '/2/install.sh');
+  const nextImage = next.replace('install.sh', 'Branespace.dmg');
+  const env = publicRelease([publicMacInstaller, image, next, nextImage]);
+  env.APPLICATION_INSTALL_RELEASE = '0.1.0/2';
+  const offered = (await probeRelease('macos', env)).macImage;
+  assert.equal(offered, nextImage);
+  const downloaded = await worker.fetch(page(offered), env);
+  assert.equal(downloaded.status, 200);
+  assert.equal(downloaded.headers.get('Content-Type'), 'application/x-apple-diskimage');
+  assert.equal(downloaded.headers.get('Content-Disposition'), 'attachment; filename="Branespace.dmg"');
+
+  for (const files of [[image], [publicMacInstaller], [image.replace('/Branespace.dmg', '/homebrew/Branespace.dmg')]]) {
+    assert.equal((await probeRelease('macos', publicRelease(files))).macImage, undefined);
+  }
+  env.object = null;
+  assert.equal((await probeRelease('macos', env)).macImage, undefined);
+  assert.equal((await worker.fetch(page(nextImage), env)).status, 503);
+
+  for (const unsafe of ['https://example.invalid/Branespace.dmg', '//example.invalid/Branespace.dmg',
+    image.replace('/0.1.0/', '/0.0.9/'), image.replace('/Branespace.dmg', '/homebrew/Branespace.dmg'), image + '?redirect=1']) {
+    const reply = new Response(null, { headers: { 'Branespace-Installer-Version': INSTALLATION.version,
+      'Branespace-Installer-Targets': 'macos/arm64', 'Branespace-Installer-MacOS-Image': unsafe } });
+    assert.equal((await installerAvailability('macos', async () => reply)).macImage, undefined);
+  }
 });
 
 test('Windows direct and Chocolatey read their own checked production bytes and companions independently', async () => {

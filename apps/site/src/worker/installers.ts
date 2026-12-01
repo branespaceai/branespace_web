@@ -86,6 +86,7 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
     if (url.pathname !== '/install.sh') return missing();
     const entries = new Map<string, DownloadFile>();
     const targets: string[] = [];
+    let macImage: string | undefined;
     for (const file of files.values()) {
       if (!file.path.endsWith('/install.sh')) continue;
       const parts = file.path.split('/');
@@ -94,7 +95,9 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
       if (parts[2] === version && parts[5] === revision && parts[3]?.startsWith('macos-')) {
         platform = `Darwin/${parts[4]}`;
         targets.push('macos/' + parts[4]);
-        related.push(file.path.replace(/install\.sh$/, 'Branespace.dmg'));
+        const image = file.path.replace(/install\.sh$/, 'Branespace.dmg');
+        related.push(image);
+        if (parts[4] === 'arm64') macImage = image;
       } else if (parts[2] === 'linux' && parts[3] === 'production' && parts[4] === 'install' && parts[5] === version) {
         targets.push('linux/' + parts[6]);
         platform = parts[6] === 'arm64' ? 'Linux/aarch64|Linux/arm64' : 'Linux/x86_64|Linux/amd64';
@@ -111,6 +114,7 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
     const result = response(request, 200, shellInstaller(version, entries), 'install.sh');
     result.headers.set('Branespace-Installer-Version', version);
     result.headers.set('Branespace-Installer-Targets', targets.sort().join(','));
+    if (macImage) result.headers.set('Branespace-Installer-MacOS-Image', macImage);
     return result;
   } catch {
     return unavailable();
