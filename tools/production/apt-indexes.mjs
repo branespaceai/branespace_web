@@ -3,16 +3,26 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
+import { compareAptVersions } from '../../apps/site/scripts/prepare-linux-release.mjs';
 import { readReleaseMetadata, verifySource } from '../../apps/site/scripts/stage-application-object.mjs';
 import { isProductionAptDistribution } from '../../apps/site/src/worker/downloads.ts';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const utf8 = bytes => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-const paragraphs = bytes => utf8(bytes).replace(/\n{1,2}$/, '').split('\n\n');
 function field(text, name) {
   const values = text.split('\n').filter(line => line.startsWith(name + ':'));
   assert.equal(values.length, 1, 'Missing or repeated APT control field.');
   return values[0].slice(name.length + 1).trim();
+}
+
+function packageStanzas(bytes) {
+  const result = new Map();
+  for (const stanza of utf8(bytes).replace(/\n{1,2}$/, '').split('\n\n')) {
+    const version = field(stanza, 'Version');
+    assert.ok(!result.has(version), 'Repeated APT package version.');
+    result.set(version, stanza);
+  }
+  return result;
 }
 
 /** Read only the native dpkg-deb builder's gzip control member. Keep the package payload on disk. */
@@ -118,15 +128,16 @@ export async function verifyAptIndexes(report, plan, active) {
   const index = await bytes(dist + indexRel + 'Packages');
   const compressed = await bytes(dist + indexRel + 'Packages.gz');
   assert.deepEqual(gunzipSync(compressed, { maxOutputLength: 65536 }), index, 'Compressed APT index disagrees.');
-  const stanzas = paragraphs(index);
+  const stanzas = packageStanzas(index);
   const prior = report.apt_predecessor;
-  assert.equal(stanzas.length, prior ? 2 : 1, 'The APT index must contain exactly the selected package versions.');
-  const expectedPackages = [{ version: report.package_coordinates.deb_version, sha256: report.input_package_sha256 }];
+  const currentVersion = report.package_coordinates.deb_version;
+  const currentStanza = stanzas.get(currentVersion);
+  assert.ok(currentStanza && field(currentStanza, 'SHA256') === report.input_package_sha256,
+    'The selected native DEB must match its signed package version and digest.');
+  const retainedVersions = new Set([currentVersion]);
   if (prior) {
-    const mapped = active?.get(feed + 'pool/' + prior.sha256 + '.deb');
-    assert.ok(mapped && mapped.sha256 === prior.sha256 && mapped.size === prior.size,
-      'The preceding DEB must match its current protected distribution mapping.');
-    // Both earlier by-hash objects must survive. Read the actual preceding plain stanza from the active index bytes.
+    assert.ok(active, 'The prior signed distribution index requires its active map.');
+    // Both earlier by-hash objects must survive. Only the authenticated preceding plain index determines its history.
     for (const name of ['Packages', 'Packages.gz']) {
       const path = dist + indexRel, previous = active.get(path + name);
       const previousHash = path + 'by-hash/SHA256/' + previous?.sha256;
@@ -134,19 +145,29 @@ export async function verifyAptIndexes(report, plan, active) {
       assert.ok(previous && original && retained && original.sha256 === previous.sha256 && retained.sha256 === previous.sha256 &&
         original.size === previous.size && retained.size === previous.size, 'The prior signed distribution index must remain available by hash.');
       if (name === 'Packages') {
-        const old = paragraphs(await bytes(previousHash));
-        assert.ok(old.some(stanza => field(stanza, 'Version') === prior.version) && old.every(stanza => stanzas.includes(stanza)),
-          'The preceding signed APT package stanzas must be preserved exactly.');
+        const old = packageStanzas(await bytes(previousHash));
+        const predecessor = old.get(prior.version);
+        assert.ok(predecessor && field(predecessor, 'SHA256') === prior.sha256 &&
+          field(predecessor, 'Size') === String(prior.size), 'The retained predecessor differs from the signed active package.');
+        for (const [version, stanza] of old) {
+          assert.equal(stanzas.get(version), stanza, 'The preceding signed APT package stanzas must be preserved exactly.');
+          assert.ok(version === currentVersion || compareAptVersions(version, prior.version) <= 0,
+            'The selected predecessor must be the most recent preceding package.');
+          const hash = field(stanza, 'SHA256'), mapped = active.get(feed + 'pool/' + hash + '.deb');
+          assert.ok(mapped && mapped.sha256 === hash && String(mapped.size) === field(stanza, 'Size'),
+            'Every preceding DEB must match its current protected distribution mapping.');
+          retainedVersions.add(version);
+        }
       }
     }
-    expectedPackages.push(prior);
   }
-  for (const item of expectedPackages) {
-    const packageFile = names.get(feed + 'pool/' + item.sha256 + '.deb');
+  assert.equal(stanzas.size, retainedVersions.size, 'The APT index must contain exactly the retained versions and current candidate.');
+  const packages = plan.files.filter(file => file.path.startsWith(feed + 'pool/'));
+  assert.equal(packages.length, stanzas.size, 'The APT pool must match all signed package stanzas.');
+  for (const [version, stanza] of stanzas) {
+    const packageFile = names.get(feed + 'pool/' + field(stanza, 'SHA256') + '.deb');
     assert.ok(packageFile, 'The native package is absent from its distribution feed.');
-    const stanza = stanzas.find(paragraph => field(paragraph, 'Version') === item.version);
-    assert.ok(stanza, 'The required APT package version is absent.');
-    const expected = { Package: 'branespace', Version: item.version, Architecture: arch,
+    const expected = { Package: 'branespace', Version: version, Architecture: arch,
       'X-Branespace-APT-Distribution': report.apt_distribution,
       Filename: 'pool/' + packageFile.sha256 + '.deb', Size: String(packageFile.size), SHA256: packageFile.sha256 };
     for (const [key, value] of Object.entries(expected)) assert.equal(field(stanza, key), value, 'APT package coordinate differs.');

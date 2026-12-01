@@ -15,7 +15,7 @@ import { nativeFilePlan } from './native-plans.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
 import { prepareIndex, prepareUpdateIndex } from '../../apps/site/scripts/prepare-update-index.mjs';
 import { applicationDownload, parseDownloadManifest, parseUpdateIndex } from '../../apps/site/src/worker/downloads.ts';
-import { linuxApplicationPackage, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
+import { compareAptVersions, linuxApplicationPackage, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
 import { verifyDnf4Catalog } from './dnf4-catalog.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
@@ -781,34 +781,23 @@ test('native-only preview is allowed while an absent protected update route stop
   assert.deepEqual(local.requested, []);
 });
 
-// Build a real two-member APT index over two inert dpkg archives, retaining the exact original signed stanza.
-async function advanceUbuntu(source) {
-  const report = JSON.parse(await readFile(source.repository, 'utf8'));
-  const prior = report.objects.find(file => file.path.endsWith('.deb'));
+async function saveAptObject(source, report, path, contents, role) {
+  let file = report.objects.find(row => row.path === path);
+  if (!file) report.objects.push(file = { path, role });
+  Object.assign(file, fact(contents));
+  await writeFile(join(source.public, path), contents, { mode: 0o600 });
+  return file;
+}
+
+async function replaceFixtureIndex(source, report, contents) {
   const index = report.objects.find(file => file.path.endsWith('/Packages')).path;
   const dist = index.slice(0, index.indexOf('main/binary-'));
   const bytes = path => readFile(join(source.public, path));
-  async function save(path, contents, role) {
-    let file = report.objects.find(row => row.path === path);
-    if (!file) report.objects.push(file = { path, role });
-    Object.assign(file, fact(contents));
-    await writeFile(join(source.public, path), contents, { mode: 0o600 });
-    return file;
-  }
-  const nextVersion = '0.1.0-2';
-  const deb = await inertDeb(join(dirname(source.repository), 'next-control'),
-    report.architecture === 'arm64' ? 'arm64' : 'amd64', report.apt_distribution, nextVersion);
-  const next = await save(prior.path.replace(prior.sha256, sha(deb)), deb, 'immutable');
-  report.apt_predecessor = { version: '0.1.0-1', sha256: prior.sha256, size: prior.size };
-  report.package_coordinates = { ...report.package_coordinates, revision: 2, deb_version: nextVersion, rpm_release: '2' };
-  report.input_package_sha256 = next.sha256;
-  const old = (await bytes(index)).toString();
-  const current = old.replace('Version: 0.1.0-1', 'Version: ' + nextVersion).replaceAll(prior.sha256, next.sha256)
-    .replace('Size: ' + prior.size, 'Size: ' + next.size);
+  const save = (path, data, role) => saveAptObject(source, report, path, data, role);
   const signedEntries = [];
-  for (const [path, contents] of [[index, current + old], [index + '.gz', gzipSync(current + old)]]) {
-    const alias = await save(path, contents, 'index-alias');
-    await save(index.replace(/Packages$/, 'by-hash/SHA256/') + alias.sha256, contents, 'immutable');
+  for (const [path, data] of [[index, contents], [index + '.gz', gzipSync(contents)]]) {
+    const alias = await save(path, data, 'index-alias');
+    await save(index.replace(/Packages$/, 'by-hash/SHA256/') + alias.sha256, data, 'immutable');
     signedEntries.push(' ' + alias.sha256 + ' ' + alias.size + ' ' + path.slice(dist.length) + '\n');
   }
   const oldRoot = (await bytes(dist + 'Release')).toString();
@@ -817,47 +806,74 @@ async function advanceUbuntu(source) {
   await save(dist + 'Release', release, 'catalog');
   await save(dist + 'InRelease', signed, 'catalog');
   await writeFile(source.repository, json(report));
+}
+
+async function advanceUbuntu(source, revision) {
+  const report = JSON.parse(await readFile(source.repository, 'utf8'));
+  const prior = report.objects.find(file => file.sha256 === report.input_package_sha256);
+  const nextVersion = version + '-' + revision, priorVersion = report.package_coordinates.deb_version;
+  const deb = await inertDeb(join(dirname(source.repository), 'next-control'),
+    report.architecture === 'arm64' ? 'arm64' : 'amd64', report.apt_distribution, nextVersion);
+  const next = await saveAptObject(source, report, prior.path.replace(prior.sha256, sha(deb)), deb, 'immutable');
+  report.apt_predecessor = { version: priorVersion, sha256: prior.sha256, size: prior.size };
+  report.package_coordinates = { ...report.package_coordinates, revision, deb_version: nextVersion, rpm_release: String(revision) };
+  report.input_package_sha256 = next.sha256;
+  const index = report.objects.find(file => file.path.endsWith('/Packages')).path;
+  const old = await readFile(join(source.public, index), 'utf8');
+  const immediate = old.split('\n\n').find(stanza => stanza.includes('\nVersion: ' + priorVersion + '\n'));
+  const current = immediate.replace('Version: ' + priorVersion, 'Version: ' + nextVersion).replaceAll(prior.sha256, next.sha256)
+    .replace('Size: ' + prior.size, 'Size: ' + next.size);
+  await replaceFixtureIndex(source, report, current + '\n\n' + old);
   return report;
+}
+
+async function publishUbuntuRevision(f, service, arch, active, revision) {
+  const rows = f.platforms.filter(row => row.repository?.includes('/' + arch + '/'));
+  const updated = [];
+  for (const row of rows) {
+    const script = await readFile(row.installer, 'utf8');
+    await writeFile(row.installer, script.replace(/^readonly DEB_VERSION=.+$/m, 'readonly DEB_VERSION=' + version + '-' + revision));
+    if (row.repository.includes('/ubuntu/')) updated.push([row, await advanceUbuntu(row, revision)]);
+    else delete row.advisory; // The original RPM repository and its mapped advisory are retained.
+  }
+  const input = { schemaVersion: 1, platforms: rows, linuxInstallers: { [arch]: { bootstrap: revision, apt: revision, dnf: 1 } } };
+  const directory = join(f.root, arch + '-r' + revision);
+  await mkdir(directory, { mode: 0o700 });
+  const sources = join(directory, 'sources'), base = join(directory, 'active-map');
+  await writeFile(base, active, { mode: 0o600 });
+  await writeFile(sources, json(input), { mode: 0o600 });
+  const preview = (workspace, opts = {}) => previewQualifiedFiles({ sources, base, 'install-release': '0.1.0/1',
+    workspace: join(directory, workspace), ...opts });
+  await preview('native-pair', { 'preview-payloads': true });
+  const mapText = await readFile(join(directory, 'native-pair/APPLICATION_DOWNLOADS.json'), 'utf8');
+  for (const [row, report] of updated) {
+    const inputs = row.advisory;
+    const distribution = JSON.parse(await readFile(inputs.distribution));
+    await writeFile(inputs.distribution, json({ ...distribution, revision }));
+    inputs.previous = inputs.index;
+    inputs.index = join(dirname(row.repository), 'index-' + revision + '.json');
+    const index = prepareIndex(await readFile(inputs.compatibility, 'utf8'), await readFile(inputs.lock, 'utf8'), mapText,
+      { track: 'stable', revision: String(revision) }, await readFile(inputs.previous, 'utf8'), json(report), json({ ...distribution, revision }));
+    assert.deepEqual(JSON.parse(index.text).releases.map(item => item.package_version),
+      Array.from({ length: revision }, (_, i) => version + '-' + (i + 1)));
+    await writeFile(inputs.index, index.text, { mode: 0o600 });
+  }
+  await writeFile(sources, json(input));
+  await preview('full-pair');
+  const selection = join(directory, 'full-pair/selection.json');
+  const receipt = await storeQualifiedFiles({ sources, base, selection, 'selection-sha256': sha(await readFile(selection)),
+    workspace: join(directory, 'next-store') }, service.client);
+  assert.equal(receipt.installRelease, '0.1.0/1');
+  const map = await readFile(join(directory, 'next-store/APPLICATION_DOWNLOADS.json'), 'utf8');
+  return { map, rows, input, updated };
 }
 
 for (const arch of ['arm64', 'x86_64']) test(`one approved Linux ${arch} bootstrap advances both Ubuntu feeds independently of RPM owners`, async t => {
   const f = await fixture(t, { ubuntuAndCentos: true, includeRhel: true }), service = await s3(t);
   const original = await storeQualifiedFiles(f.options, service.client);
   assert.equal(original.mapSha256, sha(f.map));
-  const rows = f.platforms.filter(row => row.repository?.includes('/' + arch + '/'));
-  const updated = [];
-  for (const row of rows) {
-    const script = await readFile(row.installer, 'utf8');
-    await writeFile(row.installer, script.replace('DEB_VERSION=0.1.0-1', 'DEB_VERSION=0.1.0-2'));
-    if (row.repository.includes('/ubuntu/')) updated.push([row, await advanceUbuntu(row)]);
-    else delete row.advisory; // The original RPM repository and its mapped advisory are retained.
-  }
-  const input = { schemaVersion: 1, platforms: rows, linuxInstallers: { [arch]: { bootstrap: 2, apt: 2, dnf: 1 } } };
-  const sources = join(f.root, 'next-sources'), base = join(f.root, 'active-map');
-  await writeFile(base, f.map, { mode: 0o600 });
-  await writeFile(sources, json(input), { mode: 0o600 });
-  const preview = (workspace, opts = {}) => previewQualifiedFiles({ sources, base, 'install-release': '0.1.0/1',
-    workspace: join(f.root, workspace), ...opts });
-  await preview('native-pair', { 'preview-payloads': true });
-  const mapText = await readFile(join(f.root, 'native-pair/APPLICATION_DOWNLOADS.json'), 'utf8');
-  for (const [row, report] of updated) {
-    const inputs = row.advisory;
-    const distribution = JSON.parse(await readFile(inputs.distribution));
-    await writeFile(inputs.distribution, json({ ...distribution, revision: 2 }));
-    inputs.previous = inputs.index;
-    inputs.index = join(dirname(row.repository), 'next-index.json');
-    const index = prepareIndex(await readFile(inputs.compatibility, 'utf8'), await readFile(inputs.lock, 'utf8'), mapText,
-      { track: 'stable', revision: '2' }, await readFile(inputs.previous, 'utf8'), json(report), json({ ...distribution, revision: 2 }));
-    assert.deepEqual(JSON.parse(index.text).releases.map(item => item.package_version), ['0.1.0-1', '0.1.0-2']);
-    await writeFile(inputs.index, index.text, { mode: 0o600 });
-  }
-  await writeFile(sources, json(input));
-  await preview('full-pair');
-  const selection = join(f.root, 'full-pair/selection.json');
-  const receipt = await storeQualifiedFiles({ sources, base, selection, 'selection-sha256': sha(await readFile(selection)),
-    workspace: join(f.root, 'next-store') }, service.client);
-  assert.equal(receipt.installRelease, '0.1.0/1');
-  const published = parseDownloadManifest(await readFile(join(f.root, 'next-store/APPLICATION_DOWNLOADS.json'), 'utf8'), 'production');
+  const { map, rows, input, updated } = await publishUbuntuRevision(f, service, arch, f.map, 2);
+  const published = parseDownloadManifest(map, 'production');
   const before = parseDownloadManifest(f.map, 'production');
   const prefix = '/downloads/linux/production/install/0.1.0/' + arch + '/';
   assert.equal(published.get(prefix + 'current/install.sh').sha256, published.get(prefix + '2/install.sh').sha256);
@@ -899,6 +915,47 @@ for (const arch of ['arm64', 'x86_64']) test(`one approved Linux ${arch} bootstr
   await writeFile(row.repository, json(report));
   earlier.files.push({ path: '/downloads/linux/' + previousFile, ...fact(changed) });
   await assert.rejects(nativeFilePlan(json(input), '0.1.0/1', JSON.stringify(earlier)), /stanzas must be preserved exactly/);
+});
+
+test('a third Ubuntu revision preserves actual signed stanzas, all DEBs and prior by-hash indexes for the historic bootstraps', async t => {
+  assert.ok(compareAptVersions('0.1.0-10', '0.1.0-2') > 0);
+  assert.ok(compareAptVersions('0.1.1-1', '0.1.0-9999') > 0);
+  const f = await fixture(t, { ubuntuAndCentos: true }), service = await s3(t);
+  await storeQualifiedFiles(f.options, service.client);
+  const second = await publishUbuntuRevision(f, service, 'arm64', f.map, 2);
+  const third = await publishUbuntuRevision(f, service, 'arm64', second.map, 3);
+  const result = parseDownloadManifest(third.map, 'production');
+  for (const [path, file] of parseDownloadManifest(second.map, 'production')) {
+    if (file.immutable) {
+      assert.deepEqual(result.get(path), file);
+      assert.equal(sha(service.data.get(file.sha256)), file.sha256);
+    }
+  }
+  const prefix = '/downloads/linux/production/install/0.1.0/arm64/';
+  assert.equal(result.get(prefix + 'current/install.sh').sha256, result.get(prefix + '3/install.sh').sha256);
+  const [row, report] = third.updated[0];
+  const index = report.objects.find(file => file.path.endsWith('/Packages')).path;
+  const paragraphs = (await readFile(join(row.public, index), 'utf8')).trimEnd().split('\n\n');
+  assert.deepEqual(paragraphs.map(stanza => /^Version: (.+)$/m.exec(stanza)[1]), ['0.1.0-3','0.1.0-2','0.1.0-1']);
+  const offer = JSON.parse(await readFile(row.advisory.index));
+  assert.deepEqual(offer.releases.map(entry => entry.delivery.sha256.slice(7)),
+    [...paragraphs].reverse().map(stanza => /^SHA256: (.+)$/m.exec(stanza)[1]));
+  for (const invalid of ['', '0.1.0-02', '0.1.0-0', '0.1.0-2x', '00.1.0-2', '0.1.0-2.0', '0.1.0rc1-2', 2]) {
+    assert.throws(() => linuxPlan({ ...report, apt_predecessor: { ...report.apt_predecessor, version: invalid } }, row.public, 'production'),
+      /invalid_apt_package_version/);
+  }
+  const held = { version: '0.1.0-1', sha256: offer.releases[0].delivery.sha256.slice(7), size: offer.releases[0].delivery.bytes };
+  await writeFile(row.repository, json({ ...report, apt_predecessor: held }));
+  await assert.rejects(nativeFilePlan(json(third.input), '0.1.0/1', second.map), /most recent preceding package/);
+  for (const [stanzas, error] of [
+    [paragraphs.slice(0, 2), /stanzas must be preserved exactly/],
+    [[...paragraphs.slice(0, 2), paragraphs[2].replace('Package: branespace', 'Package: branespace\nDescription: changed')], /stanzas must be preserved exactly/],
+    [[...paragraphs, paragraphs[2]], /Repeated APT package version/],
+    [[...paragraphs, paragraphs[2].replace('Version: 0.1.0-1', 'Version: 0.1.0-99')], /exactly the retained versions/],
+  ]) {
+    await replaceFixtureIndex(row, structuredClone(report), stanzas.join('\n\n') + '\n\n');
+    await assert.rejects(nativeFilePlan(json(third.input), '0.1.0/1', second.map), error);
+  }
 });
 
 test('CentOS native selection rejects a missing companion, mixed architectures and a swapped application/helper receipt', async t => {

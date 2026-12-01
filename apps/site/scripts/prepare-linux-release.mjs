@@ -13,10 +13,24 @@ import { isProductionLinuxDistribution } from '../src/worker/downloads.ts';
 const ORIGIN = 'https://branespace-site-staging.ivansivak.workers.dev';
 const fail = code => Object.assign(new Error(code), { code });
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const aptComponent = '(0|[1-9][0-9]{0,3})';
+const stableAptVersion = new RegExp('^' + [aptComponent, aptComponent, aptComponent].join('\\.') + '-([1-9][0-9]{0,3})$');
 
 export function validInstallerRevisions(revisions) {
   return Boolean(revisions && Object.keys(revisions).sort().join() === 'apt,bootstrap,dnf' &&
     Object.values(revisions).every(value => Number.isInteger(value) && value >= 1 && value <= 9999));
+}
+
+/** Native production DEBs use the stable application version followed by its numeric packaging revision. */
+export function compareAptVersions(left, right) {
+  const a = typeof left === 'string' && stableAptVersion.exec(left);
+  const b = typeof right === 'string' && stableAptVersion.exec(right);
+  if (!a || !b) throw fail('invalid_apt_package_version');
+  for (let i = 1; i < a.length; i++) {
+    const difference = Number(a[i]) - Number(b[i]);
+    if (difference) return difference;
+  }
+  return 0;
 }
 
 function selectedPackage(report) {
@@ -93,17 +107,15 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
   const catalogs = manager === 'apt' ? ['dists/' + channel + '/InRelease'] : ['repodata/repomd.xml', 'repodata/repomd.xml.asc'];
   const packages = report.objects.filter(object => object.path.startsWith(prefix + (manager === 'apt' ? 'pool/' : 'packages/')));
   const prior = report.apt_predecessor;
-  const priorRevision = typeof prior?.version === 'string' ? Number(prior.version.split('-').at(-1)) : 0;
   if (prior !== undefined && (!scoped || !prior || Object.keys(prior).sort().join() !== 'sha256,size,version' ||
       !hex(prior.sha256) || prior.sha256 === report.input_package_sha256 ||
       !Number.isSafeInteger(prior.size) || prior.size < 1 ||
-      !Number.isInteger(priorRevision) || priorRevision < 1 || priorRevision >= report.package_coordinates.revision ||
-      prior.version !== report.package_coordinates.rpm_version + '-' + priorRevision ||
+      compareAptVersions(prior.version, report.package_coordinates.deb_version) >= 0 ||
       !packages.some(file => file.sha256 === prior.sha256 && file.size === prior.size))) {
     throw fail('invalid_apt_predecessor');
   }
   if (!names.has(channel + '/application-key.asc') || catalogs.some(path => !names.has(prefix + path)) ||
-      packages.length !== (enterprise || prior ? 2 : 1) ||
+      (prior ? packages.length < 2 : packages.length !== (enterprise ? 2 : 1)) ||
       (manager === 'apt' && !packages.some(file => file.sha256 === report.input_package_sha256))) {
     throw fail('incomplete_linux_preparation_inventory');
   }
