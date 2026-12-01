@@ -202,7 +202,7 @@ export const sourceInstallation: DocPage = {
     { type: 'paragraph', text: 'If you installed Branespace from Get Started, its APT repository is already configured. Run these commands to upgrade your installation and check the installed package revision.' },
     { type: 'code', language: 'shell', code: 'sudo apt update\nsudo apt install --only-upgrade branespace\ndpkg-query -W branespace' },
     { type: 'paragraph', text: 'After the upgrade, open Branespace from Applications as your usual desktop user. Return to the browser profile you used for setup and continue in the same workspace. Your saved provider connections carry over.' },
-    { type: 'paragraph', text: 'The updated Ollama plugin downloads its Linux runtime on the filesystem containing your Branespace home. If Ollama 0.1.32 was already active, open System → Settings → Plugins and review the update to 0.1.33 before using it again.' },
+    { type: 'paragraph', text: 'The updated Ollama plugin uses your Linux home directory for the temporary runtime download. If Ollama 0.1.32 was already active, open System → Settings → Plugins and review the update to 0.1.33 before using it again.' },
     { type: 'links', items: [{ label: 'Review a plugin update', href: '/plugin-updates', description: 'Inspect the proposed version and any settings or permissions that need your review.' }] },
     { type: 'heading', level: 2, text: 'Package managers' },
     {
