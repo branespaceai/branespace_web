@@ -19,6 +19,8 @@ export const INSTALLATION = {
   version: desktopVersion,
   revision: desktopRevision,
   chocolateyPackage: `https://branespace.ai/downloads/windows/production/${desktopVersion}/x86_64/${desktopRevision}/chocolatey/branespace.${desktopVersion}.${desktopRevision}.nupkg`,
+  chocolateyLocal: 'choco install branespace --source .',
+  windowsVerifiedFile: String.raw`.\install.ps1`,
   macos: `${downloadShell}\nbash install.sh --version ${desktopVersion}`,
   linux: `${downloadShell}\nsudo bash install.sh --version ${desktopVersion}`,
   windows: String.raw`& {

@@ -174,23 +174,26 @@ export function GetStartedPage() {
           <Show when={platform() === 'windows' && direct() === 'available'}>
             <div class="bs-start-download">
               <a class="button button-primary" href="/install.ps1" download="install.ps1"><Icon name="download" />Download the Windows installer</a>
-              <p>For Windows x64. Follow the <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#windows`}>PowerShell instructions</a> to verify the publisher and install the app.</p>
+              <p>The <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#windows`}>PowerShell guide</a> has a single copyable command that downloads, verifies and installs Branespace.</p>
+              <p>If you already verified the signed file and your policy allows it, run this command from its administrator-protected folder in 64-bit administrator Windows PowerShell.</p>
+              <Command command={INSTALLATION.windowsVerifiedFile} prompt=">" />
             </div>
           </Show>
           <Show when={platform() === 'windows' && offer()?.chocolatey === 'available'}>
             <div class="bs-start-managers">
               <h3>Chocolatey</h3>
               <a class="bs-start-link" href={INSTALLATION.chocolateyPackage}>Download the signed Windows x64 Chocolatey package</a>
-              <p>Save the package in an empty folder and run this command there in administrator PowerShell.</p>
-              <Command command="choco install branespace --source ." prompt=">" />
+              <p>With Chocolatey installed, save the package from Branespace in an empty folder. Open 64-bit administrator Windows PowerShell there and install from that folder.</p>
+              <Command command={INSTALLATION.chocolateyLocal} prompt=">" />
             </div>
           </Show>
           <Show when={platform() === 'windows' && hasMethod()}>
-            <p>After installation, open Branespace in a standard Windows account outside the Administrators group.</p>
+            <p>For Intel or AMD PCs running Windows 11 23H2 (build 22631) or later. After installation, open Branespace from a standard account outside the Administrators group.</p>
           </Show>
           <Show when={!hasMethod()}>
-            <p role="status">{checking() ? 'Checking downloads…' : direct() === 'unavailable'
+            <p role="status">{checking() ? 'Checking downloads…' : direct() === 'unavailable' || offer()?.chocolatey === 'unavailable'
               ? 'Downloads could not be checked. Try again or use the installation guide.'
+              : platform() === 'windows' ? 'See the installation guide for Windows requirements, or choose another operating system.'
               : 'Choose another operating system to view its downloads, or follow the guide to build from source.'}</p>
           </Show>
           <p class="bs-start-panel__meta">

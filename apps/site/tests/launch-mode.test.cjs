@@ -678,6 +678,8 @@ test('Windows direct and Chocolatey read their own checked production bytes and 
   for (const [paths, expectedDirect, expectedChocolatey] of [
     [[], 'pending', 'pending'], [direct, 'available', 'pending'], [chocolatey, 'pending', 'available'],
     [[...direct, ...chocolatey], 'available', 'available'], [[recipe], 'pending', 'unavailable'],
+    [[...direct, ...chocolatey.filter(path => !path.endsWith('payload.cat'))], 'available', 'unavailable'],
+    [[...direct.filter(path => !path.endsWith('application.zip')), ...chocolatey], 'unavailable', 'available'],
   ]) {
     const result = await probeRelease('windows', publicRelease(paths));
     assert.equal(result.direct, expectedDirect); assert.equal(result.chocolatey, expectedChocolatey);

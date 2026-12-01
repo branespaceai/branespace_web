@@ -116,7 +116,7 @@ export const statusAndSupport: DocPage = {
   blocks: [
     {
       type: 'paragraph',
-      text: 'Branespace has installers for macOS, Linux and Windows. Check the operating-system version and CPU architecture listed for the release before installing.',
+      text: 'Get Started lists the desktop installers currently available for macOS, Linux and Windows. Match the operating-system version and CPU architecture to your computer.',
     },
     { type: 'heading', level: 2, text: 'At a glance' },
     {
@@ -171,15 +171,21 @@ export const sourceInstallation: DocPage = {
     { type: 'paragraph', text: 'On Get Started, choose Linux and match the distribution, release and CPU. Ubuntu uses APT. CentOS Stream and Red Hat Enterprise Linux use DNF 4. On a matching system the following command configures the signed repository and installs Branespace.' },
     { type: 'code', language: 'shell', code: INSTALLATION.linux },
     { type: 'heading', level: 2, text: 'Windows' },
-    { type: 'paragraph', text: 'Use 64-bit administrator Windows PowerShell. The command verifies the download and timestamped publisher. On a new unmanaged PC it uses AllSigned only for this installation process. Choose Run once if Windows asks about the verified publisher. If a configured policy blocks the script, use your organization’s approved installation route. If the installer reports MSVCP140.dll is missing, install Microsoft’s Visual C++ v14 Redistributable for x64 and repeat the command. Then sign in with a standard Windows account outside the Administrators group and open Branespace there. Automatic Agentic setup needs the local computer provider, which rejects Administrators group members even in a non-elevated session.' },
+    { type: 'paragraph', text: 'Branespace 0.1.0 targets Intel and AMD PCs running Windows 11 23H2 (build 22631) or later. The release owner waived the end-to-end installation check on that hardware for 0.1.0. Get Started lists the signed PowerShell installer and the project’s Chocolatey package independently as they become available.' },
+    { type: 'paragraph', text: 'For a fresh PowerShell installation, use the following command when the installer appears on Get Started. Run it in 64-bit administrator Windows PowerShell. It downloads the script, verifies its SHA-256 and timestamped publisher signature, then installs the app. On a new unmanaged PC it uses AllSigned only for this process. Choose Run once if Windows asks about the verified publisher. If a configured policy blocks the script, use your organization’s approved installation route.' },
     { type: 'code', language: 'powershell', code: INSTALLATION.windows },
+    { type: 'paragraph', text: 'If you already verified the downloaded install.ps1 against the checksum from the official download and the publisher certificate fingerprint above, open 64-bit administrator Windows PowerShell in its administrator-protected folder. When your policy permits the signed script, you can run it directly.' },
+    { type: 'code', language: 'powershell', code: INSTALLATION.windowsVerifiedFile },
+    { type: 'paragraph', text: 'If the installer reports MSVCP140.dll is missing, install Microsoft’s Visual C++ v14 Redistributable for x64 and repeat the installation. After installation, sign in with a standard Windows account outside the Administrators group. Open Branespace.exe in the bin folder of the installed Branespace application in Program Files. Automatic Agentic setup needs this standard account.' },
+    { type: 'heading', level: 3, text: 'Where does the Chocolatey package come from?' },
+    { type: 'paragraph', text: 'The signed .nupkg on Get Started comes from Branespace. The local-source command below installs that downloaded package. To use the shorter “choco install branespace” command with the default Chocolatey Community source, that source must be enabled and the version must have passed Community moderation.' },
     { type: 'heading', level: 2, text: 'Package managers' },
     {
       type: 'table',
       columns: ['Manager', 'Command', 'Source'],
       rows: [
         ['Homebrew on macOS', 'brew install --cask branespaceai/tap/branespace', 'Choose Homebrew on Get Started for the current project tap. Use Homebrew 7.0.10 or later.'],
-        ['Chocolatey on Windows', 'choco install branespace --source .', 'Choose the signed Chocolatey package on Get Started, save it in an empty folder and run the command there in administrator PowerShell.'],
+        ['Chocolatey on Windows', INSTALLATION.chocolateyLocal, 'Choose the signed Chocolatey package on Get Started, save it in an empty folder and run the command there in 64-bit administrator Windows PowerShell with Chocolatey installed.'],
         ['APT on Ubuntu', 'sudo apt install branespace', 'On a fresh system, run the Linux installer above once. It configures the signed APT repository for your Ubuntu release and CPU and installs Branespace.'],
         ['DNF on Red Hat Enterprise Linux or CentOS Stream', 'sudo dnf install branespace', 'On a fresh system, run the Linux installer above once. It configures the signed DNF repository for your distribution and CPU and installs Branespace.'],
       ],
