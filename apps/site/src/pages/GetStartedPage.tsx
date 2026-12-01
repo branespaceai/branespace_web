@@ -1,24 +1,24 @@
 import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
-import { A } from '@solidjs/router';
+import { A, useSearchParams } from '@solidjs/router';
 import { INSTALLATION } from '@branespace/brand';
 import { Icon, type IconName } from '../components/Icon';
 import { SITE } from '../config/site';
 import { copyText } from '../lib/clipboard';
-import { installerAvailability, type Platform } from '../lib/installerAvailability';
+import { detectPlatform, installerAvailability, publishedHomebrew, type Platform } from '../lib/installerAvailability';
 import { usePageMeta } from '../meta';
 import './GetStartedPage.css';
 
 const PLATFORM_ORDER: readonly Platform[] = ['macos', 'linux', 'windows'];
-const PLATFORMS: Record<Platform, { icon: IconName; label: string; shell: string; prompt: string }> = {
-  macos: { icon: 'apple', label: 'macOS', shell: 'Terminal', prompt: '$' },
-  linux: { icon: 'linux', label: 'Linux', shell: 'Terminal', prompt: '$' },
-  windows: { icon: 'windows', label: 'Windows', shell: 'PowerShell', prompt: '>' },
+const PLATFORMS: Record<Platform, { icon: IconName; label: string }> = {
+  macos: { icon: 'apple', label: 'macOS' },
+  linux: { icon: 'linux', label: 'Linux' },
+  windows: { icon: 'windows', label: 'Windows' },
 };
 
 const STEPS = [
-  { title: 'Create your space.', copy: 'Follow the Core installation guide to initialize a personal home and check it with branespace doctor. A personal instance uses a local identity and bundled SQLite.' },
-  { title: 'Open the Web Shell.', copy: 'Launch Branespace and open its local Web Shell. For a source installation, use the one-time link printed by Core.' },
-  { title: 'Add your tools.', copy: 'Choose your model and plugins, then review the permissions for the work you want them to do.' },
+  { title: 'Open Branespace.', copy: 'Choose Set up Branespace. Your web browser opens the setup for this computer.' },
+  { title: 'Create your workspace.', copy: 'Choose Personal SQLite, review the storage location, then create and open your workspace.' },
+  { title: 'Start a conversation.', copy: 'Choose a model and profile to send your first message. You can finish setup later from Settings.' },
 ];
 
 const NEXT: { title: string; copy: string; href: string; external?: boolean }[] = [
@@ -27,18 +27,6 @@ const NEXT: { title: string; copy: string; href: string; external?: boolean }[] 
   { title: 'braneID', copy: 'Sign in to your account for participating Branespace services.', href: 'https://id.branespace.ai/sign-in', external: true },
   { title: 'Enterprise', copy: 'Private deployments on your database, identity and network.', href: '/enterprise' },
 ];
-
-/** The visitor's desktop system, if the browser says so. Phones and tablets get no guess. */
-function detectPlatform(): Platform | undefined {
-  if (typeof navigator === 'undefined') return;
-  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
-  const platform = nav.userAgentData?.platform || nav.platform || '';
-  const agent = nav.userAgent || '';
-  if (/android|iphone|ipad|ipod/i.test(agent)) return;
-  if (/win/i.test(platform) || /windows/i.test(agent)) return 'windows';
-  if (/mac/i.test(platform) || /mac os/i.test(agent)) return 'macos';
-  if (/linux|x11|cros/i.test(platform) || /linux/i.test(agent)) return 'linux';
-}
 
 /** One command with its own copy button. The prompt is drawn by CSS, so copying never includes it. */
 function Command(props: { command: string; prompt: string; large?: boolean }) {
@@ -81,18 +69,27 @@ export function GetStartedPage() {
   }));
 
   const detected = detectPlatform();
-  const [platform, setPlatform] = createSignal<Platform>(detected ?? 'macos');
+  const [search, setSearch] = useSearchParams();
+  const platform = (): Platform => PLATFORM_ORDER.find(value => value === search.platform) ?? detected ?? 'macos';
+  const setPlatform = (value: Platform) => setSearch({ platform: value }, { replace: true, scroll: false });
   const [availability, { refetch }] = createResource(platform, value => installerAvailability(value));
+  const [homebrew, { refetch: refetchHomebrew }] = createResource(() => platform() === 'macos', () => publishedHomebrew());
+  const refresh = () => {
+    void refetch();
+    if (platform() === 'macos') void refetchHomebrew();
+  };
   const direct = () => availability.loading ? undefined : availability()?.direct;
-  const chocolatey = () => availability.loading ? undefined : availability()?.chocolatey;
+  const offer = () => availability.loading ? undefined : availability();
+  const hasMethod = () => Boolean(offer()?.macImage || (platform() === 'macos' && !homebrew.loading && homebrew()) || offer()?.linuxPackages?.length ||
+    (platform() === 'windows' && (direct() === 'available' || offer()?.chocolatey === 'available')));
+  const checking = () => availability.loading || (platform() === 'macos' && homebrew.loading);
   const tabs: HTMLButtonElement[] = [];
   onMount(() => {
-    const refreshVisible = () => { if (!document.hidden) void refetch(); };
+    const refreshVisible = () => { if (!document.hidden) refresh(); };
     document.addEventListener('visibilitychange', refreshVisible);
     onCleanup(() => document.removeEventListener('visibilitychange', refreshVisible));
   });
 
-  const current = () => PLATFORMS[platform()];
   const onTabKey = (event: KeyboardEvent) => {
     const index = PLATFORM_ORDER.indexOf(platform());
     let next: number | undefined;
@@ -111,7 +108,7 @@ export function GetStartedPage() {
     <div class="bs-start">
       <header class="bs-start-hero">
         <h1>Get started with Branespace.</h1>
-        <p class="bs-start-lead">Choose your operating system to see available downloads. Your personal workspace runs on your computer.</p>
+        <p class="bs-start-lead">Install the desktop app, then use Branespace in your browser. Your personal workspace runs on your computer.</p>
       </header>
 
       <section class="bs-start-installer" aria-labelledby="bs-start-installer-title">
@@ -141,46 +138,62 @@ export function GetStartedPage() {
         </div>
 
         <div class="bs-start-panel" id="bs-start-panel" role="tabpanel" aria-labelledby={`bs-start-tab-${platform()}`}>
-          <Show when={direct() === 'available'} fallback={
-            <p role="status">{direct() === 'pending' ? `The ${current().label} installer is pending publication.` :
-              direct() === 'unavailable' ? `We couldn’t verify the ${current().label} installer. Try again.` :
-                `Checking the ${current().label} installer…`}</p>
-          }>
-            <Show when={platform() === 'macos' && availability()?.macImage} keyed>{image =>
-              <div class="bs-start-mac-download">
-                <a class="button button-primary" href={image} download="Branespace.dmg"><Icon name="download" />Download for macOS</a>
-                <p>For Apple Silicon. Open the downloaded DMG in Finder and double-click Branespace. Choose <strong>Install in Applications</strong>, then <strong>Set up Branespace</strong>.</p>
-              </div>
-            }</Show>
-            <p class="bs-start-panel__label"><Icon name="terminal" />{current().shell} · {availability()?.architectures.join(', ')}</p>
-            <Command command={INSTALLATION[platform()]} prompt={current().prompt} large />
-            <Show when={platform() === 'windows'}>
-              <p>Install with 64-bit administrator Windows PowerShell. Choose Run once if Windows asks about the verified publisher.</p>
-            </Show>
+          <Show when={platform() === 'macos' && offer()?.macImage} keyed>{image =>
+            <div class="bs-start-download">
+              <a class="button button-primary" href={image} download="Branespace.dmg"><Icon name="download" />Download for macOS</a>
+              <p>For Apple Silicon. Open the downloaded DMG in Finder and double-click Branespace. Choose <strong>Install in Applications</strong>, then <strong>Set up Branespace</strong>.</p>
+            </div>
+          }</Show>
+          <Show when={platform() === 'macos' && !homebrew.loading && homebrew()}>
+            <div class="bs-start-managers">
+              <h3>Homebrew</h3>
+              <Command command="brew install --cask branespaceai/tap/branespace" prompt="$" />
+            </div>
           </Show>
-          <Show when={platform() === 'windows' && chocolatey() === 'available'}>
+          <Show when={platform() === 'linux' && offer()?.linuxPackages?.length}>
+            <h3>Linux packages</h3>
+            <ul class="bs-start-linux-packages">
+              <For each={offer()?.linuxPackages}>{row =>
+                <li><strong>{row.label}</strong> · {row.manager} · {row.architectures.join(', ')}</li>
+              }</For>
+            </ul>
+            <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#linux`}>Set up the signed repository and install <Icon name="arrow" /></a>
+            <p>If your Branespace repository is already configured, use its package manager.</p>
+            <Show when={offer()?.linuxPackages?.some(row => row.manager === 'APT')}><Command command="sudo apt install branespace" prompt="$" /></Show>
+            <Show when={offer()?.linuxPackages?.some(row => row.manager === 'DNF')}><Command command="sudo dnf install branespace" prompt="$" /></Show>
+          </Show>
+          <Show when={platform() === 'windows' && direct() === 'available'}>
+            <div class="bs-start-download">
+              <a class="button button-primary" href="/install.ps1" download="install.ps1"><Icon name="download" />Download the Windows installer</a>
+              <p>For Windows x64. Follow the <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#windows`}>PowerShell instructions</a> to verify the publisher and install the app.</p>
+            </div>
+          </Show>
+          <Show when={platform() === 'windows' && offer()?.chocolatey === 'available'}>
             <div class="bs-start-managers">
               <h3>Chocolatey</h3>
               <a class="bs-start-link" href={INSTALLATION.chocolateyPackage}>Download the signed Windows x64 Chocolatey package</a>
-              <p>Save it in an empty folder. Open administrator PowerShell there and run <code>choco install branespace --source .</code>.</p>
+              <p>Save the package in an empty folder and run this command there in administrator PowerShell.</p>
+              <Command command="choco install branespace --source ." prompt=">" />
             </div>
           </Show>
-          <Show when={platform() === 'windows' && (direct() === 'available' || chocolatey() === 'available')}>
-            <p>After installation, run Branespace in a standard Windows account outside the Administrators group.</p>
+          <Show when={platform() === 'windows' && hasMethod()}>
+            <p>After installation, open Branespace in a standard Windows account outside the Administrators group.</p>
           </Show>
-          <Show when={platform() === 'windows' && direct() === 'available' && chocolatey() !== 'available'}>
-            <p role="status">{chocolatey() === 'pending' ? 'The Chocolatey package is pending publication.' : 'We couldn’t verify the Chocolatey package. Try again.'}</p>
+          <Show when={!hasMethod()}>
+            <p role="status">{checking() ? 'Checking downloads…' : direct() === 'unavailable'
+              ? 'Downloads could not be checked. Try again or use the installation guide.'
+              : 'Choose another operating system to view its downloads, or follow the guide to build from source.'}</p>
           </Show>
           <p class="bs-start-panel__meta">
-            <Show when={direct() !== 'available' || (platform() === 'windows' && chocolatey() !== 'available')}>
-              <button type="button" class="bs-start-copy" disabled={availability.loading} onClick={() => void refetch()}>Check again</button>
+            <Show when={!hasMethod() && !checking()}>
+              <button type="button" class="bs-start-copy" onClick={refresh}>Check again</button>
             </Show>
-            <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation`} target="_blank" rel="noreferrer">{platform() === 'macos' ? 'Installation guide and Homebrew' : 'Installation guide and package managers'} <Icon name="external" /></a>
+            <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation`}>Installation guide <Icon name="external" /></a>
           </p>
         </div>
       </section>
 
-      <Show when={direct() === 'available' || chocolatey() === 'available'}>
+      <Show when={hasMethod()}>
         <section class="bs-start-steps" aria-labelledby="bs-start-steps-title">
           <h2 id="bs-start-steps-title">What happens next.</h2>
           <ol>

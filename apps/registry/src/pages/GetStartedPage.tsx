@@ -81,6 +81,7 @@ branespace serve \\
       <p class="eyebrow">Get Started</p>
       <h1>Install plugins into your Branespace.</h1>
       <p class="page-lead">Browse the catalog without an account. Your local Core verifies and installs the release you choose.</p>
+      <p>To create a workspace first, <a href={`${SITE.siteOrigin}/get-started`}>install Branespace</a> and select <strong>Set up Branespace</strong> in the app.</p>
 
       <h2>Connect this registry</h2>
       <ol>

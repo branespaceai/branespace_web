@@ -1,6 +1,6 @@
 import comingSoon from './coming-soon.html';
 import { applicationDownload, isDownloadPath } from './downloads';
-import { publicInstaller, type InstallerEnvironment } from './installers';
+import { homebrewAvailability, publicInstaller, type InstallerEnvironment } from './installers';
 
 export interface SiteEnvironment extends InstallerEnvironment {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -39,6 +39,7 @@ function withoutDocumentCache(response: Response): Response {
 export default {
   async fetch(request: Request, env: SiteEnvironment): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === '/install/homebrew') return homebrewAvailability(request, env);
     // Downloads never pass through presentation gates or the HTML fallback.
     if (url.pathname === '/install.sh' || url.pathname === '/install.ps1') return publicInstaller(request, env);
     if (isDownloadPath(url.pathname)) return applicationDownload(request, env);

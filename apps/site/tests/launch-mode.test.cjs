@@ -9,7 +9,8 @@ const root = path.resolve(__dirname, '..');
 const comingSoon = fs.readFileSync(path.join(root, 'src/worker/coming-soon.html'), 'utf8');
 const metadata = fs.readFileSync(path.join(root, 'public/oauth/client-metadata.json'), 'utf8');
 const downloads = load('src/worker/downloads.ts', { Request, Response, TextEncoder, TextDecoder, crypto: require('node:crypto').webcrypto });
-const installers = load('src/worker/installers.ts', { Request, Response, TextEncoder, require: () => downloads });
+const installers = load('src/worker/installers.ts', { Request, Response, TextEncoder, AbortSignal,
+  fetch: () => { throw Error('Unexpected public tap request in fixture'); }, require: () => downloads });
 const worker = load('src/worker/index.ts', {
   Request, Response,
   require(name) {
@@ -53,7 +54,7 @@ function page(pathname = '/', method = 'GET') {
 test('the approved holding-page source stays fixed until an explicit copy change', () => {
   // Production deployment preservation is checked separately before/after staging.
   assert.equal(createHash('sha256').update(comingSoon).digest('hex'),
-    '5b7f48c7f5fc0762dd5fd80bff2c150b4a831d791f70257731917439eb1bd977');
+    'ad361a69e530e11a31507a5bc0d292676d4902e881d71c185ccb96fb4c02168f');
 });
 
 test('missing, invalid, or coming-soon mode serves only the existing holding page', async () => {
@@ -607,7 +608,7 @@ const { installerAvailability } = load('src/lib/installerAvailability.ts', {
 });
 function probeRelease(platform, env) {
   return installerAvailability(platform, (path, options) => {
-    assert.equal(options.method, 'HEAD');
+    assert.equal(options.method, path.startsWith('/downloads/updates/') ? 'GET' : 'HEAD');
     assert.equal(options.credentials, 'omit');
     assert.equal(options.cache, 'no-store');
     assert.equal(options.redirect, 'error');

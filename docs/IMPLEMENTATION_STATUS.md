@@ -1,4 +1,6 @@
-# Implementation status
+# Historical Registry prototype checklist
+
+This checklist records the original prototype. The current Registry guide covers signed packages, contributor access and installation in a local Branespace instance. [Registry guide](../apps/registry/README.md) · [Current desktop downloads](https://branespace.ai/get-started)
 
 ## Implemented
 

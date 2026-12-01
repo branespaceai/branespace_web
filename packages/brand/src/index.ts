@@ -11,12 +11,14 @@ export const BRAND = {
   defaultLocalBranespaceUrl: 'http://127.0.0.1:47371',
 } as const;
 
-/** Commands shown in both the installation guide and the landing site. */
+/** The application release shown by the public installation guide. */
 const desktopVersion = '0.1.0';
+const desktopRevision = 1;
 const downloadShell = 'curl -fsSLo install.sh https://branespace.ai/install.sh';
 export const INSTALLATION = {
   version: desktopVersion,
-  chocolateyPackage: `https://branespace.ai/downloads/windows/production/${desktopVersion}/x86_64/1/chocolatey/branespace.${desktopVersion}.1.nupkg`,
+  revision: desktopRevision,
+  chocolateyPackage: `https://branespace.ai/downloads/windows/production/${desktopVersion}/x86_64/${desktopRevision}/chocolatey/branespace.${desktopVersion}.${desktopRevision}.nupkg`,
   macos: `${downloadShell}\nbash install.sh --version ${desktopVersion}`,
   linux: `${downloadShell}\nsudo bash install.sh --version ${desktopVersion}`,
   windows: String.raw`& {

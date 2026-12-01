@@ -1,6 +1,7 @@
 import { A } from '@solidjs/router';
-import { For, Show, createSignal } from 'solid-js';
+import { For, Show, createResource, createSignal } from 'solid-js';
 import { SITE } from '../config/site';
+import { detectPlatform, publishedMacImage } from '../lib/installerAvailability';
 import { usePageMeta } from '../meta';
 import { HERO_COPY, PLUGIN_CATEGORIES } from '../content/landing';
 import { Icon, type IconName } from '../components/Icon';
@@ -30,6 +31,7 @@ export function HomePage(props: HomePageProps) {
   let hero!: HTMLElement;
   let contentColumn!: HTMLDivElement;
   const [category, setCategory] = createSignal<string>('');
+  const [macImage] = createResource(() => detectPlatform() === 'macos', publishedMacImage);
   const selectedCategory = () => PLUGIN_CATEGORIES.find((item) => item.id === category());
   const closeCategory = () => {
     const trigger = document.getElementById(`category-${category()}`);
@@ -47,10 +49,12 @@ export function HomePage(props: HomePageProps) {
             <h1 id="home-title"><span>Modular Intelligence.</span><span>Unified Experience.</span></h1>
             <p class="hero-description">{HERO_COPY}</p>
             <div class="hero-actions">
-              <A class="button button-primary" href="/get-started">Get Started <Icon name="arrow" /></A>
+              <Show when={macImage()} keyed fallback={<A class="button button-primary" href="/get-started">Get Branespace <Icon name="arrow" /></A>}>{image =>
+                <a class="button button-primary" href={image} download="Branespace.dmg"><Icon name="download" />Download for Apple Silicon</a>
+              }</Show>
               <a class="button button-outline" href={`${SITE.registryOrigin}/plugins`}>Browse plugins</a>
             </div>
-            <p class="hero-note"><a href={`${SITE.docsOrigin}/`}>Read the documentation <span aria-hidden="true">↗</span></a></p>
+            <p class="hero-note"><A href="/get-started">Installation options</A> · <a href={`${SITE.docsOrigin}/`}>Documentation <span aria-hidden="true">↗</span></a></p>
           </div>
           <div class="hero-media"><ProductFilm videoUrl={props.heroVideoUrl || SITE.heroVideoUrl} teaserUrl={SITE.heroTeaserUrl} posterUrl={props.heroPosterUrl || SITE.heroPosterUrl} captionsUrl={SITE.heroCaptionsUrl} duration={props.heroVideoUrl ? undefined : SITE.heroVideoDuration} /></div>
         </div>

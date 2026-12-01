@@ -2,7 +2,17 @@ import { INSTALLATION } from '@branespace/brand';
 
 export type Platform = 'macos' | 'linux' | 'windows';
 type Availability = 'available' | 'pending' | 'unavailable';
-type InstallerAvailability = { direct: Availability; architectures: string[]; chocolatey?: Availability; macImage?: string };
+const LINUX_DISTRIBUTIONS = [
+  { route: 'apt/ubuntu/24.04', label: 'Ubuntu 24.04', manager: 'APT' },
+  { route: 'apt/ubuntu/26.04', label: 'Ubuntu 26.04', manager: 'APT' },
+  { route: 'dnf/centos/10', label: 'CentOS Stream 10', manager: 'DNF' },
+  { route: 'dnf/rhel/10.3', label: 'Red Hat Enterprise Linux 10.3', manager: 'DNF' },
+] as const;
+type LinuxPackage = { label: string; manager: string; architectures: string[] };
+type InstallerAvailability = {
+  direct: Availability; architectures: string[]; chocolatey?: Availability; macImage?: string;
+  linuxPackages?: LinuxPackage[];
+};
 
 /** Read same-origin release metadata without downloading a package or opening a session. */
 async function head(path: string, fetcher: typeof fetch): Promise<Response | undefined> {
@@ -31,24 +41,87 @@ async function chocolateyAvailability(fetcher: typeof fetch): Promise<Availabili
   return companions.every(checkedObject) ? 'available' : 'unavailable';
 }
 
-export async function installerAvailability(platform: Platform, fetcher: typeof fetch = fetch): Promise<InstallerAvailability> {
+// The Worker verifies the advisory and its referenced native files before returning it.
+async function publishedOwner(scope: string, owner: string, revision: number, fetcher: typeof fetch): Promise<boolean> {
+  try {
+    const reply = await fetcher('/downloads/updates/v1/stable/' + scope + '.json', {
+      method: 'GET', cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(8000),
+    });
+    const size = Number(reply.headers.get('Content-Length'));
+    if (!checkedObject(reply) || reply.headers.get('Content-Type') !== 'application/json' ||
+        !Number.isSafeInteger(size) || size <= 0 || size > 65536) return false;
+    const advisory = await reply.json();
+    const parts = scope.split('/');
+    return advisory?.schema === 'branespace.application_updates.v1' && advisory.channel === 'production' &&
+      advisory.track === 'stable' && advisory.platform === parts[0] && advisory.architecture === parts.at(-1) &&
+      (parts[0] !== 'linux' || advisory.linux_distribution === parts.slice(2, -1).join('/')) &&
+      Array.isArray(advisory.releases) && advisory.releases.some(
+        (release: { installation_owner?: string; version?: string; revision?: number }) =>
+          release?.installation_owner === owner && release.version === INSTALLATION.version && release.revision === revision,
+      );
+  } catch {
+    return false;
+  }
+}
+
+async function linuxPackages(architectures: string[], revision: number, fetcher: typeof fetch): Promise<LinuxPackage[]> {
+  const rows = await Promise.all(LINUX_DISTRIBUTIONS.map(async ({ route, label, manager }) => {
+    const selected = architectures.filter(arch => route !== 'dnf/rhel/10.3' || arch === 'x86_64');
+    const active = await Promise.all(selected.map(arch =>
+      publishedOwner('linux/' + route + '/' + arch, manager.toLowerCase(), revision, fetcher)));
+    return { label, manager, architectures: selected.filter((_, index) => active[index]) };
+  }));
+  return rows.filter(row => row.architectures.length);
+}
+
+async function directInstaller(platform: Platform, fetcher: typeof fetch): Promise<InstallerAvailability> {
   const helper = platform === 'windows' ? '/install.ps1' : '/install.sh';
-  const [reply, chocolatey] = await Promise.all([
-    head(helper, fetcher), platform === 'windows' ? chocolateyAvailability(fetcher) : undefined,
-  ]);
-  if (reply?.status === 404) return { direct: 'pending', chocolatey, architectures: [] } as const;
+  const reply = await head(helper, fetcher);
+  if (reply?.status === 404) return { direct: 'pending', architectures: [] };
   const targets = reply?.headers.get('Branespace-Installer-Targets')?.split(',');
   if (reply?.status !== 200 || reply.headers.get('Branespace-Installer-Version') !== INSTALLATION.version ||
       !targets?.length || !targets.every(target => /^(?:(?:macos|linux)\/(?:arm64|x86_64)|windows\/x86_64)$/.test(target))) {
-    return { direct: 'unavailable', chocolatey, architectures: [] } as const;
+    return { direct: 'unavailable', architectures: [] };
   }
   const architectures = targets.filter(target => target.startsWith(platform + '/')).map(target => target.split('/')[1]!);
   if (platform === 'macos' && architectures.includes('arm64')) {
     const image = reply.headers.get('Branespace-Installer-MacOS-Image');
     const prefix = `/downloads/${INSTALLATION.version}/`;
     if (image?.startsWith(prefix) && /^macos-\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\/arm64\/[1-9]\d{0,3}\/Branespace\.dmg$/.test(image.slice(prefix.length))) {
-      return { direct: 'available', chocolatey, architectures, macImage: image };
+      return { direct: 'available', architectures, macImage: image };
     }
   }
-  return { direct: architectures.length ? 'available' : 'pending', chocolatey, architectures } as const;
+  return { direct: architectures.length ? 'available' : 'pending', architectures };
+}
+
+export async function installerAvailability(platform: Platform, fetcher: typeof fetch = fetch): Promise<InstallerAvailability> {
+  const [direct, chocolatey] = await Promise.all([
+    directInstaller(platform, fetcher),
+    platform === 'windows' ? chocolateyAvailability(fetcher) : undefined,
+  ]);
+  if (platform === 'linux' && direct.direct === 'available') {
+    const packages = await linuxPackages(direct.architectures, INSTALLATION.revision, fetcher);
+    return { ...direct, linuxPackages: packages };
+  }
+  return { ...direct, chocolatey };
+}
+
+export async function publishedMacImage(): Promise<string | undefined> {
+  return (await directInstaller('macos', fetch)).macImage;
+}
+
+export async function publishedHomebrew(fetcher: typeof fetch = fetch): Promise<boolean> {
+  return (await head('/install/homebrew', fetcher))?.status === 204;
+}
+
+/** The visitor's desktop system, if the browser says so. Phones and tablets get no guess. */
+export function detectPlatform(): Platform | undefined {
+  if (typeof navigator === 'undefined') return;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform = nav.userAgentData?.platform || nav.platform || '';
+  const agent = nav.userAgent || '';
+  if (/android|iphone|ipad|ipod|\bCrOS\b/i.test(agent) || (/mac/i.test(platform) && navigator.maxTouchPoints > 1)) return;
+  if (/win/i.test(platform) || /windows/i.test(agent)) return 'windows';
+  if (/mac/i.test(platform) || /mac os/i.test(agent)) return 'macos';
+  if (/linux|x11|cros/i.test(platform) || /linux/i.test(agent)) return 'linux';
 }

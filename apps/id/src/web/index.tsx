@@ -133,7 +133,7 @@ function App() {
           when={session().data?.user && window.location.pathname !== '/reset-password'}
           fallback={
             <>
-              <EnrollmentForms enabled={enrollment() ?? false} signIn={signIn} busy={busy()} />
+              <EnrollmentForms enabled={enrollment() ?? false} signIn={signIn} busy={busy()} getStarted={siteOrigin + '/get-started'} />
             </>
           }
         >

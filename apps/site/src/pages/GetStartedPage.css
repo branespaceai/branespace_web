@@ -59,8 +59,9 @@
 .bs-start-os button:focus-visible { outline-offset: 2px; }
 .bs-start-detected { margin: 0; color: var(--subtle); font-size: 13px; }
 .bs-start-panel { padding: clamp(20px, 3vw, 30px) clamp(16px, 3vw, 30px) clamp(22px, 3vw, 32px); }
-.bs-start-mac-download { margin-bottom: 24px; }
-.bs-start-mac-download p { margin: 12px 0 0; color: var(--muted); line-height: 1.6; }
+.bs-start-download { margin-bottom: 24px; }
+.bs-start-download p { margin: 12px 0 0; color: var(--muted); line-height: 1.6; }
+.bs-start-linux-packages { padding-left: 1.25rem; line-height: 1.7; }
 .bs-start-panel__label { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--subtle); font-size: 13px; }
 .bs-start-panel__label .icon { width: 16px; height: 16px; color: rgb(var(--start-violet-rgb)); }
 .bs-start-panel__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; margin: 14px 0 0; color: var(--subtle); font-size: 13px; line-height: 1.6; }

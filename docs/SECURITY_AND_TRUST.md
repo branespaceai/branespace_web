@@ -16,24 +16,13 @@ The plugin contributes backend capabilities without native frontend code.
 
 ## Registry trust
 
-A local installation maintains registry trust roots. The official registry key may be pinned by the standard distribution. Private registry keys require explicit local approval.
+A local installation maintains registry trust roots. When adding a source, review its identity and confirm its signing-root fingerprint. Browsing a catalog grants no permission to install or activate its plugins.
 
 ## Installation boundary
 
-Remote plugin acquisition is not admitted in the current milestone. The public
-registry is browse-only, and its install-intent endpoint fails closed with
-`501 plugin_acquisition_unavailable`.
+The Registry serves signed release metadata and packages. After the user selects a release in their local instance, Core verifies the metadata, freshness, compatibility and package contents. Newly installed plugins remain disabled until enabled. A public web page cannot install code on the user's computer. [Registry installation guide](https://registry.branespace.ai/get-started) · [Publication protocol](../apps/registry/docs/PUBLICATION.md)
 
-A future local-kernel acquisition flow is expected to:
-
-1. downloads discovery metadata;
-2. verifies the registry key;
-3. verifies the release descriptor;
-4. verifies package digest;
-5. checks compatibility/dependencies;
-6. displays permissions and trust;
-7. requires local confirmation;
-8. install atomically.
+Desktop installers use a separate publisher and the native operating system's verification. Get Started shows the downloads available for each system. [Install Branespace](https://branespace.ai/get-started)
 
 ## Optional identity boundary
 
@@ -43,18 +32,8 @@ never automatic email or username matching. Identity trust, Registry signing
 trust and plugin approval remain separate decisions. Personal SQLite use works
 offline without an ID account.
 
-The first ID profile uses operator-provisioned accounts. Its
-[runbook](../apps/id/docs/README.md) records the tested profile and remaining
-qualification work. ID's own project license is undecided; this implementation
-does not authorize publication or customer delivery.
+Public account enrollment depends on the issuer's configuration. ID has separate distribution licensing and qualification requirements. [braneID operations](../apps/id/docs/README.md)
 
-## Registry prototype limitations
+## Development fixtures
 
-- keys and signatures are placeholders;
-- fixture packages are not malware-scanned;
-- package schema is incomplete;
-- publishing authentication is disabled;
-- no transparency log exists;
-- no security advisory workflow exists.
-
-These limitations are deliberately visible rather than hidden behind a false “verified” claim.
+The local development catalog can contain unsigned examples. Its fixtures and placeholder signatures have no production signing authority. Verifying a production signature establishes package identity and integrity. Review a plugin's permissions and code before enabling it. [Contributor requirements](../apps/registry/docs/CONTRIBUTORS.md)

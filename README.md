@@ -8,9 +8,9 @@ Branespace is a local-first workspace where conversations can use models, tools 
 
 ## Try Branespace
 
-For a developer installation, start with the [Core source installation](https://github.com/branespaceai/branespace#install-from-source). It walks you through installing from source with Python 3.14 and creating a personal SQLite instance. Personal setup works without a hosted account.
+Choose your operating system on Get Started, install Branespace and open the app. Select **Set up Branespace** to create a personal workspace in your browser. Personal setup works without a hosted account. [Get Started](https://branespace.ai/get-started)
 
-Choose the installer for your operating system, or use the Homebrew, Chocolatey, APT or DNF instructions for your release. [Read the installation guide](https://docs.branespace.ai/source-installation)
+The installation guide covers package managers and building from source with Python 3.14. [Read the installation guide](https://docs.branespace.ai/source-installation)
 
 ## Build a plugin
 

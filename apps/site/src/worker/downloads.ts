@@ -342,7 +342,7 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
   return [...references.values()];
 }
 
-async function verifiedMetadataBytes(object: DownloadObject, file: Pick<DownloadFile, 'size' | 'sha256'>): Promise<Uint8Array> {
+export async function verifiedMetadataBytes(object: { body?: ReadableStream<Uint8Array> | null }, file: Pick<DownloadFile, 'size' | 'sha256'>): Promise<Uint8Array> {
   const reader = object.body!.getReader(), chunks: Uint8Array[] = [];
   let size = 0;
   try {

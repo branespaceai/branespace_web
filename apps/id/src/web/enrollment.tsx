@@ -2,6 +2,7 @@ import { createSignal, Show, Switch, Match } from 'solid-js';
 import { auth } from './client';
 
 export function EnrollmentForms(props: {
+  getStarted: string;
   enabled: boolean;
   signIn: (event: SubmitEvent) => Promise<void>;
   busy: boolean;
@@ -253,7 +254,7 @@ export function EnrollmentForms(props: {
       <Show when={error()}>
         <p role="alert">{error()}</p>
       </Show>
-      <p class="hint">Personal Branespace works locally without a braneID account.</p>
+      <p class="hint">Personal Branespace works locally without a braneID account. <a href={props.getStarted}>Install Branespace</a>.</p>
     </>
   );
 }
