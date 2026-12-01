@@ -510,6 +510,47 @@ test('public PowerShell bootstrap serves the exact versioned bytes with mutable-
   assert.equal((await worker.fetch(page('/install.ps1'), publicRelease(files.slice(1)))).status, 503);
 });
 
+test('the public shell selects each explicit Linux revision and keeps historical URLs directly readable', async () => {
+  const prefix = '/downloads/linux/production/install/0.1.0/arm64/';
+  const original = prefix + 'install.sh', current = prefix + 'current/install.sh', next = prefix + '2/install.sh';
+  const ordinary = [publicMacInstaller, publicMacInstaller.replace('install.sh', 'Branespace.dmg'), publicLinuxInstaller,
+    '/downloads/linux/production/application-key.asc', original];
+  const env = publicRelease([...ordinary, next]);
+  // An archived immutable revision alone cannot select itself.
+  assert.ok((await (await worker.fetch(page('/install.sh'), env)).text()).includes(originUrl(original)));
+  const map = JSON.parse(env.APPLICATION_DOWNLOADS);
+  const replacement = Buffer.from('new ARM installer fixture\n'), version2 = createHash('sha256').update(replacement).digest('hex');
+  Object.assign(map.files.find(row => row.path === next), { sha256: version2, size: replacement.length });
+  map.files.push({ path: current, sha256: version2, size: replacement.length });
+  env.APPLICATION_DOWNLOADS = JSON.stringify(map);
+  const stockBucket = env.APPLICATION_RELEASES;
+  const meta = { size: replacement.length, checksums: { sha256: Uint8Array.from(Buffer.from(version2, 'hex')).buffer } };
+  env.APPLICATION_RELEASES = {
+    head: key => key === 'sha256/' + version2 ? meta : stockBucket.head(key),
+    get: key => key === 'sha256/' + version2 ? { ...meta, body: new Response(replacement).body } : stockBucket.get(key),
+  };
+  function originUrl(path) { return 'https://branespace.ai' + path; }
+  const response = await worker.fetch(page('/install.sh'), env), body = await response.text();
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.headers.get('Branespace-Installer-Targets').split(','), ['linux/arm64','linux/x86_64','macos/arm64']);
+  for (const path of [publicMacInstaller, publicLinuxInstaller, next]) assert.ok(body.includes(originUrl(path)));
+  for (const path of [original, current]) assert.ok(!body.includes(originUrl(path)));
+  for (const [path, bytes, cache] of [[original,payload,/immutable/], [next,replacement,/immutable/], [current,replacement,/no-store/]]) {
+    for (const method of ['GET','HEAD']) {
+      const readback = await worker.fetch(page(path, method), env);
+      assert.equal(readback.status, 200);
+      assert.match(readback.headers.get('Cache-Control'), cache);
+      assert.deepEqual(Buffer.from(await readback.arrayBuffer()), method === 'GET' ? bytes : Buffer.alloc(0));
+    }
+  }
+  for (const files of [map.files.filter(file => file.path !== next),
+    [...map.files, { ...map.files.find(file => file.path === next), path: prefix + '3/install.sh' }],
+    map.files.map(file => file.path === current ? { ...file, size: file.size + 1 } : file)]) {
+    env.APPLICATION_DOWNLOADS = JSON.stringify({ schemaVersion: 1, files });
+    assert.equal((await worker.fetch(page('/install.sh'), env)).status, 503);
+  }
+});
+
 test('aliases reject missing, ambiguous, unavailable and staging inputs without falling back to HTML', async () => {
   const macImage = publicMacInstaller.replace('install.sh', 'Branespace.dmg');
   const env = publicRelease([publicMacInstaller, macImage]);

@@ -24,6 +24,18 @@ const VERSION = '[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(?:(?:a|b|rc)[1-9][0-9]{0,3
 const OS_VERSION = '[0-9]{1,3}\\.[0-9]{1,3}(?:\\.[0-9]{1,3})?';
 const RELEASE_PATH = new RegExp(`^/downloads/${VERSION}/macos-${OS_VERSION}/(?:arm64|x86_64)/[1-9][0-9]{0,3}/(?:(?:homebrew/)?Branespace\\.dmg|install\\.sh)$`);
 const DIGEST = '[a-f0-9]{64}';
+const LINUX_INSTALLER = new RegExp(`^/downloads/linux/(staging|production)/install/(${VERSION})/(arm64|x86_64)(?:/(current|[1-9][0-9]{0,3}))?/install\\.sh$`);
+
+/** The original, unrevisioned installer remains the default until this architecture is explicitly advanced. */
+export function selectedLinuxInstaller(files: ReadonlyMap<string, DownloadFile>, prefix: string): DownloadFile | undefined {
+  const current = files.get(prefix + 'current/install.sh');
+  if (!current) return files.get(prefix + 'install.sh');
+  const matches = [...files.values()].filter(file => file.path.startsWith(prefix) &&
+    /^[1-9][0-9]{0,3}\/install\.sh$/.test(file.path.slice(prefix.length)) &&
+    file.sha256 === current.sha256 && file.size === current.size);
+  if (matches.length !== 1) throw new Error('Current Linux installer requires one matching immutable revision.');
+  return matches[0];
+}
 const APT_DISTRIBUTION = '(?:ubuntu/(?:24\\.04|26\\.04)|debian/13)';
 const knownAptDistribution = new RegExp('^' + APT_DISTRIBUTION + '$');
 export function isProductionAptDistribution(value: unknown): value is string {
@@ -110,8 +122,9 @@ function coordinate(path: string, channel: string | undefined) {
   if (!linux || linux[1] !== channel || !linux[2]) return null;
   const relative = linux[2];
   if (relative === 'application-key.asc') return details('application-key.asc', 'application/pgp-keys', false);
-  if (new RegExp(`^install/${VERSION}/(?:arm64|x86_64)/install\\.sh$`).test(relative)) {
-    return details('install.sh', 'text/plain; charset=utf-8', true);
+  const installer = LINUX_INSTALLER.exec(path);
+  if (installer && (channel === 'production' || !installer[4])) {
+    return details('install.sh', 'text/plain; charset=utf-8', installer[4] !== 'current');
   }
   const scope = channel === 'production' ? `(?:${APT_DISTRIBUTION}/)?` : '';
   const apt = new RegExp(`^apt/${scope}(arm64|x86_64)/(?:pool/(${DIGEST})\\.deb|dists/${channel}/(?:(InRelease|Release)|main/binary-(arm64|amd64)/(Packages(?:\\.gz)?|by-hash/SHA256/(${DIGEST}))))$`).exec(relative);
@@ -166,6 +179,9 @@ export function parseDownloadManifest(raw: string | undefined, channel: string |
     files.set(file.path, { ...file, ...delivery });
   }
   for (const file of files.values()) {
+    if (file.path.endsWith('/current/install.sh')) {
+      selectedLinuxInstaller(files, file.path.slice(0, -'current/install.sh'.length));
+    }
     if (file.path.endsWith('/homebrew/Branespace.dmg') &&
         files.get(file.path.replace('/homebrew/Branespace.dmg', '/Branespace.dmg'))?.sha256 === file.sha256) {
       throw new Error('Direct and Homebrew images must have distinct signed ownership.');

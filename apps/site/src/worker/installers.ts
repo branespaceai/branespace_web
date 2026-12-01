@@ -1,4 +1,4 @@
-import { applicationDownload, loadDownloadMap, parseDownloadManifest, type DownloadEnvironment, type DownloadFile } from './downloads';
+import { applicationDownload, loadDownloadMap, parseDownloadManifest, selectedLinuxInstaller, type DownloadEnvironment, type DownloadFile } from './downloads';
 
 export interface InstallerEnvironment extends DownloadEnvironment {
   /** Exact public application version and packaging revision, for example 0.1.0/1. */
@@ -115,6 +115,8 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
     if (url.pathname !== '/install.sh') return missing();
     const entries = new Map<string, DownloadFile>();
     const targets: string[] = [];
+    const linux = new Set(['arm64', 'x86_64'].map(arch =>
+      selectedLinuxInstaller(files, `/downloads/linux/production/install/${version}/${arch}/`)?.path));
     let macImage: string | undefined;
     for (const file of files.values()) {
       if (!file.path.endsWith('/install.sh')) continue;
@@ -128,6 +130,7 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
         related.push(image);
         if (parts[4] === 'arm64') macImage = image;
       } else if (parts[2] === 'linux' && parts[3] === 'production' && parts[4] === 'install' && parts[5] === version) {
+        if (!linux.has(file.path)) continue;
         targets.push('linux/' + parts[6]);
         platform = parts[6] === 'arm64' ? 'Linux/aarch64|Linux/arm64' : 'Linux/x86_64|Linux/amd64';
         related.push('/downloads/linux/production/application-key.asc');

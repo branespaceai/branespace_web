@@ -14,6 +14,11 @@ const ORIGIN = 'https://branespace-site-staging.ivansivak.workers.dev';
 const fail = code => Object.assign(new Error(code), { code });
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
+export function validInstallerRevisions(revisions) {
+  return Boolean(revisions && Object.keys(revisions).sort().join() === 'apt,bootstrap,dnf' &&
+    Object.values(revisions).every(value => Number.isInteger(value) && value >= 1 && value <= 9999));
+}
+
 function selectedPackage(report) {
   const record = report.package_coordinates;
   let expected;
@@ -35,7 +40,8 @@ function selectedPackage(report) {
 
 export function linuxApplicationPackage(report, files) {
   const candidates = files.filter(file => file.path.endsWith('.' + report.package_format) &&
-    file.sha256 !== report.transaction_helper?.signed_package_sha256);
+    (report.package_format === 'deb' ? file.sha256 === report.input_package_sha256 :
+      file.sha256 !== report.transaction_helper?.signed_package_sha256));
   if (candidates.length !== 1) throw fail('ambiguous_native_application_package');
   return candidates[0];
 }
@@ -86,8 +92,19 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
   const names = new Set(report.objects.map(object => object.path));
   const catalogs = manager === 'apt' ? ['dists/' + channel + '/InRelease'] : ['repodata/repomd.xml', 'repodata/repomd.xml.asc'];
   const packages = report.objects.filter(object => object.path.startsWith(prefix + (manager === 'apt' ? 'pool/' : 'packages/')));
-  if (!names.has(channel + '/application-key.asc') || catalogs.some(path => !names.has(prefix + path)) || packages.length !== (enterprise ? 2 : 1) ||
-      (manager === 'apt' && packages[0].sha256 !== report.input_package_sha256)) {
+  const prior = report.apt_predecessor;
+  const priorRevision = typeof prior?.version === 'string' ? Number(prior.version.split('-').at(-1)) : 0;
+  if (prior !== undefined && (!scoped || !prior || Object.keys(prior).sort().join() !== 'sha256,size,version' ||
+      !hex(prior.sha256) || prior.sha256 === report.input_package_sha256 ||
+      !Number.isSafeInteger(prior.size) || prior.size < 1 ||
+      !Number.isInteger(priorRevision) || priorRevision < 1 || priorRevision >= report.package_coordinates.revision ||
+      prior.version !== report.package_coordinates.rpm_version + '-' + priorRevision ||
+      !packages.some(file => file.sha256 === prior.sha256 && file.size === prior.size))) {
+    throw fail('invalid_apt_predecessor');
+  }
+  if (!names.has(channel + '/application-key.asc') || catalogs.some(path => !names.has(prefix + path)) ||
+      packages.length !== (enterprise || prior ? 2 : 1) ||
+      (manager === 'apt' && !packages.some(file => file.sha256 === report.input_package_sha256))) {
     throw fail('incomplete_linux_preparation_inventory');
   }
   if (enterprise) {
@@ -108,7 +125,7 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
     const index = dist + 'main/binary-' + (report.architecture === 'arm64' ? 'arm64' : 'amd64') + '/';
     const objects = new Map(report.objects.map(object => [object.path, object]));
     if (objects.get(dist + 'InRelease')?.role !== 'catalog' || objects.get(dist + 'Release')?.role !== 'catalog' ||
-        packages[0].role !== 'immutable' || objects.get(channel + '/application-key.asc')?.role !== 'immutable') {
+        packages.some(file => file.role !== 'immutable') || objects.get(channel + '/application-key.asc')?.role !== 'immutable') {
       throw fail('incomplete_signed_distribution_catalog');
     }
     for (const filename of ['Packages', 'Packages.gz']) {
@@ -123,7 +140,7 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
   return plan;
 }
 
-export function linuxInstallerPlan(report, script, { installer, 'installer-url': installerUrl }, plan) {
+export function linuxInstallerPlan(report, script, { installer, 'installer-url': installerUrl, revisions }, plan) {
   if (!selectedPackage(report) || report.package !== 'branespace' || typeof script !== 'string') {
     throw fail('explicit_linux_release_required_for_installer');
   }
@@ -131,13 +148,16 @@ export function linuxInstallerPlan(report, script, { installer, 'installer-url':
   const url = new URL(installerUrl);
   const production = plan.channel === 'production';
   const origin = production ? 'https://branespace.ai' : ORIGIN;
-  const path = `/downloads/linux/${plan.channel}/install/${labels.release_version}/${report.architecture}/install.sh`;
+  const prefix = `/downloads/linux/${plan.channel}/install/${labels.release_version}/${report.architecture}/`;
+  const path = prefix + (revisions ? revisions.bootstrap + '/' : '') + 'install.sh';
+  if (revisions && (!production || !validInstallerRevisions(revisions) ||
+      labels.revision !== revisions[report.package_format === 'deb' ? 'apt' : 'dnf'])) throw fail('linux_installer_revision_differs');
   if (url.href !== installerUrl || url.href !== origin + path) throw fail('explicit_' + plan.channel + '_installer_url_required');
   const pins = { CHANNEL: plan.channel, BASE_URL: origin + '/downloads/linux/' + plan.channel,
     REPOSITORY_HOST: new URL(origin).hostname, KEY_FINGERPRINT: report.fingerprint,
     ARCHITECTURE: report.architecture, RELEASE_VERSION: labels.release_version,
-    DEB_VERSION: labels.deb_version, RPM_VERSION: labels.rpm_version,
-    RPM_RELEASE: labels.rpm_release, PACKAGE: labels.name };
+    DEB_VERSION: revisions ? labels.rpm_version + '-' + revisions.apt : labels.deb_version, RPM_VERSION: labels.rpm_version,
+    RPM_RELEASE: revisions ? String(revisions.dnf) : labels.rpm_release, PACKAGE: labels.name };
   for (const [name, value] of Object.entries(pins)) {
     // Core uses shlex.quote for these closed, literal values. Tildes in native
     // prerelease versions require single quotes; never evaluate shell input.
@@ -145,8 +165,10 @@ export function linuxInstallerPlan(report, script, { installer, 'installer-url':
     const matches = [...script.matchAll(new RegExp(`^ *readonly ${name}=([^\\r\\n]+)$`, 'gm'))];
     if (matches.length !== 1 || matches[0][1] !== literal) throw fail('installer_pin_differs_from_selected_repository');
   }
-  const files = [...plan.files, { path, file: installer, sha256: createHash('sha256').update(script).digest('hex'),
-    size: Buffer.byteLength(script, 'utf8') }];
+  const immutable = { path, file: installer, sha256: createHash('sha256').update(script).digest('hex'),
+    size: Buffer.byteLength(script, 'utf8') };
+  const files = [...plan.files, immutable];
+  if (revisions) files.push({ ...immutable, path: prefix + 'current/install.sh' });
   const result = { ...plan, files };
   (production ? productionPublicationPlan : publicationPlan)(JSON.stringify(result), JSON.stringify({ schemaVersion: 1, files: [] }));
   return result;

@@ -8,6 +8,7 @@ import { isProductionAptDistribution } from '../../apps/site/src/worker/download
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const utf8 = bytes => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+const paragraphs = bytes => utf8(bytes).replace(/\n{1,2}$/, '').split('\n\n');
 function field(text, name) {
   const values = text.split('\n').filter(line => line.startsWith(name + ':'));
   assert.equal(values.length, 1, 'Missing or repeated APT control field.');
@@ -100,7 +101,7 @@ export function validateAptCatalog(signed, scope, names) {
   return expires;
 }
 
-export async function verifyAptIndexes(report, plan) {
+export async function verifyAptIndexes(report, plan, active) {
   const arch = report.architecture === 'arm64' ? 'arm64' : 'amd64';
   const feed = '/downloads/linux/production/apt/' + report.apt_distribution + '/' + report.architecture + '/';
   const dist = feed + 'dists/production/';
@@ -117,15 +118,40 @@ export async function verifyAptIndexes(report, plan) {
   const index = await bytes(dist + indexRel + 'Packages');
   const compressed = await bytes(dist + indexRel + 'Packages.gz');
   assert.deepEqual(gunzipSync(compressed, { maxOutputLength: 65536 }), index, 'Compressed APT index disagrees.');
-  const stanza = utf8(index).trimEnd();
-  assert.ok(!stanza.includes('\n\n'), 'A single native package is required in this release feed.');
-  const packageFile = names.get(feed + 'pool/' + report.input_package_sha256 + '.deb');
-  assert.ok(packageFile, 'The native package is absent from its distribution feed.');
-  const expected = { Package: 'branespace', Version: report.package_coordinates.deb_version, Architecture: arch,
-    'X-Branespace-APT-Distribution': report.apt_distribution,
-    Filename: 'pool/' + packageFile.sha256 + '.deb', Size: String(packageFile.size), SHA256: packageFile.sha256 };
-  for (const [key, value] of Object.entries(expected)) assert.equal(field(stanza, key), value, 'APT package coordinate differs.');
-  await verifyDebControl(packageFile, expected);
+  const stanzas = paragraphs(index);
+  const prior = report.apt_predecessor;
+  assert.equal(stanzas.length, prior ? 2 : 1, 'The APT index must contain exactly the selected package versions.');
+  const expectedPackages = [{ version: report.package_coordinates.deb_version, sha256: report.input_package_sha256 }];
+  if (prior) {
+    const mapped = active?.get(feed + 'pool/' + prior.sha256 + '.deb');
+    assert.ok(mapped && mapped.sha256 === prior.sha256 && mapped.size === prior.size,
+      'The preceding DEB must match its current protected distribution mapping.');
+    // Both earlier by-hash objects must survive. Read the actual preceding plain stanza from the active index bytes.
+    for (const name of ['Packages', 'Packages.gz']) {
+      const path = dist + indexRel, previous = active.get(path + name);
+      const previousHash = path + 'by-hash/SHA256/' + previous?.sha256;
+      const retained = names.get(previousHash), original = active.get(previousHash);
+      assert.ok(previous && original && retained && original.sha256 === previous.sha256 && retained.sha256 === previous.sha256 &&
+        original.size === previous.size && retained.size === previous.size, 'The prior signed distribution index must remain available by hash.');
+      if (name === 'Packages') {
+        const old = paragraphs(await bytes(previousHash));
+        assert.ok(old.some(stanza => field(stanza, 'Version') === prior.version) && old.every(stanza => stanzas.includes(stanza)),
+          'The preceding signed APT package stanzas must be preserved exactly.');
+      }
+    }
+    expectedPackages.push(prior);
+  }
+  for (const item of expectedPackages) {
+    const packageFile = names.get(feed + 'pool/' + item.sha256 + '.deb');
+    assert.ok(packageFile, 'The native package is absent from its distribution feed.');
+    const stanza = stanzas.find(paragraph => field(paragraph, 'Version') === item.version);
+    assert.ok(stanza, 'The required APT package version is absent.');
+    const expected = { Package: 'branespace', Version: item.version, Architecture: arch,
+      'X-Branespace-APT-Distribution': report.apt_distribution,
+      Filename: 'pool/' + packageFile.sha256 + '.deb', Size: String(packageFile.size), SHA256: packageFile.sha256 };
+    for (const [key, value] of Object.entries(expected)) assert.equal(field(stanza, key), value, 'APT package coordinate differs.');
+    await verifyDebControl(packageFile, expected);
+  }
 
   await bytes(dist + 'Release');
   validateAptCatalog(utf8(await bytes(dist + 'InRelease')), aptCatalogScope(dist + 'InRelease'), names);

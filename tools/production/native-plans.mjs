@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { linuxApplicationPackage, linuxInstallerPlan, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
+import { linuxApplicationPackage, linuxInstallerPlan, linuxPlan, validInstallerRevisions } from '../../apps/site/scripts/prepare-linux-release.mjs';
 import { macosImage, macosPlan } from '../../apps/site/scripts/prepare-macos-release.mjs';
 import { windowsPlan } from '../../apps/site/scripts/prepare-windows-release.mjs';
 import { prepareIndex } from '../../apps/site/scripts/prepare-update-index.mjs';
@@ -11,7 +11,7 @@ import { productionPublicationPlan } from '../../apps/site/scripts/stage-applica
 import { readPrivateControl, sourceFacts, verifySource } from '../../apps/site/scripts/stage-application-object.mjs';
 import { verifyAptIndexes } from './apt-indexes.mjs';
 import { verifyDnf4Catalog } from './dnf4-catalog.mjs';
-import { isProductionLinuxDistribution, parseDownloadManifest } from '../../apps/site/src/worker/downloads.ts';
+import { isProductionLinuxDistribution, parseDownloadManifest, selectedLinuxInstaller } from '../../apps/site/src/worker/downloads.ts';
 
 function fields(row, expected) {
   if (!row || Object.keys(row).sort().join() !== expected) throw Error('unexpected_native_input_fields');
@@ -56,7 +56,7 @@ function installerFeeds(script, architecture) {
   return { apt, dnf };
 }
 
-async function platformPlan(row, version, revision) {
+async function platformPlan(row, version, revision, linuxInstallers, active, payloadsOnly) {
   const origin = 'https://branespace.ai';
   if (row.platform === 'macos' && row.owner !== undefined) {
     const owner = row.owner;
@@ -101,22 +101,39 @@ async function platformPlan(row, version, revision) {
   if (row.platform === 'linux') {
     fields(row, (row.advisory === undefined ? '' : 'advisory,') + 'fingerprint,installer,platform,public,repository');
     const report = await record(row.repository);
-    if (report.fingerprint !== row.fingerprint || report.package_coordinates?.release_version !== version ||
-        report.package_coordinates?.revision !== Number(revision)) throw Error('linux_signer_or_release_differs');
-    const selected = linuxPlan(report, source(row.public), 'production');
-    if (report.package_format === 'deb') await verifyAptIndexes(report, selected);
-    if (report.dnf_distribution) await verifyDnf4Catalog(report, selected);
-    const url = origin + '/downloads/linux/production/install/' + version + '/' + report.architecture + '/install.sh';
-    const result = linuxInstallerPlan(report, script, { installer, 'installer-url': url }, selected);
-    const distribution = report.apt_distribution ?? report.dnf_distribution;
+    const revisions = linuxInstallers[report.architecture];
     const owner = report.package_format === 'deb' ? 'apt' : 'dnf';
+    const nativeRevision = revisions ? revisions[owner] : Number(revision);
+    if (report.fingerprint !== row.fingerprint || report.package_coordinates?.release_version !== version ||
+        report.package_coordinates?.revision !== nativeRevision) throw Error('linux_signer_or_release_differs');
+    const selected = linuxPlan(report, source(row.public), 'production');
+    if (report.package_format === 'deb') await verifyAptIndexes(report, selected, active);
+    if (report.dnf_distribution) await verifyDnf4Catalog(report, selected);
+    const prefix = '/downloads/linux/production/install/' + version + '/' + report.architecture + '/';
+    if (active.has(prefix + 'current/install.sh')) {
+      const current = selectedLinuxInstaller(active, prefix);
+      if (!revisions || Number(current.path.split('/').at(-2)) > revisions.bootstrap) throw Error('linux_installer_revision_regressed');
+    }
+    const url = origin + prefix + (revisions ? revisions.bootstrap + '/' : '') + 'install.sh';
+    const result = linuxInstallerPlan(report, script, { installer, 'installer-url': url, revisions }, selected);
+    const distribution = report.apt_distribution ?? report.dnf_distribution;
     const payload = linuxApplicationPackage(report, selected.files);
     const scopedOffer = distribution && { path: '/downloads/updates/v1/stable/linux/' + owner + '/' + distribution +
-      '/' + report.architecture + '.json', version, revision: Number(revision), owner, compatibility: 'sha256:' + report.compatibility_sha256,
+      '/' + report.architecture + '.json', version, revision: nativeRevision, owner, compatibility: 'sha256:' + report.compatibility_sha256,
       payload: { path: payload.path, sha256: 'sha256:' + payload.sha256, bytes: payload.size } };
+    if (revisions && scopedOffer && active.has(scopedOffer.path)) {
+      if (!payloadsOnly && !row.advisory && selected.files.some(file => {
+        const held = active.get(file.path);
+        return !held || held.sha256 !== file.sha256 || held.size !== file.size;
+      })) throw Error('retained_linux_repository_differs_from_active_map');
+      if (owner === 'apt' && selectedLinuxInstaller(active, prefix) && !report.apt_predecessor) {
+        const index = selected.files.find(file => file.path.endsWith('/Packages'));
+        if (active.get(index.path)?.sha256 !== index.sha256) throw Error('active_apt_predecessor_required');
+      }
+    }
     return { ...result, linux: { arch: report.architecture, required: installerFeeds(script, report.architecture), owner,
       distribution: distribution ?? null }, scopedOffer,
-      advisory: row.advisory === undefined ? undefined : { inputs: row.advisory, report } };
+      advisory: row.advisory === undefined ? undefined : { inputs: row.advisory, report, revisions } };
   }
   if (row.platform === 'windows') {
     const owner = row.owner ?? 'direct', managed = owner === 'chocolatey';
@@ -167,14 +184,15 @@ async function platformPlan(row, version, revision) {
   throw Error('unsupported_native_platform');
 }
 
-async function verifiedAdvisory({ inputs, report, mac, windows }, revision, nativeMap, base, groups) {
+async function verifiedAdvisory({ inputs, report, revisions, mac, windows }, revision, nativeMap, base, groups) {
   fields(inputs, inputs.previous === undefined ? 'compatibility,distribution,index,lock' : 'compatibility,distribution,index,lock,previous');
   const [compatibility, lock, distribution, index, previous] = await Promise.all([
     ...[inputs.compatibility, inputs.lock, inputs.distribution, inputs.index].map(path => readPrivateControl(source(path))),
     inputs.previous === undefined ? undefined : readPrivateControl(source(inputs.previous)),
   ]);
   const owner = mac?.owner ?? windows?.owner;
-  const options = { track: 'stable', revision, ...(mac ? { image: mac.path, 'macos-owner': owner } : {}),
+  const options = { track: 'stable', revision: report ? String(report.package_coordinates.revision) : revision,
+    ...(mac ? { image: mac.path, 'macos-owner': owner } : {}),
     ...(windows ? { 'windows-owner': owner } : {}) };
   const build = preceding => prepareIndex(compatibility, lock, nativeMap, options, preceding,
     windows?.manifest ?? JSON.stringify(report), distribution);
@@ -182,6 +200,18 @@ async function verifiedAdvisory({ inputs, report, mac, windows }, revision, nati
   const prior = base.get(offer.path);
   if (previous === undefined ? prior !== undefined : !prior || Buffer.byteLength(previous) !== prior.size ||
       createHash('sha256').update(previous).digest('hex') !== prior.sha256) throw Error('prior_advisory_differs_from_active_map');
+  const history = previous === undefined ? [] : JSON.parse(previous).releases;
+  if (revisions && history.some(entry => entry.version === report.package_coordinates.release_version &&
+      entry.installation_owner === (report.package_format === 'deb' ? 'apt' : 'dnf') &&
+      entry.revision > report.package_coordinates.revision)) throw Error('linux_package_revision_regressed');
+  if (report?.apt_predecessor) {
+    const held = report.apt_predecessor;
+    if (!history.some(entry => entry.installation_owner === 'apt' &&
+      entry.version === report.package_coordinates.release_version && entry.package_version === held.version &&
+      entry.delivery.sha256 === 'sha256:' + held.sha256 && entry.delivery.bytes === held.size)) {
+      throw Error('apt_predecessor_differs_from_active_advisory');
+    }
+  }
   const group = groups.get(offer.path);
   if (group && (!owner || group.previous !== previous || group.index !== index ||
       group.file !== source(inputs.index) || group.owners.has(owner))) throw Error('duplicate_native_advisory_coordinate');
@@ -193,17 +223,22 @@ async function verifiedAdvisory({ inputs, report, mac, windows }, revision, nati
 
 export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion":1,"files":[]}', { payloadsOnly = false } = {}) {
   const doc = JSON.parse(raw);
-  fields(doc, 'platforms,schemaVersion');
+  fields(doc, doc.linuxInstallers === undefined ? 'platforms,schemaVersion' : 'linuxInstallers,platforms,schemaVersion');
   if (doc.schemaVersion !== 1 || !Array.isArray(doc.platforms) || !doc.platforms.length || doc.platforms.length > 16) {
     throw Error('bounded_native_inputs_required');
   }
   const [version, revision] = release.split('/');
+  const active = parseDownloadManifest(base, 'production');
+  const linuxInstallers = doc.linuxInstallers === undefined ? {} : doc.linuxInstallers;
+  if (!linuxInstallers || typeof linuxInstallers !== 'object' || Array.isArray(linuxInstallers) ||
+      Object.entries(linuxInstallers).some(([arch, revisions]) =>
+        !['arm64', 'x86_64'].includes(arch) || !validInstallerRevisions(revisions))) throw Error('invalid_linux_installer_selection');
   const files = new Map();
   const linux = new Map();
   const advisories = [];
   const scopedOffers = new Map();
   for (const row of doc.platforms) {
-    const plan = await platformPlan(row, version, revision);
+    const plan = await platformPlan(row, version, revision, linuxInstallers, active, payloadsOnly);
     if (plan.advisory) advisories.push(plan.advisory);
     if (plan.scopedOffer) {
       const offers = scopedOffers.get(plan.scopedOffer.path) ?? [];
@@ -234,6 +269,9 @@ export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion"
     if (required.length !== observed.size || !required.every(name => observed.has(name))) {
       throw Error('each_installer_distribution_requires_its_current_native_repository');
     }
+  }
+  for (const arch of Object.keys(linuxInstallers)) {
+    if (!linux.has('apt/' + arch)) throw Error('linux_installer_architecture_missing');
   }
   const plan = { schemaVersion: 1, channel: 'production', files: [...files.values()] };
   if (advisories.length && !payloadsOnly) {
