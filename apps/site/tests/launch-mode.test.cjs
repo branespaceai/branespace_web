@@ -600,3 +600,64 @@ test('production APT serves each admitted distribution and architecture without 
   const previous=downloadEnvironment(generic); previous.APPLICATION_RELEASE_CHANNEL='production';
   assert.equal((await worker.fetch(page(generic),previous)).status,200);
 });
+
+const { INSTALLATION } = load('../../packages/brand/src/index.ts');
+const { installerAvailability } = load('src/lib/installerAvailability.ts', {
+  AbortSignal, require(name) { assert.equal(name, '@branespace/brand'); return { INSTALLATION }; },
+});
+function probeRelease(platform, env) {
+  return installerAvailability(platform, (path, options) => {
+    assert.equal(options.method, 'HEAD');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.redirect, 'error');
+    assert.ok(path.startsWith('/') && !path.startsWith('//'));
+    return worker.fetch(new Request('https://branespace.ai' + path, options), env);
+  });
+}
+
+test('Get Started checks actual platform routes in empty, partial and published production maps', async () => {
+  const mac = [publicMacInstaller, publicMacInstaller.replace('install.sh', 'Branespace.dmg')];
+  const linux = [publicLinuxInstaller, '/downloads/linux/production/application-key.asc'];
+  for (const [paths, expectedMac, expectedLinux] of [
+    [[], 'pending', 'pending'], [mac, 'available', 'pending'], [linux, 'pending', 'available'],
+    [[...mac, ...linux], 'available', 'available'], [[publicMacInstaller], 'unavailable', 'unavailable'],
+  ]) {
+    const env = publicRelease(paths);
+    assert.equal((await probeRelease('macos', env)).direct, expectedMac);
+    assert.equal((await probeRelease('linux', env)).direct, expectedLinux);
+  }
+  const mixed = publicRelease([...mac, ...linux]);
+  assert.deepEqual([...(await probeRelease('macos', mixed)).architectures], ['arm64']);
+  assert.deepEqual([...(await probeRelease('linux', mixed)).architectures], ['x86_64']);
+  const staged = publicRelease(mac); staged.APPLICATION_RELEASE_CHANNEL = 'staging';
+  assert.equal((await probeRelease('macos', staged)).direct, 'pending');
+  const otherVersion = publicRelease(mac.map(p => p.replace('0.1.0', '0.2.0')));
+  otherVersion.APPLICATION_INSTALL_RELEASE = '0.2.0/1';
+  assert.equal((await probeRelease('macos', otherVersion)).direct, 'unavailable');
+});
+
+test('Windows direct and Chocolatey read their own checked production bytes and companions independently', async () => {
+  const files = ['payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe'];
+  const direct = [...files, 'install.ps1'].map(name => publicWindowsPrefix + name);
+  const recipe = new URL(INSTALLATION.chocolateyPackage).pathname;
+  const chocolatey = [recipe, ...files.map(name => publicWindowsPrefix + 'chocolatey/' + name)];
+  for (const [paths, expectedDirect, expectedChocolatey] of [
+    [[], 'pending', 'pending'], [direct, 'available', 'pending'], [chocolatey, 'pending', 'available'],
+    [[...direct, ...chocolatey], 'available', 'available'], [[recipe], 'pending', 'unavailable'],
+  ]) {
+    const result = await probeRelease('windows', publicRelease(paths));
+    assert.equal(result.direct, expectedDirect); assert.equal(result.chocolatey, expectedChocolatey);
+  }
+  const unavailable = publicRelease([...direct, ...chocolatey]); unavailable.object = null;
+  const result = await probeRelease('windows', unavailable);
+  assert.equal(result.direct, 'unavailable'); assert.equal(result.chocolatey, 'unavailable');
+});
+
+test('a presentation fallback, network failure or invalid release metadata never offers a command', async () => {
+  for (const get of [() => new Response('<html>App</html>'), () => { throw Error('offline'); },
+    () => new Response(null, { headers: { 'Branespace-Installer-Version': INSTALLATION.version, 'Branespace-Installer-Targets': 'other' } })]) {
+    const result = await installerAvailability('windows', get);
+    assert.equal(result.direct, 'unavailable'); assert.equal(result.chocolatey, 'unavailable');
+  }
+});

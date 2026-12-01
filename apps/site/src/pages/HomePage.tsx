@@ -48,9 +48,9 @@ export function HomePage(props: HomePageProps) {
             <p class="hero-description">{HERO_COPY}</p>
             <div class="hero-actions">
               <A class="button button-primary" href="/get-started">Get Started <Icon name="arrow" /></A>
-              <A class="button button-outline" href="/enterprise">Plugins Marketplace</A>
+              <a class="button button-outline" href={`${SITE.registryOrigin}/plugins`}>Browse plugins</a>
             </div>
-            <p class="hero-note"><A href="/get-started">Explore the source code <span aria-hidden="true">↗</span></A></p>
+            <p class="hero-note"><a href={`${SITE.docsOrigin}/`}>Read the documentation <span aria-hidden="true">↗</span></a></p>
           </div>
           <div class="hero-media"><ProductFilm videoUrl={props.heroVideoUrl || SITE.heroVideoUrl} teaserUrl={SITE.heroTeaserUrl} posterUrl={props.heroPosterUrl || SITE.heroPosterUrl} captionsUrl={SITE.heroCaptionsUrl} duration={props.heroVideoUrl ? undefined : SITE.heroVideoDuration} /></div>
         </div>
@@ -145,7 +145,7 @@ export function HomePage(props: HomePageProps) {
         <p class="closing-lead">Intelligence will evolve.<br />Your world should evolve with it.</p>
         <p class="closing-body">We cannot predict every model, application or way of working that comes next. We can build a foundation that leaves room for them, while preserving the identity, relationships and history of the work that matters to you.</p>
         <div class="closing-actions">
-          <A class="button button-primary" href="/get-started">Explore the source <Icon name="arrow" /></A>
+          <A class="button button-primary" href="/get-started">View installation options <Icon name="arrow" /></A>
           <a class="text-link" href={SITE.githubUrl} target="_blank" rel="noreferrer">Follow the project <Icon name="arrow" /></a>
         </div>
       </div>
