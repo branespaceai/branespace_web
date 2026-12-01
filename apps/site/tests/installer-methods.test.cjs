@@ -1,14 +1,12 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createHash, webcrypto } = require('node:crypto');
+const { createHash } = require('node:crypto');
 const { load } = require('./load-typescript.cjs');
 
 const { INSTALLATION } = load('../../packages/brand/src/index.ts');
 const { installerAvailability, publishedHomebrew } = load('src/lib/installerAvailability.ts', {
   AbortSignal, require: () => ({ INSTALLATION }),
 });
-const downloads = load('src/worker/downloads.ts', { Request, Response, TextDecoder, TextEncoder, crypto: webcrypto });
-const tapHash = 'c6d899637b84d56b9d1d5f754551ec21bb77de5ffe755276e534a7c2776d68db';
 const managedHash = 'sha256:b9ba6cf2c23ed45a2e3a69182eaf4218f76cf74b6a536c1985e2f2c51b71054d';
 
 function linuxFetcher(offers) {
@@ -53,51 +51,34 @@ test('Linux lists only each signed distribution, architecture and current revisi
   assert.equal((await installerAvailability('linux', linuxFetcher({}))).linuxPackages.length, 0);
 });
 
-function homebrewRoute(index, verifier = downloads.verifiedMetadataBytes) {
+function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'production', release = '0.1.0/1' } = {}) {
   const { homebrewAvailability } = load('src/worker/installers.ts', {
-    Request, Response, AbortSignal, require: () => ({ ...downloads,
+    Request, Response, require: () => ({
       applicationDownload: async request => {
         assert.equal(request.url, 'https://branespace.ai/downloads/updates/v1/stable/macos/arm64.json');
-        return index === undefined ? new Response(null, { status: 404 }) : Response.json({ releases: index });
+        return status === 200 ? Response.json({ releases: index }) : new Response(null, { status });
       },
-      verifiedMetadataBytes: verifier,
     }),
   });
-  return (fetcher, method = 'HEAD') => homebrewAvailability(new Request('https://branespace.ai/install/homebrew', { method }),
-    { APPLICATION_INSTALL_RELEASE: '0.1.0/1', APPLICATION_RELEASE_CHANNEL: 'production' }, fetcher);
+  return homebrewAvailability(new Request('https://branespace.ai/install/homebrew', { method }),
+    { APPLICATION_INSTALL_RELEASE: release, APPLICATION_RELEASE_CHANNEL: channel });
 }
 const managed = { installation_owner: 'homebrew', version: '0.1.0', revision: 1, delivery: { sha256: managedHash } };
 
-test('Homebrew requires the selected managed image and its separate exact anonymous tap', async () => {
-  let reads = 0;
-  const noTap = async () => { reads++; return new Response(null, { status: 404 }); };
-  for (const index of [undefined, [], [{ ...managed, installation_owner: 'direct' }], [{ ...managed, revision: 2 }],
+test('Homebrew exposes the published immutable recipe only for its available managed image, without external fetch', async () => {
+  for (const index of [[], [{ ...managed, installation_owner: 'direct' }], [{ ...managed, revision: 2 }],
     [{ ...managed, delivery: { sha256: 'sha256:' + '1'.repeat(64) } }]]) {
-    assert.equal((await homebrewRoute(index)(noTap)).status, 404);
+    assert.equal((await homebrewRoute(index)).status, 404);
   }
-  assert.equal(reads, 0);
-  assert.equal((await homebrewRoute([managed])(noTap)).status, 404);
-  assert.equal(reads, 1);
-  assert.equal((await homebrewRoute([managed])(async () => new Response('wrong cask'))).status, 503);
-  assert.equal((await homebrewRoute([managed])(async () => new Response('x'.repeat(12997)))).status, 503);
-  assert.equal((await homebrewRoute([managed])(async () => new Response('x'.repeat(13000)))).status, 503);
-  assert.equal((await homebrewRoute([managed])(noTap, 'POST')).status, 405);
-
-  // The byte verifier itself is independently exercised above and in the native artifact tests.
-  const route = homebrewRoute([managed], async (body, selected) => {
-    assert.equal(await body.text(), 'fixture');
-    assert.equal(selected.size, 12997);
-    assert.equal(selected.sha256, tapHash);
-  });
-  const result = await route(async (url, options) => {
-    assert.equal(url, 'https://raw.githubusercontent.com/branespaceai/homebrew-tap/main/Casks/branespace.rb');
-    assert.equal(options.redirect, 'error');
-    assert.equal(options.credentials, 'omit');
-    assert.equal(options.headers, undefined);
-    return new Response('fixture');
-  });
+  assert.equal((await homebrewRoute([managed], { channel: 'staging' })).status, 404);
+  assert.equal((await homebrewRoute([managed], { release: '0.1.0/2' })).status, 404);
+  assert.equal((await homebrewRoute([managed], { status: 404 })).status, 404);
+  assert.equal((await homebrewRoute([managed], { status: 503 })).status, 503);
+  assert.equal((await homebrewRoute([managed], { method: 'POST' })).status, 405);
+  const result = await homebrewRoute([managed]);
   assert.equal(result.status, 204);
   assert.equal(result.headers.get('Cache-Control'), 'no-store');
+  assert.equal(result.headers.get('Link'), '<https://raw.githubusercontent.com/branespaceai/homebrew-tap/11ec268eb3df00783a5e2e8e89e7d8b6a204e580/Casks/branespace.rb>; rel="describedby"');
   assert.equal(await publishedHomebrew(async (path, options) => {
     assert.equal(path, '/install/homebrew'); assert.equal(options.method, 'HEAD'); return result;
   }), true);

@@ -80,7 +80,8 @@ export function GetStartedPage() {
   };
   const direct = () => availability.loading ? undefined : availability()?.direct;
   const offer = () => availability.loading ? undefined : availability();
-  const hasMethod = () => Boolean(offer()?.macImage || (platform() === 'macos' && !homebrew.loading && homebrew()) || offer()?.linuxPackages?.length ||
+  const macTerminal = () => platform() === 'macos' && direct() === 'available' && offer()?.architectures.includes('arm64');
+  const hasMethod = () => Boolean(offer()?.macImage || macTerminal() || (platform() === 'macos' && !homebrew.loading && homebrew()) || offer()?.linuxPackages?.length ||
     (platform() === 'windows' && (direct() === 'available' || offer()?.chocolatey === 'available')));
   const checking = () => availability.loading || (platform() === 'macos' && homebrew.loading);
   const tabs: HTMLButtonElement[] = [];
@@ -144,6 +145,12 @@ export function GetStartedPage() {
               <p>For Apple Silicon. Open the downloaded DMG in Finder and double-click Branespace. Choose <strong>Install in Applications</strong>, then <strong>Set up Branespace</strong>.</p>
             </div>
           }</Show>
+          <Show when={macTerminal()}>
+            <div class="bs-start-managers">
+              <h3>Terminal</h3>
+              <Command command={INSTALLATION.macos} prompt="$" />
+            </div>
+          </Show>
           <Show when={platform() === 'macos' && !homebrew.loading && homebrew()}>
             <div class="bs-start-managers">
               <h3>Homebrew</h3>
@@ -157,7 +164,9 @@ export function GetStartedPage() {
                 <li><strong>{row.label}</strong> · {row.manager} · {row.architectures.join(', ')}</li>
               }</For>
             </ul>
-            <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#linux`}>Set up the signed repository and install <Icon name="arrow" /></a>
+            <p>On a fresh system, set up the signed repository and install Branespace.</p>
+            <Command command={INSTALLATION.linux} prompt="$" />
+            <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#linux`}>Linux installation guide <Icon name="arrow" /></a>
             <p>If your Branespace repository is already configured, use its package manager.</p>
             <Show when={offer()?.linuxPackages?.some(row => row.manager === 'APT')}><Command command="sudo apt install branespace" prompt="$" /></Show>
             <Show when={offer()?.linuxPackages?.some(row => row.manager === 'DNF')}><Command command="sudo dnf install branespace" prompt="$" /></Show>

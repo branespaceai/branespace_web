@@ -1,4 +1,4 @@
-import { applicationDownload, loadDownloadMap, parseDownloadManifest, verifiedMetadataBytes, type DownloadEnvironment, type DownloadFile } from './downloads';
+import { applicationDownload, loadDownloadMap, parseDownloadManifest, type DownloadEnvironment, type DownloadFile } from './downloads';
 
 export interface InstallerEnvironment extends DownloadEnvironment {
   /** Exact public application version and packaging revision, for example 0.1.0/1. */
@@ -7,17 +7,16 @@ export interface InstallerEnvironment extends DownloadEnvironment {
 
 const RELEASE = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\/[1-9][0-9]{0,3}$/;
 const OFFICIAL_ORIGIN = 'https://branespace.ai';
-// Independently selected public Cask for the 0.1.0 packaging revision. Its bytes pin the managed DMG.
+// The anonymous tap readback verified this immutable recipe (SHA-256 c6d899637b84d56b9d1d5f754551ec21bb77de5ffe755276e534a7c2776d68db)
+// and a fresh Homebrew fetch verified the managed image. Each new publication needs its own recorded pair.
 const PUBLIC_CASK = {
   release: '0.1.0/1',
-  url: 'https://raw.githubusercontent.com/branespaceai/homebrew-tap/main/Casks/branespace.rb',
-  size: 12997,
-  sha256: 'c6d899637b84d56b9d1d5f754551ec21bb77de5ffe755276e534a7c2776d68db',
+  url: 'https://raw.githubusercontent.com/branespaceai/homebrew-tap/11ec268eb3df00783a5e2e8e89e7d8b6a204e580/Casks/branespace.rb',
   image: 'sha256:b9ba6cf2c23ed45a2e3a69182eaf4218f76cf74b6a536c1985e2f2c51b71054d',
 };
 
-/** Anonymous availability of the external tap and its independently mapped current package. */
-export async function homebrewAvailability(request: Request, env: InstallerEnvironment, fetcher: typeof fetch = fetch) {
+/** Serve the previously published recipe only while its managed image is available in the active release. */
+export async function homebrewAvailability(request: Request, env: InstallerEnvironment) {
   const status = (code: number) => new Response(null, { status: code, headers: { 'Cache-Control': 'no-store' } });
   if (request.method !== 'HEAD') return new Response(null, { status: 405, headers: { Allow: 'HEAD', 'Cache-Control': 'no-store' } });
   const url = new URL(request.url);
@@ -29,15 +28,10 @@ export async function homebrewAvailability(request: Request, env: InstallerEnvir
     const index = await reply.json() as { releases: { installation_owner: string; version: string; revision: number; delivery: { sha256: string } }[] };
     if (!index.releases.some(release => release.installation_owner === 'homebrew' &&
         release.version + '/' + release.revision === PUBLIC_CASK.release && release.delivery.sha256 === PUBLIC_CASK.image)) return status(404);
-    const cask = await fetcher(PUBLIC_CASK.url, {
-      method: 'GET', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(4000),
+    return new Response(null, {
+      status: 204,
+      headers: { 'Cache-Control': 'no-store', Link: `<${PUBLIC_CASK.url}>; rel="describedby"` },
     });
-    if (cask.status !== 200 || !cask.body) {
-      await cask.body?.cancel();
-      return status(cask.status === 404 ? 404 : 503);
-    }
-    await verifiedMetadataBytes(cask, PUBLIC_CASK);
-    return status(204);
   } catch {
     return status(503);
   }
