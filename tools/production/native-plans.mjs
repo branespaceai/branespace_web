@@ -206,7 +206,8 @@ async function verifiedAdvisory({ inputs, report, revisions, mac, windows }, rev
       entry.revision > report.package_coordinates.revision)) throw Error('linux_package_revision_regressed');
   if (report?.apt_predecessor) {
     const held = report.apt_predecessor;
-    if (!history.some(entry => entry.installation_owner === 'apt' && entry.package_version === held.version &&
+    if (!history.some(entry => entry.installation_owner === 'apt' &&
+      entry.version === report.package_coordinates.release_version && entry.package_version === held.version &&
       entry.delivery.sha256 === 'sha256:' + held.sha256 && entry.delivery.bytes === held.size)) {
       throw Error('apt_predecessor_differs_from_active_advisory');
     }

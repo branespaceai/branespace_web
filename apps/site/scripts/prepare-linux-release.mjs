@@ -13,24 +13,21 @@ import { isProductionLinuxDistribution } from '../src/worker/downloads.ts';
 const ORIGIN = 'https://branespace-site-staging.ivansivak.workers.dev';
 const fail = code => Object.assign(new Error(code), { code });
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-const aptComponent = '(0|[1-9][0-9]{0,3})';
-const stableAptVersion = new RegExp('^' + [aptComponent, aptComponent, aptComponent].join('\\.') + '-([1-9][0-9]{0,3})$');
+const aptComponent = '(?:0|[1-9][0-9]{0,3})';
+const stableAptVersion = new RegExp('^(' + [aptComponent, aptComponent, aptComponent].join('\\.') + ')-([1-9][0-9]{0,3})$');
 
 export function validInstallerRevisions(revisions) {
   return Boolean(revisions && Object.keys(revisions).sort().join() === 'apt,bootstrap,dnf' &&
     Object.values(revisions).every(value => Number.isInteger(value) && value >= 1 && value <= 9999));
 }
 
-/** Native production DEBs use the stable application version followed by its numeric packaging revision. */
-export function compareAptVersions(left, right) {
+/** The native predecessor belongs to the same stable upstream release and has a numeric package revision. */
+export function compareAptRevisions(left, right) {
   const a = typeof left === 'string' && stableAptVersion.exec(left);
   const b = typeof right === 'string' && stableAptVersion.exec(right);
   if (!a || !b) throw fail('invalid_apt_package_version');
-  for (let i = 1; i < a.length; i++) {
-    const difference = Number(a[i]) - Number(b[i]);
-    if (difference) return difference;
-  }
-  return 0;
+  if (a[1] !== b[1]) throw fail('apt_upstream_version_differs');
+  return Number(a[2]) - Number(b[2]);
 }
 
 function selectedPackage(report) {
@@ -110,7 +107,7 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
   if (prior !== undefined && (!scoped || !prior || Object.keys(prior).sort().join() !== 'sha256,size,version' ||
       !hex(prior.sha256) || prior.sha256 === report.input_package_sha256 ||
       !Number.isSafeInteger(prior.size) || prior.size < 1 ||
-      compareAptVersions(prior.version, report.package_coordinates.deb_version) >= 0 ||
+      compareAptRevisions(prior.version, report.package_coordinates.deb_version) >= 0 ||
       !packages.some(file => file.sha256 === prior.sha256 && file.size === prior.size))) {
     throw fail('invalid_apt_predecessor');
   }

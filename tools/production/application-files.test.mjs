@@ -15,7 +15,7 @@ import { nativeFilePlan } from './native-plans.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
 import { prepareIndex, prepareUpdateIndex } from '../../apps/site/scripts/prepare-update-index.mjs';
 import { applicationDownload, parseDownloadManifest, parseUpdateIndex } from '../../apps/site/src/worker/downloads.ts';
-import { compareAptVersions, linuxApplicationPackage, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
+import { compareAptRevisions, linuxApplicationPackage, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
 import { verifyDnf4Catalog } from './dnf4-catalog.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
@@ -918,8 +918,7 @@ for (const arch of ['arm64', 'x86_64']) test(`one approved Linux ${arch} bootstr
 });
 
 test('a third Ubuntu revision preserves actual signed stanzas, all DEBs and prior by-hash indexes for the historic bootstraps', async t => {
-  assert.ok(compareAptVersions('0.1.0-10', '0.1.0-2') > 0);
-  assert.ok(compareAptVersions('0.1.1-1', '0.1.0-9999') > 0);
+  assert.ok(compareAptRevisions('0.1.0-10', '0.1.0-2') > 0);
   const f = await fixture(t, { ubuntuAndCentos: true }), service = await s3(t);
   await storeQualifiedFiles(f.options, service.client);
   const second = await publishUbuntuRevision(f, service, 'arm64', f.map, 2);
@@ -945,12 +944,15 @@ test('a third Ubuntu revision preserves actual signed stanzas, all DEBs and prio
       /invalid_apt_package_version/);
   }
   const held = { version: '0.1.0-1', sha256: offer.releases[0].delivery.sha256.slice(7), size: offer.releases[0].delivery.bytes };
+  assert.throws(() => linuxPlan({ ...report, apt_predecessor: { ...held, version: '0.0.9-10' } }, row.public, 'production'),
+    /apt_upstream_version_differs/);
   await writeFile(row.repository, json({ ...report, apt_predecessor: held }));
   await assert.rejects(nativeFilePlan(json(third.input), '0.1.0/1', second.map), /most recent preceding package/);
   for (const [stanzas, error] of [
     [paragraphs.slice(0, 2), /stanzas must be preserved exactly/],
     [[...paragraphs.slice(0, 2), paragraphs[2].replace('Package: branespace', 'Package: branespace\nDescription: changed')], /stanzas must be preserved exactly/],
     [[...paragraphs, paragraphs[2]], /Repeated APT package version/],
+    [[paragraphs[0], paragraphs[2], paragraphs[1]], /original order/],
     [[...paragraphs, paragraphs[2].replace('Version: 0.1.0-1', 'Version: 0.1.0-99')], /exactly the retained versions/],
   ]) {
     await replaceFixtureIndex(row, structuredClone(report), stanzas.join('\n\n') + '\n\n');

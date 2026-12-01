@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
-import { compareAptVersions } from '../../apps/site/scripts/prepare-linux-release.mjs';
+import { compareAptRevisions } from '../../apps/site/scripts/prepare-linux-release.mjs';
 import { readReleaseMetadata, verifySource } from '../../apps/site/scripts/stage-application-object.mjs';
 import { isProductionAptDistribution } from '../../apps/site/src/worker/downloads.ts';
 
@@ -135,6 +135,7 @@ export async function verifyAptIndexes(report, plan, active) {
   assert.ok(currentStanza && field(currentStanza, 'SHA256') === report.input_package_sha256,
     'The selected native DEB must match its signed package version and digest.');
   const retainedVersions = new Set([currentVersion]);
+  let previousPackages;
   if (prior) {
     assert.ok(active, 'The prior signed distribution index requires its active map.');
     // Both earlier by-hash objects must survive. Only the authenticated preceding plain index determines its history.
@@ -145,13 +146,14 @@ export async function verifyAptIndexes(report, plan, active) {
       assert.ok(previous && original && retained && original.sha256 === previous.sha256 && retained.sha256 === previous.sha256 &&
         original.size === previous.size && retained.size === previous.size, 'The prior signed distribution index must remain available by hash.');
       if (name === 'Packages') {
-        const old = packageStanzas(await bytes(previousHash));
+        previousPackages = await bytes(previousHash);
+        const old = packageStanzas(previousPackages);
         const predecessor = old.get(prior.version);
         assert.ok(predecessor && field(predecessor, 'SHA256') === prior.sha256 &&
           field(predecessor, 'Size') === String(prior.size), 'The retained predecessor differs from the signed active package.');
         for (const [version, stanza] of old) {
           assert.equal(stanzas.get(version), stanza, 'The preceding signed APT package stanzas must be preserved exactly.');
-          assert.ok(version === currentVersion || compareAptVersions(version, prior.version) <= 0,
+          assert.ok(version === currentVersion || compareAptRevisions(version, prior.version) <= 0,
             'The selected predecessor must be the most recent preceding package.');
           const hash = field(stanza, 'SHA256'), mapped = active.get(feed + 'pool/' + hash + '.deb');
           assert.ok(mapped && mapped.sha256 === hash && String(mapped.size) === field(stanza, 'Size'),
@@ -162,6 +164,10 @@ export async function verifyAptIndexes(report, plan, active) {
     }
   }
   assert.equal(stanzas.size, retainedVersions.size, 'The APT index must contain exactly the retained versions and current candidate.');
+  if (previousPackages) {
+    assert.ok(index.length >= previousPackages.length && index.subarray(index.length - previousPackages.length).equals(previousPackages),
+      'The previous signed APT index must remain an exact suffix in its original order.');
+  }
   const packages = plan.files.filter(file => file.path.startsWith(feed + 'pool/'));
   assert.equal(packages.length, stanzas.size, 'The APT pool must match all signed package stanzas.');
   for (const [version, stanza] of stanzas) {
