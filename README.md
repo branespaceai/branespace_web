@@ -30,3 +30,7 @@ Use Node.js 24 and npm. From this repository’s root, install workspace depende
 Each app serves on `127.0.0.1`. Registry startup prepares its local database. Configure braneID’s PostgreSQL database and issuer before starting that app. [Local development](docs/LOCAL_DEVELOPMENT.md) · [braneID setup](apps/id/docs/README.md)
 
 Run `npm run typecheck` and `npm run build` to check all four apps. For catalog imports and staging deployments, see the [Registry integration guide](docs/LOCAL_REGISTRY_INTEGRATION.md) and [Cloudflare deployment guide](docs/CLOUDFLARE_DEPLOYMENT.md).
+
+## License
+
+The original first-party code in this repository is licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). Components and third-party materials with separate notices retain their own licenses. The Branespace name and logos are subject to separate trademark rights. [License](LICENSE) · [Project licensing policy](https://github.com/branespaceai/branespace/blob/main/LICENSING.md#trademarks-and-branding)
