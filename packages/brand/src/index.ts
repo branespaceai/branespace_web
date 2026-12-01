@@ -16,6 +16,7 @@ const desktopVersion = '0.1.0';
 const downloadShell = 'curl -fsSLo install.sh https://branespace.ai/install.sh';
 export const INSTALLATION = {
   version: desktopVersion,
+  chocolateyPackage: `https://branespace.ai/downloads/windows/production/${desktopVersion}/x86_64/1/chocolatey/branespace.${desktopVersion}.1.nupkg`,
   macos: `${downloadShell}\nbash install.sh --version ${desktopVersion}`,
   linux: `${downloadShell}\nsudo bash install.sh --version ${desktopVersion}`,
   windows: String.raw`& {

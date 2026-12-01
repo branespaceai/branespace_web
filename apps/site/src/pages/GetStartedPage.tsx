@@ -17,9 +17,9 @@ const PLATFORMS: Record<Platform, { icon: IconName; label: string; shell: string
 };
 
 const PACKAGES: Record<Platform, string> = {
-  macos: 'When the release lists Homebrew, run brew install --cask branespaceai/tap/branespace with Homebrew 7.0.10 or later.',
-  linux: 'Check the release for your Linux distribution, version and CPU. Listed Ubuntu builds use APT. Listed CentOS Stream 10 and Red Hat Enterprise Linux 10.3 x86_64 builds use DNF 4.',
-  windows: 'Use 64-bit administrator Windows PowerShell. If Windows asks about the verified publisher, choose Run once. If installation reports a missing MSVCP140.dll, follow its Microsoft Visual C++ x64 download instructions and retry. After installation, open Branespace in a standard Windows account outside the Administrators group. Automatic Agentic setup needs that account’s local computer provider. If the release links a signed Chocolatey .nupkg, save it in an empty folder. From that folder run choco install branespace --source .',
+  macos: 'With Homebrew 7.0.10 or later, run brew install --cask branespaceai/tap/branespace.',
+  linux: 'Run the Linux installer above once to configure the signed repository for your distribution and CPU and install Branespace. Ubuntu can then use sudo apt install branespace. CentOS Stream 10 and Red Hat Enterprise Linux 10.3 x86_64 can use sudo dnf install branespace.',
+  windows: 'For Chocolatey, download the signed package below into an empty folder. Open administrator PowerShell in that folder and run choco install branespace --source . For the direct installer, use 64-bit administrator Windows PowerShell and choose Run once if Windows asks about the verified publisher. If installation reports a missing MSVCP140.dll, follow its Microsoft Visual C++ x64 download instructions and retry. After installation, open Branespace in a standard Windows account outside the Administrators group. Automatic Agentic setup needs that account’s local computer provider.',
 };
 
 const STEPS = [
@@ -156,6 +156,9 @@ export function GetStartedPage() {
           <div class="bs-start-managers">
             <h3>Packaged installations</h3>
             <p>{PACKAGES[platform()]}</p>
+            <Show when={platform() === 'windows'}>
+              <a class="bs-start-link" href={INSTALLATION.chocolateyPackage}>Download the signed Windows x64 Chocolatey package</a>
+            </Show>
           </div>
         </div>
       </section>
