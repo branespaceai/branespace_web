@@ -27,8 +27,8 @@ const migrations = await Promise.all((await readdir(root + 'migrations')).filter
 const repair = migrations.find(([name]) => name === '0009_canonical_plugin_slugs.sql')[1];
 const digest = value => createHash('sha256').update(value).digest('hex');
 
-function database(t, repaired = true) {
-  const db = new DatabaseSync(':memory:');
+function database(t, repaired = true, path = ':memory:') {
+  const db = new DatabaseSync(path);
   t.after(() => db.close());
   db.exec('CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)');
   for (const [name, sql] of migrations) if (repaired || name !== '0009_canonical_plugin_slugs.sql') db.exec(sql);
@@ -60,50 +60,58 @@ function insertPlugin(db, id, slug) {
 
 // Disposable signatures and objects exercise the real publication handler. The
 // package is an inert byte fixture: this test does not claim archive installability.
-function candidate(ids, binding, version = '0.1.0') {
-  const blobs = new Map();
-  const store = raw => { const sha = digest(raw); blobs.set('registry-v1/sha256/' + sha, raw); return sha; };
+function signingKeys() {
   const keys = {}, roles = {}, privateKeys = {};
   for (const role of ['root', 'targets', 'snapshot', 'timestamp']) {
     const pair = generateKeyPairSync('ed25519');
     const key = { keytype: 'ed25519', scheme: 'ed25519', keyval: { public: pair.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex') } };
     const id = digest(canonical(key)); keys[id] = key; roles[role] = { keyids: [id], threshold: 1 }; privateKeys[role] = pair.privateKey;
   }
+  return { keys, roles, privateKeys };
+}
+
+function candidate(ids, binding, version = '0.1.0', previous, platforms = ['darwin', 'linux', 'win32']) {
+  const blobs = previous?.blobs ?? new Map();
+  const store = raw => { const sha = digest(raw); blobs.set('registry-v1/sha256/' + sha, raw); return sha; };
+  const authority = previous?.authority ?? signingKeys();
+  const { keys, roles, privateKeys } = authority;
+  const sequence = (previous?.sequence ?? 0) + 1;
   const envelope = (role, days, body) => {
-    const signed = { _type: role, spec_version: '1.0.31', version: 1,
+    const signed = { _type: role, spec_version: '1.0.31', version: sequence,
       expires: new Date(Date.now() + days * 86400000).toISOString(), ...body };
     return Buffer.from(canonical({ signed, signatures: [{ keyid: roles[role].keyids[0],
       sig: sign(null, Buffer.from(canonical(signed)), privateKeys[role]).toString('hex') }] }));
   };
-  const registryId = 'ai.branespace.registry.test', targets = {}, releases = [];
+  const registryId = 'ai.branespace.registry.test', targets = { ...previous?.targets }, releases = [];
   const target = (path, raw) => { const sha = store(raw); targets[path] = { length: raw.length, hashes: { sha256: sha } }; return sha; };
   for (const pluginId of ids) {
     const manifest = canonical({ id: pluginId, version, name: 'Disposable plugin' });
-    const raw = Buffer.from('inert publication fixture for ' + pluginId);
+    const raw = Buffer.from('inert publication fixture for ' + pluginId + '@' + version);
     const packagePath = 'packages/' + digest(raw) + '.bspkg';
     const packageSha = target(packagePath, raw);
     const release = Buffer.from(canonical({ schemaVersion: 1, profile: 'branespace.registry.package.v1',
       registryId, pluginId, version, name: 'Disposable plugin', manifestSha256: digest(manifest),
       package: { target: packagePath, sha256: packageSha, sizeBytes: raw.length },
       source: { repository: 'https://github.com/branespaceai/branespace_plugins', commit: 'a'.repeat(40), subpath: 'fixture' },
-      license: 'AGPL-3.0-only', compatibility: { python: '>=3.14', coreVersion: '>=0.1.0', platforms: ['macos'], architectures: ['arm64'] }, files: [] }));
+      license: 'AGPL-3.0-only', compatibility: { python: '3.14', coreVersion: '0.1.0', platforms, architectures: ['arm64'] }, files: [] }));
     releases.push({ releaseSha256: target(`releases/${pluginId}/${version}.json`, release), manifest,
-      summary: 'Disposable publication check', description: '', category: 'skills' });
+      summary: 'Disposable publication check ' + version, description: '', category: 'skills' });
   }
-  const rootRaw = envelope('root', 365, { consistent_snapshot: true, keys, roles });
+  const rootRaw = previous?.rootRaw ?? envelope('root', 365, { consistent_snapshot: true, keys, roles });
   const targetsRaw = envelope('targets', 89, { targets });
-  const ref = raw => ({ version: 1, length: raw.length, hashes: { sha256: digest(raw) } });
+  const ref = raw => ({ version: sequence, length: raw.length, hashes: { sha256: digest(raw) } });
   const snapshotRaw = envelope('snapshot', 6, { meta: { 'targets.json': ref(targetsRaw) } });
   const timestampRaw = envelope('timestamp', 0.5, { meta: { 'snapshot.json': ref(snapshotRaw) } });
   const metadata = { root: store(rootRaw), targets: store(targetsRaw), snapshot: store(snapshotRaw), timestamp: store(timestampRaw) };
-  const value = { schemaVersion: 1, registryId, generation: 'a'.repeat(32), previousGeneration: '', metadata, releases };
+  const generation = previous ? sequence.toString(16).padStart(32, '0') : 'a'.repeat(32);
+  const value = { schemaVersion: 1, registryId, generation, previousGeneration: previous?.generation ?? '', metadata, releases };
   const env = { REGISTRY_DB: binding, REGISTRY_ID: registryId, REGISTRY_TUF_ROOT_SHA256: metadata.root,
     REGISTRY_NAME: 'Disposable Registry', REGISTRY_ORIGIN: 'https://registry.example.invalid',
     REGISTRY_PUBLICATION_TOKEN: 'disposable-local-publication-test-'.repeat(2),
     PLUGIN_PACKAGES: { async get(key) { const raw = blobs.get(key); return raw ? { body: new Response(raw).body, size: raw.length } : null; } } };
   const requestFor = changes => new Request(env.REGISTRY_ORIGIN + '/api/publisher/v1/releases', { method: 'POST',
     headers: { authorization: 'Bearer ' + env.REGISTRY_PUBLICATION_TOKEN }, body: canonical({ ...value, ...changes }) });
-  return { env, request: requestFor({}), requestFor };
+  return { env, request: requestFor({}), requestFor, generation, authority, sequence, targets, blobs, rootRaw };
 }
 
 test('official channel is visible on the public list, detail and version resources', async t => {
@@ -164,6 +172,129 @@ test('an ineligible version, invalid channel or community selection cannot publi
     publisherId: 'community.p' + 'a'.repeat(32), additions: [],
   }), /Only the official publisher/);
   assert.equal(db.prepare('SELECT count(*) AS n FROM registry_publications').get().n, 0);
+});
+
+test('preserving current requires one existing official release of the same plugin', async t => {
+  const { db, binding } = database(t);
+  const id = 'ai.branespace.fixture';
+  const current = { pluginId: id, version: '0.1.1' };
+  const initial = candidate([id], binding, current.version);
+  const held = { releaseChannel: 'stable', preserveCurrent: current };
+  const submit = (fixture, options) => publicationRoutes(fixture.requestFor(options), fixture.env);
+  assert.equal((await submit(candidate([id], binding, '0.1.2'), held)).status, 422);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM registry_publications').get().n, 0);
+  assert.equal((await submit(initial, { releaseChannel: 'stable' })).status, 200);
+  const next = candidate([id], binding, '0.1.2', initial);
+  for (const invalid of [null, { ...current, unexpected: true }, { ...current, version: '0.1.0' },
+    { ...current, pluginId: 'ai.branespace.someone_else' }]) {
+    assert.equal((await submit(next, { ...held, preserveCurrent: invalid })).status, 422);
+  }
+  assert.equal((await submit(candidate(['ai.branespace.someone_else'], binding, '0.1.2', initial), held)).status, 422);
+  assert.equal((await submit(candidate([id, 'ai.branespace.other'], binding, '0.1.2', initial), held)).status, 422);
+  assert.equal((await submit(candidate([id], binding, current.version, initial), held)).status, 422);
+  assert.equal((await submit(next, { ...held, previousGeneration: '' })).status, 409);
+  const body = await next.requestFor({ preserveCurrent: current }).json();
+  await assert.rejects(() => publish(next.env, body, digest(canonical(body)), {
+    publisherId: 'community.p' + 'a'.repeat(32), additions: [],
+  }), /explicitly selected official plugin/);
+  db.prepare("UPDATE plugin_versions SET status='quarantined' WHERE plugin_id=?").run(id);
+  assert.equal((await submit(next, held)).status, 422);
+  assert.equal(db.prepare('SELECT generation FROM registry_publication_head').get().generation, initial.generation);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM registry_publications').get().n, 1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM plugin_versions WHERE plugin_id=?').get(id).n, 1);
+});
+
+test('a second version is atomically available while the current listing survives until ordinary promotion', async t => {
+  const file = join(temporary, 'multiple-versions.sqlite');
+  const { db, binding } = database(t, true, file);
+  const id = 'ai.branespace.fixture', old = '0.1.1', next = '0.1.2';
+  const first = candidate([id, 'ai.branespace.other'], binding, old);
+  assert.equal((await publicationRoutes(first.requestFor({ releaseChannel: 'stable' }), first.env)).status, 200);
+  db.prepare('INSERT INTO plugin_permissions VALUES (?,?,?,?,?)').run(id, 'fixture', 'Original', '', 'low');
+  db.prepare('INSERT INTO plugin_contributions VALUES (?,?,?,?)').run(id, 'fixture', 1, 'Original');
+  db.prepare('INSERT INTO plugin_dependencies VALUES (?,?,?,?)').run(id, 'ai.branespace.other', old, 0);
+  const read = (env, path) => worker.fetch(new Request(env.REGISTRY_ORIGIN + '/api/registry/v1/' + path), env);
+  const get = async (env, path) => {
+    const result = await read(env, path);
+    assert.equal(result.status, 200);
+    return result.json();
+  };
+  const path = 'plugins/' + id;
+  const original = await get(first.env, path);
+  const retained = candidate([id], binding, next, first, ['linux']);
+  const options = { releaseChannel: 'beta', preserveCurrent: { pluginId: id, version: old } };
+  const request = retained.requestFor(options);
+  const candidateSha = digest(await request.clone().text());
+  assert.equal((await read(retained.env, path + '/versions/' + next)).status, 404);
+  const observer = new DatabaseSync(file, { readOnly: true });
+  t.after(() => observer.close());
+  const observe = connection => connection.prepare(`SELECT p.current_version AS current,
+    h.generation, (SELECT count(*) FROM plugin_versions WHERE plugin_id=p.id) AS versions
+    FROM plugins p CROSS JOIN registry_publication_head h WHERE p.id=?`).get(id);
+  const before = observe(observer);
+  const batch = binding.batch;
+  const observations = [];
+  binding.batch = rows => batch(rows.map(row => ({ async run() {
+    const result = await row.run();
+    observations.push(observe(observer));
+    return result;
+  } })));
+  assert.equal((await publicationRoutes(request, retained.env)).status, 200);
+  binding.batch = batch;
+  assert.ok(observations.length > 1);
+  for (const observation of observations) assert.deepEqual(observation, before);
+  const committed = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.deepEqual({ ...observe(committed) }, { current: old, generation: retained.generation, versions: 2 });
+  } finally { committed.close(); }
+  assert.equal(observer.prepare('SELECT candidate_sha256 FROM registry_publications WHERE generation=?').get(retained.generation).candidate_sha256, candidateSha);
+  assert.equal(observer.prepare('SELECT count(*) AS n FROM registry_tuf_targets').get().n, 6);
+  const detail = await get(retained.env, path);
+  assert.deepEqual({ ...detail, versions: original.versions }, original);
+  assert.equal((await get(retained.env, 'plugins')).items.find(item => item.id === id).currentVersion, old);
+  assert.equal((await get(retained.env, 'catalog/snapshot')).plugins.find(item => item.id === id).currentVersion, old);
+  assert.deepEqual((await get(retained.env, path + '/versions')).items.map(item => item.version).sort(), [old, next]);
+  for (const version of [old, next]) {
+    const descriptor = await get(retained.env, path + '/versions/' + version);
+    assert.equal(descriptor.version, version);
+    assert.equal(descriptor.channel, version === next ? 'beta' : 'stable');
+    if (version === next) assert.deepEqual(descriptor.compatibility.platforms, ['linux']);
+    const manifest = await read(retained.env, path + '/versions/' + version + '/manifest');
+    assert.equal(manifest.status, 200);
+    assert.equal(digest(await manifest.text()), descriptor.manifestSha256);
+  }
+  const promoted = candidate([id], binding, next, retained, ['linux']);
+  assert.equal((await publicationRoutes(promoted.request, promoted.env)).status, 200);
+  const after = await get(promoted.env, path);
+  assert.equal(after.currentVersion, next);
+  assert.equal(after.releaseChannel, 'beta');
+  assert.deepEqual(after.compatibility.platforms, ['linux']);
+  assert.deepEqual(after.versions, detail.versions);
+  assert.equal((await get(promoted.env, path + '/versions/' + old)).manifestSha256, original.versions[0].manifestSha256);
+  const stale = candidate([id], binding, '0.1.3', promoted);
+  assert.equal((await publicationRoutes(stale.requestFor(options), stale.env)).status, 422);
+  assert.equal((await read(stale.env, path + '/versions/0.1.3')).status, 404);
+  assert.deepEqual(await get(stale.env, path), after);
+});
+
+test('a current-release change between review and commit rolls back the complete version publication', async t => {
+  const { db, binding } = database(t);
+  const id = 'ai.branespace.fixture';
+  const first = candidate([id], binding);
+  assert.equal((await publicationRoutes(first.request, first.env)).status, 200);
+  const successor = candidate([id], binding, '0.1.1', first);
+  const batch = binding.batch;
+  binding.batch = rows => {
+    db.prepare("UPDATE plugins SET status='quarantined' WHERE id=?").run(id);
+    return batch(rows);
+  };
+  const result = await publicationRoutes(successor.requestFor({ preserveCurrent: { pluginId: id, version: '0.1.0' } }), successor.env);
+  assert.equal(result.status, 503);
+  assert.equal((await result.json()).error, 'publication_outcome_unknown');
+  assert.equal(db.prepare('SELECT generation FROM registry_publication_head').get().generation, first.generation);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM registry_publications WHERE generation=?').get(successor.generation).n, 0);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM registry_tuf_targets').get().n, 2);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM plugin_versions WHERE plugin_id=?').get(id).n, 1);
 });
 
 test('signed publication gives underscore identities usable canonical detail and manifest links', async t => {

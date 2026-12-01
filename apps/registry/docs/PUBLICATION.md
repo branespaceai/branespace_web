@@ -71,6 +71,12 @@ keeps an existing version's channel and lists a new version as alpha. The
 Registry rejects an attempt to relabel an existing version. New community
 publications keep their alpha channel.
 
+To publish a new version while keeping the current catalog listing, pass
+`--plugin ID --preserve-current-version VERSION` to `prepare`. Select one
+official plugin and name its existing current version. Clients can request
+the new version explicitly on a compatible host. To make it the default
+later, prepare an ordinary publication of the same immutable release.
+
 Use small publication batches on Cloudflare Free to stay within its D1 query limit.
 Prepared candidates include exact Git coordinates, full source archives, file
 inventories, manifests, four signed metadata roles and listing metadata.
