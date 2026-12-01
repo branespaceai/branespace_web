@@ -101,7 +101,9 @@ def prepare_candidate(args):
         raise ValueError(
             "Select each plugin explicitly with --plugin before choosing a release channel."
         )
-    from branespace.app.runtime.registry_acquisition.profile import digest, encode
+    if args.preserve_current_version is not None and len(args.plugin or ()) != 1:
+        raise ValueError("Preserving the current release requires exactly one --plugin.")
+    from branespace.app.runtime.registry_acquisition.profile import digest, encode, token
     from branespace.app.runtime.registry_acquisition.transport import RegistryFetcher
     from branespace.app.runtime.registry_acquisition.verification import (
         VerifiedRepository,
@@ -109,6 +111,9 @@ def prepare_candidate(args):
     )
     from publication_packages import prepare
 
+    retained = None
+    if args.preserve_current_version is not None:
+        retained = {"pluginId": token(args.plugin[0]), "version": token(args.preserve_current_version)}
     origin = endpoint(args.environment, args.origin, args.registry_id)
     client = OwnerClient(origin, args.keys)
     current = client.request("GET", "state")
@@ -138,6 +143,10 @@ def prepare_candidate(args):
                 "Registry metadata advanced during preparation; inspect the current state and prepare again."
             )
     compatibility = json.loads(args.compatibility.read_text())
+    if retained:
+        path = f"releases/{retained['pluginId']}/{retained['version']}.json"
+        if not previous or path not in json.loads(previous["targets"])["signed"]["targets"]:
+            raise ValueError("The expected current release is absent from the trusted Registry head.")
     releases, objects, targets = prepare(
         root=args.plugin_repository,
         source_roots=args.source_root,
@@ -164,6 +173,11 @@ def prepare_candidate(args):
     }
     if args.release_channel is not None:
         candidate["releaseChannel"] = args.release_channel
+    if retained:
+        manifest = json.loads(releases[0]["manifest"])
+        if manifest["id"] != retained["pluginId"] or manifest["version"] == retained["version"]:
+            raise ValueError("Select a different version of the expected current plugin.")
+        candidate["preserveCurrent"] = retained
     args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
     (args.output / "objects").mkdir(mode=0o700)
     for name, raw in objects.items():
@@ -292,6 +306,10 @@ def main():
     preparation.add_argument("--plugin-repository", type=Path, required=True)
     preparation.add_argument("--source-root", action="append", type=Path, required=True)
     preparation.add_argument("--plugin", action="append")
+    preparation.add_argument(
+        "--preserve-current-version", metavar="VERSION",
+        help="Add one new version while retaining this exact current version and its listing.",
+    )
     preparation.add_argument(
         "--release-channel", choices=("stable", "beta", "alpha"),
         help="Public catalog channel for the explicitly selected official plugin versions.",

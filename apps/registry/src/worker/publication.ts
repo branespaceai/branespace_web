@@ -10,11 +10,18 @@ export type Release = { schemaVersion: number; profile: string; registryId: stri
   compatibility: { python: string; coreVersion: string; platforms: string[]; architectures: string[] };
   files: { path: string; sha256: string; sizeBytes: number }[] };
 type Listing = { releaseSha256: string; manifest: string; summary: string; description: string; category: string };
+type PreservedRelease = { pluginId: string; version: string };
 type Candidate = { schemaVersion: number; generation: string; previousGeneration: string;
-  registryId: string; metadata: Record<Role, string>; releases: Listing[]; releaseChannel?: ReleaseChannel };
+  registryId: string; metadata: Record<Role, string>; releases: Listing[]; releaseChannel?: ReleaseChannel;
+  preserveCurrent?: PreservedRelease };
 const OWNER_BASE = '/api/publisher/v1/';
 const FINAL_VERSION = /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/;
 const ROLES: Role[] = ['root', 'targets', 'snapshot', 'timestamp'];
+const PUBLISHED_CURRENT = `SELECT 1 FROM plugins p
+  JOIN plugin_versions v ON v.plugin_id=p.id AND v.version=p.current_version AND v.channel=p.release_channel
+  JOIN registry_tuf_targets t ON t.path='releases/' || p.id || '/' || v.version || '.json'
+  WHERE p.id=? AND p.current_version=? AND p.publisher_id='ai.branespace' AND p.official=1
+    AND p.status='published' AND v.status='published' AND v.signature_status='registry-signed'`;
 const response = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store' } });
 
 async function authenticated(request: Request, env: RegistryEnv): Promise<boolean> {
@@ -43,7 +50,7 @@ function targetRef(target: Target | undefined, raw: Uint8Array, digest: string):
 
 export async function commitGeneration(env: RegistryEnv, current: PublicationHead, refs: Record<Role, string>,
   raw: Record<Role, Uint8Array>, values: Record<Role, Metadata>, generation: string, candidateDigest: string,
-  kind: 'publication' | 'renewal', additions: D1PreparedStatementLike[]): Promise<void> {
+  kind: 'publication' | 'renewal', additions: D1PreparedStatementLike[], preserveCurrent?: PreservedRelease): Promise<void> {
   const db = env.REGISTRY_DB; checked(db?.batch);
   checked(/^[0-9a-f]{32}$/.test(generation) && generation !== current.generation);
   for (const role of ROLES) {
@@ -56,9 +63,11 @@ export async function commitGeneration(env: RegistryEnv, current: PublicationHea
     }
   }
   const now = new Date().toISOString();
+  const guard = preserveCurrent ? ` AND EXISTS (${PUBLISHED_CURRENT})` : '';
+  const guardValues = preserveCurrent ? [preserveCurrent.pluginId, preserveCurrent.version] : [];
   const statements = [db.prepare(`UPDATE registry_publication_head SET generation=?, root_sha256=?,
-    targets_sha256=?, snapshot_sha256=?, timestamp_sha256=?, updated_at=? WHERE singleton=1 AND generation=?`)
-    .bind(generation, refs.root, refs.targets, refs.snapshot, refs.timestamp, now, current.generation),
+    targets_sha256=?, snapshot_sha256=?, timestamp_sha256=?, updated_at=? WHERE singleton=1 AND generation=?${guard}`)
+    .bind(generation, refs.root, refs.targets, refs.snapshot, refs.timestamp, now, current.generation, ...guardValues),
   // This CHECK failure rolls back the entire D1 batch when the CAS changed zero rows.
   db.prepare(`INSERT INTO registry_publications(generation,previous_generation,candidate_sha256,kind,committed_at,committed_guard)
     VALUES (?,?,?,?,?,CASE WHEN (SELECT generation FROM registry_publication_head WHERE singleton=1)=? THEN 1 ELSE 0 END)`)
@@ -74,14 +83,22 @@ export async function commitGeneration(env: RegistryEnv, current: PublicationHea
 export interface CommunityPublication { publisherId: string; additions: D1PreparedStatementLike[] }
 // Internal composition only. The HTTP operator endpoint cannot supply this argument.
 export async function publish(env: RegistryEnv, input: Candidate, candidateDigest: string, community?: CommunityPublication): Promise<Response> {
-  const fields = 'schemaVersion generation previousGeneration registryId metadata releases';
+  let fields = 'schemaVersion generation previousGeneration registryId metadata releases';
   if (Object.hasOwn(input, 'releaseChannel')) {
-    exact(input, fields + ' releaseChannel');
+    fields += ' releaseChannel';
     checked(!community && (input.releaseChannel === 'stable' || input.releaseChannel === 'beta' || input.releaseChannel === 'alpha'),
       'Only the official publisher may select a release channel.');
-  } else {
-    exact(input, fields);
   }
+  const retained = input.preserveCurrent;
+  if (Object.hasOwn(input, 'preserveCurrent')) {
+    fields += ' preserveCurrent';
+    checked(!community && retained && typeof retained === 'object' &&
+      Array.isArray(input.releases) && input.releases.length === 1,
+      'Preserving a current release requires one explicitly selected official plugin.');
+    exact(retained, 'pluginId version');
+    coordinate(retained.pluginId); coordinate(retained.version);
+  }
+  exact(input, fields);
   checked(input.schemaVersion === 1 && input.registryId === env.REGISTRY_ID && Array.isArray(input.releases)
     && input.releases.length > 0 && input.releases.length <= 64);
   const current = await head(env);
@@ -89,6 +106,8 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
   const { raw, values } = await metadataSet(env, input.metadata);
   const targets = values.targets.signed.targets!;
   const db = env.REGISTRY_DB!;
+  if (retained) checked(await db.prepare(PUBLISHED_CURRENT).bind(retained.pluginId, retained.version).first(),
+    'The expected official release is not published as current.');
   const previous = await db.prepare('SELECT path, sha256, size_bytes FROM registry_tuf_targets').all<{
     path: string; sha256: string; size_bytes: number }>();
   checked(previous.success);
@@ -101,7 +120,7 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
   checked(!community || /^community\.p[a-f0-9]{32}$/.test(publisherId));
   const additions: D1PreparedStatementLike[] = [...(community?.additions ?? [])];
   const now = new Date().toISOString();
-  if (!community) additions.push(db.prepare(`INSERT INTO publishers(id,slug,display_name,description,verification_status,website_url,source_profile_url,created_at,updated_at)
+  if (!community && !retained) additions.push(db.prepare(`INSERT INTO publishers(id,slug,display_name,description,verification_status,website_url,source_profile_url,created_at,updated_at)
     VALUES ('ai.branespace','branespace','Branespace','Official plugins maintained by Branespace.','official','https://branespace.ai','https://github.com/branespaceai',?,?)
     ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name,description=excluded.description,
     source_profile_url=excluded.source_profile_url,updated_at=excluded.updated_at`).bind(now, now));
@@ -142,10 +161,21 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
     checked(!old || input.releaseChannel === undefined || input.releaseChannel === old.channel,
       'Release coordinate already has a different channel.');
     const channel = old?.channel ?? input.releaseChannel ?? 'alpha';
+    const compatibility = canonical({ kernel: release.compatibility.coreVersion, platforms: release.compatibility.platforms });
+    const versionRow = db.prepare(`INSERT INTO plugin_versions(plugin_id,version,channel,published_at,changelog,manifest_json,manifest_sha256,
+      artifact_r2_key,artifact_sha256,artifact_size_bytes,signature_status,compatibility_json,status)
+      VALUES (?,?,?,?,'Signed immutable plugin package; enablement and activation remain local.',?,?,?,?,?,'registry-signed',?,'published')
+      ON CONFLICT(plugin_id,version) DO NOTHING`).bind(release.pluginId, release.version, channel, now, listing.manifest,
+        release.manifestSha256, objectKey(release.package.sha256), release.package.sha256, release.package.sizeBytes, compatibility);
+    if (retained) {
+      checked(retained.pluginId === release.pluginId && retained.version !== release.version && !old,
+        'The new release must be an unpublished version of the selected plugin.');
+      additions.push(versionRow);
+      continue;
+    }
     const publisher = await db.prepare('SELECT publisher_id, status FROM plugins WHERE id=?').bind(release.pluginId)
       .first<{ publisher_id: string; status: string }>();
     checked(!publisher || publisher.publisher_id === publisherId || (!community && publisher.status === 'quarantined'));
-    const compatibility = canonical({ kernel: release.compatibility.coreVersion, platforms: release.compatibility.platforms });
     const slug = pluginSlug(release.pluginId);
     checked(!slugs.has(slug), 'Plugin identities produce a duplicate catalog slug.');
     slugs.add(slug);
@@ -164,11 +194,7 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
       .bind(release.pluginId, slug, publisherId, release.name, listing.summary, listing.description, community ? 'community' : 'official', release.version, channel,
         release.license, release.source.repository + '/tree/' + release.source.commit + '/' + release.source.subpath.split('/').map(encodeURIComponent).join('/'),
         '/icons/agentic.svg', compatibility, community ? 0 : 1, (release.pluginId + ' ' + release.name + ' ' + listing.summary).toLowerCase(), now, now));
-    additions.push(db.prepare(`INSERT INTO plugin_versions(plugin_id,version,channel,published_at,changelog,manifest_json,manifest_sha256,
-      artifact_r2_key,artifact_sha256,artifact_size_bytes,signature_status,compatibility_json,status)
-      VALUES (?,?,?,?,'Signed immutable plugin package; enablement and activation remain local.',?,?,?,?,?,'registry-signed',?,'published')
-      ON CONFLICT(plugin_id,version) DO NOTHING`).bind(release.pluginId, release.version, channel, now, listing.manifest,
-        release.manifestSha256, objectKey(release.package.sha256), release.package.sha256, release.package.sizeBytes, compatibility));
+    additions.push(versionRow);
     additions.push(db.prepare('INSERT INTO categories(id,name,description) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING')
       .bind(listing.category, listing.category[0]!.toUpperCase() + listing.category.slice(1), 'Official ' + listing.category + ' plugins.'));
     // Prototype presentation claims must not survive a real release replacement.
@@ -185,7 +211,7 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
   for (const [path, target] of newTargets) additions.push(db.prepare(`INSERT INTO registry_tuf_targets(path,sha256,size_bytes,generation)
     VALUES (?,?,?,?) ON CONFLICT(path) DO NOTHING`).bind(path, target.hashes.sha256, target.length, input.generation));
   try {
-    await commitGeneration(env, current, input.metadata, raw, values, input.generation, candidateDigest, 'publication', additions);
+    await commitGeneration(env, current, input.metadata, raw, values, input.generation, candidateDigest, 'publication', additions, retained);
   } catch {
     return response({ error: 'publication_outcome_unknown', generation: input.generation,
       instruction: 'Read this publication receipt before any retry.' }, 503);
