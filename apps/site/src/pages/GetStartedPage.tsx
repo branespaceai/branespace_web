@@ -4,6 +4,7 @@ import { INSTALLATION } from '@branespace/brand';
 import { Icon, type IconName } from '../components/Icon';
 import { SITE } from '../config/site';
 import { copyText } from '../lib/clipboard';
+import { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } from '../lib/coreRelease';
 import { detectPlatform, installerAvailability, publishedHomebrew, type Platform } from '../lib/installerAvailability';
 import { usePageMeta } from '../meta';
 import './GetStartedPage.css';
@@ -16,7 +17,7 @@ const PLATFORMS: Record<Platform, { icon: IconName; label: string }> = {
 };
 
 const STEPS = [
-  { title: 'Open Branespace.', copy: 'Choose Set up Branespace. Your web browser opens the setup for this computer.' },
+  { title: 'Set up Branespace.', copy: 'In the desktop app, choose Set up Branespace. Your browser opens the setup for this computer.' },
   { title: 'Create your workspace.', copy: 'Choose Personal SQLite, review the storage location, then create and open your workspace.' },
   { title: 'Start a conversation.', copy: 'Choose a model and profile to send your first message. You can finish setup later from Settings.' },
 ];
@@ -74,16 +75,21 @@ export function GetStartedPage() {
   const setPlatform = (value: Platform) => setSearch({ platform: value }, { replace: true, scroll: false });
   const [availability, { refetch }] = createResource(platform, value => installerAvailability(value));
   const [homebrew, { refetch: refetchHomebrew }] = createResource(() => platform() === 'macos', () => publishedHomebrew());
+  const [coreRelease, { refetch: refetchCore }] = createResource(() => platform() === 'windows', () => publishedCoreRelease());
   const refresh = () => {
     void refetch();
     if (platform() === 'macos') void refetchHomebrew();
+    if (platform() === 'windows') void refetchCore();
   };
   const direct = () => availability.loading ? undefined : availability()?.direct;
   const offer = () => availability.loading ? undefined : availability();
   const macTerminal = () => platform() === 'macos' && direct() === 'available' && offer()?.architectures.includes('arm64');
-  const hasMethod = () => Boolean(offer()?.macImage || macTerminal() || (platform() === 'macos' && !homebrew.loading && homebrew()) || offer()?.linuxPackages?.length ||
+  const hasDesktop = () => Boolean(offer()?.macImage || macTerminal() || (platform() === 'macos' && !homebrew.loading && homebrew()) || offer()?.linuxPackages?.length ||
     (platform() === 'windows' && (direct() === 'available' || offer()?.chocolatey === 'available')));
-  const checking = () => availability.loading || (platform() === 'macos' && homebrew.loading);
+  const hasCore = () => platform() === 'windows' && !coreRelease.loading && coreRelease();
+  const hasMethod = () => hasDesktop() || hasCore();
+  const checking = () => availability.loading || (platform() === 'macos' && homebrew.loading) ||
+    (platform() === 'windows' && coreRelease.loading);
   const tabs: HTMLButtonElement[] = [];
   onMount(() => {
     const refreshVisible = () => { if (!document.hidden) refresh(); };
@@ -109,11 +115,11 @@ export function GetStartedPage() {
     <div class="bs-start">
       <header class="bs-start-hero">
         <h1>Get started with Branespace.</h1>
-        <p class="bs-start-lead">Install the desktop app, then use Branespace in your browser. Your personal workspace runs on your computer.</p>
+        <p class="bs-start-lead">Choose a desktop app or a developer download. Your personal workspace runs on your computer.</p>
       </header>
 
       <section class="bs-start-installer" aria-labelledby="bs-start-installer-title">
-        <h2 id="bs-start-installer-title" class="sr-only">Desktop installers</h2>
+        <h2 id="bs-start-installer-title" class="sr-only">Downloads by operating system</h2>
         <div class="bs-start-installer__head">
           <div class="bs-start-os" role="tablist" aria-label="Operating system" onKeyDown={onTabKey}>
             <For each={PLATFORM_ORDER}>
@@ -142,7 +148,7 @@ export function GetStartedPage() {
           <Show when={platform() === 'macos' && offer()?.macImage} keyed>{image =>
             <div class="bs-start-download">
               <a class="button button-primary" href={image} download="Branespace.dmg"><Icon name="download" />Download for macOS</a>
-              <p>For Apple Silicon. Open the downloaded DMG in Finder and double-click Branespace. Choose <strong>Install in Applications</strong>, then <strong>Set up Branespace</strong>.</p>
+              <p>For Apple Silicon. Open the downloaded DMG in Finder and double-click Branespace. Choose <strong>Install in Applications</strong>.</p>
             </div>
           }</Show>
           <Show when={macTerminal()}>
@@ -187,9 +193,28 @@ export function GetStartedPage() {
               <Command command={INSTALLATION.chocolateyLocal} prompt=">" />
             </div>
           </Show>
-          <Show when={platform() === 'windows' && hasMethod()}>
-            <p>For Intel or AMD PCs running Windows 11 23H2 (build 22631) or later. After installation, open Branespace from a standard account outside the Administrators group.</p>
+          <Show when={hasCore()}>
+            <div class="bs-start-download bs-start-core">
+              <h3>Core CLI for developers</h3>
+              <p>Use 64-bit Python 3.14 to create a local SQLite workspace and check its health from the command line. The graphical workspace is part of the desktop app.</p>
+              <div class="bs-start-core__links">
+                <a class="button button-primary" href={CORE_RELEASE_PATH + CORE_FILES.wheel.name} download={CORE_FILES.wheel.name}><Icon name="download" />Download Core 0.1.0 for Python</a>
+                <a class="bs-start-link" href={CORE_RELEASE_PATH + CORE_FILES.source.name} download={CORE_FILES.source.name}>Source archive</a>
+              </div>
+              <p>In PowerShell, open the folder containing the wheel and run these commands as your ordinary user.</p>
+              <Command prompt="PS>" command={String.raw`python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --no-compile ".\branespace-0.1.0-py3-none-any.whl[server]"
+.\.venv\Scripts\python.exe -m branespace --version`} />
+              <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#windows-core-cli`}>Initialize and run local Core <Icon name="arrow" /></a>
+            </div>
           </Show>
+          <div class="bs-start-launch">
+            <h3>Launch the desktop app</h3>
+            <Show when={platform() === 'macos'}><p>In Finder, open <strong>Applications → Branespace</strong>.</p></Show>
+            <Show when={platform() === 'linux'}><p>Open <strong>Applications → Branespace</strong>. On Ubuntu, you can press the Super key and search for Branespace. From a terminal, run <code>/opt/branespace/bin/branespace-desktop</code>.</p></Show>
+            <Show when={platform() === 'windows'}><p>For a Windows desktop installation on Intel or AMD, use Windows 11 23H2 (build 22631) or later. Sign in with a standard account outside the Administrators group and use File Explorer to open <code>C:\Program Files\Branespace\bin\Branespace.exe</code>.</p></Show>
+            <p>Choose <strong>Set up Branespace</strong> the first time. To return to the same workspace, choose <strong>Open Branespace</strong>.</p>
+          </div>
           <Show when={!hasMethod()}>
             <p role="status">{checking() ? 'Checking downloads…' : direct() === 'unavailable' || offer()?.chocolatey === 'unavailable'
               ? 'Downloads could not be checked. Try again or use the installation guide.'
@@ -205,7 +230,7 @@ export function GetStartedPage() {
         </div>
       </section>
 
-      <Show when={hasMethod()}>
+      <Show when={hasDesktop()}>
         <section class="bs-start-steps" aria-labelledby="bs-start-steps-title">
           <h2 id="bs-start-steps-title">What happens next.</h2>
           <ol>

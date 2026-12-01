@@ -12,8 +12,9 @@ const downloads = load('src/worker/downloads.ts', { Request, Response, TextEncod
 const installers = load('src/worker/installers.ts', { Request, Response, TextEncoder, AbortSignal,
   fetch: () => { throw Error('Unexpected public tap request in fixture'); }, require: () => downloads });
 const worker = load('src/worker/index.ts', {
-  Request, Response,
+  Request, Response, Headers, crypto: require('node:crypto').webcrypto,
   require(name) {
+    if (name === '../lib/coreRelease') return load('src/lib/coreRelease.ts');
     if (name === './downloads') return downloads;
     if (name === './installers') return installers;
     assert.equal(name, './coming-soon.html');
@@ -695,4 +696,49 @@ test('a presentation fallback, network failure or invalid release metadata never
     const result = await installerAvailability('windows', get);
     assert.equal(result.direct, 'unavailable'); assert.equal(result.chocolatey, 'unavailable');
   }
+});
+
+test('Core developer downloads preserve both original release artifacts and their exact hashes', async () => {
+  const { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } = load('src/lib/coreRelease.ts', { AbortSignal });
+  const dir = path.join(root, 'public', CORE_RELEASE_PATH);
+  assert.deepEqual(fs.readdirSync(dir).sort(), Object.values(CORE_FILES).map(file => file.name).sort());
+  const env = {
+    SITE_MODE: 'live',
+    ASSETS: { async fetch(request) {
+      const file = path.join(dir, path.basename(new URL(request.url).pathname));
+      return new Response(request.method === 'HEAD' ? null : fs.readFileSync(file), {
+        headers: { 'Content-Length': String(fs.statSync(file).size) },
+      });
+    } },
+  };
+  const fetcher = (route, options) => worker.fetch(new Request('https://branespace.ai' + route, options), env);
+  assert.equal(await publishedCoreRelease(fetcher), true);
+  for (const file of Object.values(CORE_FILES)) {
+    const route = CORE_RELEASE_PATH + file.name, reply = await fetcher(route);
+    const original = fs.readFileSync(path.join(dir, file.name));
+    assert.equal(reply.status, 200);
+    assert.equal(createHash('sha256').update(original).digest('hex'), file.sha256);
+    assert.equal(original.length, file.size);
+    assert.deepEqual(Buffer.from(await reply.arrayBuffer()), original);
+    assert.equal(reply.headers.get('Content-Disposition'), 'attachment; filename="' + file.name + '"');
+    for (const mode of ['coming-soon', undefined]) {
+      assert.equal((await worker.fetch(page(route), { ...env, SITE_MODE: mode })).status, 404);
+    }
+    const head = await fetcher(route, { method: 'HEAD' });
+    assert.equal(await head.text(), '');
+    assert.equal(head.headers.get('ETag'), '"sha256:' + file.sha256 + '"');
+    assert.equal((await fetcher(route, { method: 'POST' })).status, 405);
+    const changed = Buffer.from(original);
+    changed[0] ^= 1;
+    const substitute = { SITE_MODE: 'live', ASSETS: { fetch: () => new Response(changed) } };
+    assert.equal((await worker.fetch(page(route), substitute)).status, 503);
+  }
+  for (const name of ['', 'private.zip', 'branespace-0.1.1-py3-none-any.whl']) {
+    assert.equal((await worker.fetch(page(CORE_RELEASE_PATH + name), env)).status, 404);
+  }
+  for (const unavailable of [404, 503]) {
+    const missing = (route, options) => route.endsWith('.tar.gz') ? Promise.resolve(new Response(null, {status: unavailable})) : fetcher(route, options);
+    assert.equal(await publishedCoreRelease(missing), false);
+  }
+  assert.equal(await publishedCoreRelease(() => Promise.resolve(new Response(null, {headers: {'Content-Type': 'text/html'}}))), false);
 });
