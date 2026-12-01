@@ -192,6 +192,8 @@ export const sourceInstallation: DocPage = {
       { label: 'Download the 0.1.0 source archive', href: 'https://branespace.ai/releases/core/0.1.0/branespace-0.1.0.tar.gz', description: 'Source distribution for developers.', external: true },
     ] },
     { type: 'code', language: 'powershell', code: 'python -m venv .venv\n.\\.venv\\Scripts\\python.exe -m pip install --no-compile ".\\branespace-0.1.0-py3-none-any.whl[server]"\n.\\.venv\\Scripts\\python.exe -m branespace init --home .\\branespace-data\n.\\.venv\\Scripts\\python.exe -m branespace doctor --home .\\branespace-data' },
+    { type: 'paragraph', text: 'To use the local Core API, start the server in the same PowerShell window. Leave it running and open http://127.0.0.1:8765/api/v1/status in your browser to see the workspace health checks.' },
+    { type: 'code', language: 'powershell', code: '.\\.venv\\Scripts\\python.exe -m branespace serve --home .\\branespace-data --host 127.0.0.1 --port 8765' },
     { type: 'heading', level: 2, text: 'First launch', id: 'first-launch' },
     { type: 'paragraph', text: 'In the desktop window, choose Set up Branespace. For a personal workspace, choose Personal in your browser and keep the default SQLite database. On later visits, open the desktop app and choose Open Branespace. To start it automatically when you sign in, choose Enable background startup in the desktop window.' },
     { type: 'heading', level: 2, text: 'Package managers' },
