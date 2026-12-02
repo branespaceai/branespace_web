@@ -54,6 +54,7 @@ test('Linux lists only each signed distribution, architecture and current revisi
 function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'production', release = '0.1.0/1' } = {}) {
   const { homebrewAvailability } = load('src/worker/installers.ts', {
     Request, Response, require: () => ({
+      parseInstallRelease: load('src/worker/downloads.ts').parseInstallRelease,
       applicationDownload: async request => {
         assert.equal(request.url, 'https://branespace.ai/downloads/updates/v1/stable/macos/arm64.json');
         return status === 200 ? Response.json({ releases: index }) : new Response(null, { status });
@@ -83,4 +84,12 @@ test('Homebrew exposes the published immutable recipe only for its available man
     assert.equal(path, '/install/homebrew'); assert.equal(options.method, 'HEAD'); return result;
   }), true);
   assert.equal(await publishedHomebrew(async () => new Response('<html>fallback</html>')), false);
+});
+
+test('independent desktop updates preserve the public Homebrew tap only while its exact managed image remains offered', async () => {
+  for (const release of ['0.1.0/1;macos=2;windows=1','0.1.0/1;macos=1;windows=2','0.1.0/1;macos=2;windows=2']) {
+    assert.equal((await homebrewRoute([managed],{release})).status,204);
+    assert.equal((await homebrewRoute([{...managed,revision:2}],{release})).status,404);
+    assert.equal((await homebrewRoute([{...managed,delivery:{sha256:'sha256:'+'1'.repeat(64)}}],{release})).status,404);
+  }
 });

@@ -1,11 +1,10 @@
-import { applicationDownload, loadDownloadMap, parseDownloadManifest, selectedLinuxInstaller, type DownloadEnvironment, type DownloadFile } from './downloads';
+import { applicationDownload, chocolateyPackageVersion, loadDownloadMap, parseDownloadManifest, parseInstallRelease, selectedLinuxInstaller, type DownloadEnvironment, type DownloadFile } from './downloads';
 
 export interface InstallerEnvironment extends DownloadEnvironment {
-  /** Exact public application version and packaging revision, for example 0.1.0/1. */
+  /** Stable release and base revision with optional explicit macOS and Windows revisions. */
   APPLICATION_INSTALL_RELEASE?: string;
 }
 
-const RELEASE = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\/[1-9][0-9]{0,3}$/;
 const OFFICIAL_ORIGIN = 'https://branespace.ai';
 // The anonymous tap readback verified this immutable recipe (SHA-256 c6d899637b84d56b9d1d5f754551ec21bb77de5ffe755276e534a7c2776d68db)
 // and a fresh Homebrew fetch verified the managed image. Each new publication needs its own recorded pair.
@@ -20,8 +19,11 @@ export async function homebrewAvailability(request: Request, env: InstallerEnvir
   const status = (code: number) => new Response(null, { status: code, headers: { 'Cache-Control': 'no-store' } });
   if (request.method !== 'HEAD') return new Response(null, { status: 405, headers: { Allow: 'HEAD', 'Cache-Control': 'no-store' } });
   const url = new URL(request.url);
+  const selected = parseInstallRelease(env.APPLICATION_INSTALL_RELEASE);
+  const cask = parseInstallRelease(PUBLIC_CASK.release)!;
   if (url.origin !== OFFICIAL_ORIGIN || url.search || env.APPLICATION_RELEASE_CHANNEL !== 'production' ||
-      env.APPLICATION_INSTALL_RELEASE !== PUBLIC_CASK.release) return status(404);
+      !selected || selected.version !== cask.version ||
+      (selected.independent ? selected.macos < cask.revision : selected.macos !== cask.revision)) return status(404);
   try {
     const reply = await applicationDownload(new Request(OFFICIAL_ORIGIN + '/downloads/updates/v1/stable/macos/arm64.json'), env);
     if (reply.status !== 200) return status(reply.status === 404 ? 404 : 503);
@@ -32,6 +34,33 @@ export async function homebrewAvailability(request: Request, env: InstallerEnvir
       status: 204,
       headers: { 'Cache-Control': 'no-store', Link: `<${PUBLIC_CASK.url}>; rel="describedby"` },
     });
+  } catch {
+    return status(503);
+  }
+}
+
+/** Resolve the project-signed package independently of its direct Windows installer. */
+export async function chocolateyAvailability(request: Request, env: InstallerEnvironment): Promise<Response> {
+  const status = (code: number, headers: Record<string, string> = {}) =>
+    new Response(null, { status: code, headers: { 'Cache-Control': 'no-store', ...headers } });
+  if (request.method !== 'HEAD') return status(405, { Allow: 'HEAD' });
+  const url = new URL(request.url);
+  if (url.origin !== OFFICIAL_ORIGIN || url.search || env.APPLICATION_RELEASE_CHANNEL !== 'production' ||
+      !env.APPLICATION_INSTALL_RELEASE) return status(404);
+  const selected = parseInstallRelease(env.APPLICATION_INSTALL_RELEASE);
+  if (!selected) return status(503);
+  const prefix = '/downloads/windows/production/' + selected.version + '/x86_64/' + selected.windows + '/chocolatey/';
+  const path = prefix + 'branespace.' + chocolateyPackageVersion(selected.version, selected.windows) + '.nupkg';
+  try {
+    env = await loadDownloadMap(env);
+    const check = (path: string) => applicationDownload(new Request(OFFICIAL_ORIGIN + path, { method: 'HEAD' }), env);
+    const recipe = await check(path);
+    if (recipe.status === 404) return status(404);
+    if (!recipe.ok || recipe.headers.get('Content-Type') !== 'application/zip') return status(503);
+    const companions = await Promise.all(['payload.json','payload.cat','application.zip','BranespaceInstaller.exe']
+      .map(name => check(prefix + name)));
+    if (!companions.every(reply => reply.ok)) return status(503);
+    return status(204, { Link: '<' + path + '>; rel="download"' });
   } catch {
     return status(503);
   }
@@ -90,13 +119,14 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
   if (request.method !== 'GET' && request.method !== 'HEAD') return response(request, 405, 'Use GET or HEAD.\n');
   if (url.search || url.origin !== OFFICIAL_ORIGIN || env.APPLICATION_RELEASE_CHANNEL !== 'production' ||
       !env.APPLICATION_INSTALL_RELEASE) return missing();
-  if (!RELEASE.test(env.APPLICATION_INSTALL_RELEASE)) return unavailable();
-  const [version, revision] = env.APPLICATION_INSTALL_RELEASE.split('/') as [string, string];
+  const selection = parseInstallRelease(env.APPLICATION_INSTALL_RELEASE);
+  if (!selection) return unavailable();
+  const { version } = selection;
   try {
     env = await loadDownloadMap(env);
     const files = parseDownloadManifest(env.APPLICATION_DOWNLOADS, 'production');
     if (url.pathname === '/install.ps1') {
-      const prefix = `/downloads/windows/production/${version}/x86_64/${revision}/`;
+      const prefix = `/downloads/windows/production/${version}/x86_64/${selection.windows}/`;
       const installer = files.get(prefix + 'install.ps1');
       if (!installer) return missing();
       if (installer.size > 65536) return unavailable();
@@ -123,7 +153,7 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
       const parts = file.path.split('/');
       let platform: string;
       const related: string[] = [];
-      if (parts[2] === version && parts[5] === revision && parts[3]?.startsWith('macos-')) {
+      if (parts[2] === version && parts[5] === String(selection.macos) && parts[3]?.startsWith('macos-')) {
         platform = `Darwin/${parts[4]}`;
         targets.push('macos/' + parts[4]);
         const image = file.path.replace(/install\.sh$/, 'Branespace.dmg');

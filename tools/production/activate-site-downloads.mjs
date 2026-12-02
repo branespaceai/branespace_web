@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertAptCurrent, readActiveSite, readWorker, siteSelection } from './site-selection.mjs';
 import { uploadedVersion } from '../staging/versions.mjs';
+import { installReleaseBinding, parseInstallRelease } from '../../apps/site/src/worker/downloads.ts';
 import { APPLICATION_ACCOUNT } from '../../apps/site/scripts/stage-application-object.mjs';
 
 export async function activateSiteDownloads({ config, receipt, selectionText, storeReceiptText, approved, revision, token },
@@ -21,6 +22,15 @@ export async function activateSiteDownloads({ config, receipt, selectionText, st
   const account = cfg.account_id;
   assert.equal(account, APPLICATION_ACCOUNT, 'Native objects and Site must use the same production account.');
   const before = await readActive(account, token);
+  const old = before.version?.resources.bindings.find(row => row.name === 'APPLICATION_INSTALL_RELEASE');
+  if (old) assert.ok(old.type === 'plain_text' && parseInstallRelease(old.text), 'The current installer selection cannot be read.');
+  let installBinding = installReleaseBinding(selected.installRelease, selected.desktopRevisions);
+  const previous = parseInstallRelease(old?.text);
+  if (!selected.desktopRevisions && previous?.independent) {
+    // A legacy store receipt binds the next map. Only a separate explicit selection can change these aliases.
+    assert.equal(selected.installRelease, previous.version + '/' + previous.revision, 'Select both desktop revisions for a new base release.');
+    installBinding = old.text;
+  }
   assert.equal(before.mapSha256, selected.baseSha256, 'The active download map changed. Reconcile its current bytes.');
   const result = { selectionSha256: approved, source: revision, previousVersion: before.versionId,
     previousDeployment: before.deployment, state: 'ready' };
@@ -38,7 +48,7 @@ export async function activateSiteDownloads({ config, receipt, selectionText, st
     await note('upload_intent');
     await run(['versions','upload','--config',config,'--keep-vars','--experimental-auto-create=false','--tag',revision,
       '--var','APPLICATION_DOWNLOADS:sha256:' + selected.mapSha256,
-      '--var','APPLICATION_INSTALL_RELEASE:' + selected.installRelease], versionReceipt);
+      '--var','APPLICATION_INSTALL_RELEASE:' + installBinding], versionReceipt);
     const versionId = uploadedVersion(await readFile(versionReceipt,'utf8'), cfg.name);
     result.uploadedVersion = versionId;
     await note('uploaded');
@@ -48,7 +58,7 @@ export async function activateSiteDownloads({ config, receipt, selectionText, st
       const bindings = new Map(version.resources.bindings.map(row => [row.name,row]));
       assert.equal(bindings.size, version.resources.bindings.length);
       for (const [field, expected] of [['APPLICATION_DOWNLOADS','sha256:' + selected.mapSha256],
-        ['APPLICATION_INSTALL_RELEASE',selected.installRelease],['APPLICATION_RELEASE_CHANNEL','production'],['SITE_MODE','live']]) {
+        ['APPLICATION_INSTALL_RELEASE',installBinding],['APPLICATION_RELEASE_CHANNEL','production'],['SITE_MODE','live']]) {
         assert.equal(bindings.get(field)?.type, 'plain_text');
         assert.equal(bindings.get(field)?.text, expected);
       }

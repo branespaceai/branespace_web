@@ -52,6 +52,30 @@ const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VER
 
 const CHOCOLATEY_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/x86_64/([1-9][0-9]{0,3})/chocolatey/([^/]+)$`);
 
+export interface DesktopRevisions { macos: number; windows: number }
+
+export function validDesktopRevisions(value: unknown): value is DesktopRevisions {
+  if (!value || typeof value !== 'object' || Object.keys(value).sort().join() !== 'macos,windows') return false;
+  return Object.values(value).every(n => Number.isInteger(n) && n >= 1 && n <= 9999);
+}
+
+const INSTALL_RELEASE = /^((?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3}))\/([1-9]\d{0,3})(?:;macos=([1-9]\d{0,3});windows=([1-9]\d{0,3}))?$/;
+
+export function parseInstallRelease(binding: string | undefined) {
+  const match = typeof binding === 'string' && INSTALL_RELEASE.exec(binding);
+  if (!match || match[0] !== binding) return undefined;
+  return { version: match[1]!, revision: Number(match[2]), independent: match[3] !== undefined,
+    macos: Number(match[3] ?? match[2]), windows: Number(match[4] ?? match[2]) };
+}
+
+export function installReleaseBinding(release: string, revisions?: DesktopRevisions) {
+  const base = parseInstallRelease(release);
+  if (!base || base.independent || (revisions !== undefined && !validDesktopRevisions(revisions))) {
+    throw new Error('Invalid public install release selection.');
+  }
+  return revisions ? release + ';macos=' + revisions.macos + ';windows=' + revisions.windows : release;
+}
+
 /** Match the native Chocolatey renderer's ordered version/revision spelling. */
 export function chocolateyPackageVersion(version: string, revision: number): string {
   const match = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})(?:(a|b|rc)([1-9][0-9]{0,3}))?$/.exec(version);

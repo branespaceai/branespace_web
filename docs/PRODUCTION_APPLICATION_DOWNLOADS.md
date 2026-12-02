@@ -2,6 +2,10 @@
 
 Run this after release qualification with the exact approved Web main revision. The qualified native bytes, their independently verified signing receipts and the separately approved release selection are operator inputs. The shell bootstrap is public at `https://branespace.ai/install.sh` and PowerShell is at `https://branespace.ai/install.ps1`. The release selection names the stable version and packaging revision, for example `0.1.0/1`.
 
+To publish macOS and Windows at different packaging revisions of the same stable version, add an explicit pair to the private sources file, for example `"desktopRevisions": {"macos": 2, "windows": 1}`. Keep the existing `--install-release` base when advancing one platform. Supply the newly qualified sources for that platform. The final store verifies both selected direct offers and any selected managed packages against their production advisories. It also checks the immutable files and macOS bootstrap. The protected version-2 selection and its store receipt bind both numbers. Reverse the pair for a Windows-first publication. A later Linux-only legacy selection at the same base retains the already active pair. To change either desktop alias after that, supply the explicit pair. Existing versioned URLs remain usable.
+
+The Chocolatey download uses the selected Windows revision’s project-signed package and its four companion files. The Homebrew link follows the separately verified public tap recipe and its exact managed image. A new direct Mac revision can be offered while the verified earlier tap is still available in the active advisory.
+
 ## Prepare the private inputs
 
 Use locked Node 24.16.0 and npm 11.13.0 on a POSIX operator host, from the Web repository after `npm ci`. Keep controls and receipts in a mode-0700 owner directory. Controls must be private regular files. Set `umask 077` and use new paths for each attempt.
