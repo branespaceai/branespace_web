@@ -199,7 +199,7 @@ export function GetStartedPage() {
               <h3>Core CLI for developers</h3>
               <p>Use 64-bit Python 3.14 to create a local SQLite workspace and check its health from the command line. The graphical workspace is part of the desktop app.</p>
               <div class="bs-start-core__links">
-                <a class="button button-primary" href={CORE_RELEASE_PATH + CORE_FILES.wheel.name} download={CORE_FILES.wheel.name}><Icon name="download" />Download Core 0.1.0 hotfix 1 for Python</a>
+                <a class="button button-primary" href={CORE_RELEASE_PATH + CORE_FILES.wheel.name} download={CORE_FILES.wheel.name}><Icon name="download" />Download Core 0.1.0 hotfix 2 for Python</a>
                 <a class="bs-start-link" href={CORE_RELEASE_PATH + CORE_FILES.source.name} download={CORE_FILES.source.name}>Source archive</a>
               </div>
               <p>For a new installation, download the wheel into an empty folder and open PowerShell there as your ordinary user.</p>
@@ -209,7 +209,7 @@ export function GetStartedPage() {
               <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#windows-core-cli`}>Initialize and run local Core <Icon name="arrow" /></a>
               <details>
                 <summary>Upgrade an existing Core CLI workspace</summary>
-                <p>Stop Core and use the Python environment that already runs your workspace. Both wheels report version 0.1.0, so reinstall the hotfix explicitly.</p>
+                <p>Stop Core and use the Python environment that already runs your workspace. These wheels all report version 0.1.0, so reinstall the hotfix explicitly.</p>
                 <Command prompt="PS>" command={String.raw`.\.venv\Scripts\python.exe -m pip install --no-compile --force-reinstall --no-deps "${SITE.origin}${CORE_RELEASE_PATH}${CORE_FILES.wheel.name}#sha256=${CORE_FILES.wheel.sha256}"`} />
                 <p>For an existing Personal SQLite workspace, run <code>storage-maintain</code> on the same home while Core is stopped. The guide includes the command.</p>
                 <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#upgrade-core-cli`}>Reopen your existing Core home <Icon name="arrow" /></a>
@@ -222,6 +222,7 @@ export function GetStartedPage() {
             <Show when={platform() === 'linux'}><p>Open <strong>Applications → Branespace</strong>. On Ubuntu, you can press the Super key and search for Branespace. From a terminal, run <code>/opt/branespace/bin/branespace-desktop</code>.</p></Show>
             <Show when={platform() === 'windows'}><p>For a Windows desktop installation on Intel or AMD, use Windows 11 23H2 (build 22631) or later. Sign in with a standard account outside the Administrators group and use File Explorer to open <code>C:\Program Files\Branespace\bin\Branespace.exe</code>.</p></Show>
             <p>Choose <strong>Set up Branespace</strong> the first time. To return to the same workspace, choose <strong>Open Branespace</strong>.</p>
+            <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#personal-desktop-updates`}>How desktop updates keep your Personal workspace <Icon name="arrow" /></a>
           </div>
           <Show when={!hasMethod()}>
             <p role="status">{checking() ? 'Checking downloads…' : direct() === 'unavailable' || offer()?.chocolatey === 'unavailable'

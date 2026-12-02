@@ -739,7 +739,7 @@ test('a presentation fallback, network failure or invalid release metadata never
   }
 });
 
-test('Core developer downloads preserve both immutable builds and offer only the verified hotfix', async () => {
+test('Core developer downloads preserve GA and hotfix 1 and offer the verified hotfix 2', async () => {
   const { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } = load('src/lib/coreRelease.ts', { AbortSignal });
   const firstPath = '/releases/core/0.1.0/';
   const firstFiles = [
@@ -748,9 +748,14 @@ test('Core developer downloads preserve both immutable builds and offer only the
     { name: 'branespace-0.1.0.tar.gz', size: 7803266, type: 'application/gzip',
       sha256: 'a446342158f4325ed675da501537af3a873e86672999477e62a1bdc0c25677a8' },
   ];
-  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.1/');
-  assert.notEqual(CORE_FILES.wheel.sha256, firstFiles[0].sha256);
-  assert.notEqual(CORE_FILES.source.sha256, firstFiles[1].sha256);
+  const hotfix1Path = '/releases/core/0.1.0-hotfix.1/';
+  const hotfix1Files = [
+    { ...firstFiles[0], size: 10507786, sha256: 'bcd4d375a2eb971743487607b37b2ba9bce1947e8ec3eaf8781ad182f44d7f0f' },
+    { ...firstFiles[1], size: 7803133, sha256: '668ffa15dfbba8f89a64a93c2f94035e5ac4cdb6820a2972c960897171b686b5' },
+  ];
+  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.2/');
+  assert.equal(CORE_FILES.wheel.sha256, '5ec011cb2162dfc05d478edbf6b4158d6174290091ce2b411ef397708b397dcc');
+  assert.equal(CORE_FILES.source.sha256, '135f68b56b24f6984426e9682d0ee0c52f8ef33eb0d9217a0025120771866916');
   const env = {
     SITE_MODE: 'live',
     ASSETS: { async fetch(request) {
@@ -763,7 +768,7 @@ test('Core developer downloads preserve both immutable builds and offer only the
   };
   const fetcher = (route, options) => worker.fetch(new Request('https://branespace.ai' + route, options), env);
   assert.equal(await publishedCoreRelease(fetcher), true);
-  for (const [prefix, files] of [[firstPath, firstFiles], [CORE_RELEASE_PATH, Object.values(CORE_FILES)]]) {
+  for (const [prefix, files] of [[firstPath, firstFiles], [hotfix1Path, hotfix1Files], [CORE_RELEASE_PATH, Object.values(CORE_FILES)]]) {
     const dir = path.join(root, 'public', prefix);
     assert.deepEqual(fs.readdirSync(dir).sort(), files.map(file => file.name).sort());
     for (const file of files) {
@@ -797,9 +802,11 @@ test('Core developer downloads preserve both immutable builds and offer only the
       assert.equal((await worker.fetch(page(prefix + name), env)).status, 404);
     }
   }
-  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.2/' + CORE_FILES.wheel.name)).status, 404);
-  const oldMetadata = (route, options) => fetcher(route.replace(CORE_RELEASE_PATH, firstPath), options);
-  assert.equal(await publishedCoreRelease(oldMetadata), false);
+  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.3/' + CORE_FILES.wheel.name)).status, 404);
+  for (const previous of [firstPath, hotfix1Path]) {
+    const oldMetadata = (route, options) => fetcher(route.replace(CORE_RELEASE_PATH, previous), options);
+    assert.equal(await publishedCoreRelease(oldMetadata), false);
+  }
   for (const unavailable of [404, 503]) {
     const missing = (route, options) => route.endsWith('.tar.gz') ? Promise.resolve(new Response(null, {status: unavailable})) : fetcher(route, options);
     assert.equal(await publishedCoreRelease(missing), false);

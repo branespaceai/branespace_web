@@ -1,9 +1,9 @@
 import { INSTALLATION } from '@branespace/brand';
 import type { DocPage } from './types';
 
-const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.1/';
+const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.2/';
 const coreHotfixWheel = coreHotfixRoot + 'branespace-0.1.0-py3-none-any.whl';
-const verifiedHotfixWheel = coreHotfixWheel + '#sha256=bcd4d375a2eb971743487607b37b2ba9bce1947e8ec3eaf8781ad182f44d7f0f';
+const verifiedHotfixWheel = coreHotfixWheel + '#sha256=5ec011cb2162dfc05d478edbf6b4158d6174290091ce2b411ef397708b397dcc';
 
 export const overview: DocPage = {
   slug: 'overview',
@@ -192,23 +192,33 @@ export const sourceInstallation: DocPage = {
     { type: 'heading', level: 3, text: 'Where does the Chocolatey package come from?' },
     { type: 'paragraph', text: 'The signed .nupkg on Get Started comes from Branespace. The local-source command below installs that downloaded package. To use the shorter “choco install branespace” command with the default Chocolatey Community source, that source must be enabled and the version must have passed Community moderation.' },
     { type: 'heading', level: 3, text: 'Windows Core CLI', id: 'windows-core-cli' },
-    { type: 'paragraph', text: 'For a new command-line workspace, install 64-bit CPython 3.14 and download the Core 0.1.0 hotfix 1 wheel into an empty folder. Open PowerShell there as your normal user. These commands create an isolated Python environment and a local SQLite workspace, then check its health.' },
+    { type: 'paragraph', text: 'For a new command-line workspace, install 64-bit CPython 3.14 and download the Core 0.1.0 hotfix 2 wheel into an empty folder. Open PowerShell there as your normal user. These commands create an isolated Python environment and a local SQLite workspace, then check its health.' },
     { type: 'links', items: [
-      { label: 'Download the Core 0.1.0 hotfix 1 wheel', href: coreHotfixWheel, description: 'Python package for the CLI.', external: true },
-      { label: 'Download the hotfix 1 source archive', href: coreHotfixRoot + 'branespace-0.1.0.tar.gz', description: 'Source distribution for the same build.', external: true },
+      { label: 'Download the Core 0.1.0 hotfix 2 wheel', href: coreHotfixWheel, description: 'Python package for the CLI.', external: true },
+      { label: 'Download the hotfix 2 source archive', href: coreHotfixRoot + 'branespace-0.1.0.tar.gz', description: 'Source distribution for the same build.', external: true },
     ] },
     { type: 'code', language: 'powershell', code: 'python -m venv .venv\n.\\.venv\\Scripts\\python.exe -m pip install --no-compile ".\\branespace-0.1.0-py3-none-any.whl[server]"\n.\\.venv\\Scripts\\python.exe -m branespace init --home .\\branespace-data\n.\\.venv\\Scripts\\python.exe -m branespace doctor --home .\\branespace-data' },
     { type: 'paragraph', text: 'To use the local Core API, start the server in the same PowerShell window. Leave it running and open http://127.0.0.1:8765/api/v1/status in your browser to see the workspace health checks.' },
     { type: 'code', language: 'powershell', code: '.\\.venv\\Scripts\\python.exe -m branespace serve --home .\\branespace-data --host 127.0.0.1 --port 8765' },
     { type: 'heading', level: 3, text: 'Upgrade an existing Core CLI workspace', id: 'upgrade-core-cli' },
-    { type: 'paragraph', text: 'Stop the running Core server, then open a terminal in your usual workspace folder. Both builds report Python package version 0.1.0. Use the existing environment with its server dependencies installed and explicitly reinstall the hotfix wheel. Replace the example environment and home paths with the ones you already use. On macOS or Linux, the environment’s interpreter is .venv/bin/python.' },
+    { type: 'paragraph', text: 'Stop the running Core server, then open a terminal in your usual workspace folder. The original release and its hotfixes all report Python package version 0.1.0. Use the existing environment with its server dependencies installed and explicitly reinstall the hotfix wheel. Replace the example environment and home paths with the ones you already use. On macOS or Linux, the environment’s interpreter is .venv/bin/python.' },
     { type: 'code', language: 'powershell', code: `.\\.venv\\Scripts\\python.exe -m pip install --no-compile --force-reinstall --no-deps "${verifiedHotfixWheel}"` },
     { type: 'paragraph', text: 'Replacing a standalone Python wheel with pip updates the program files. For an existing Personal SQLite workspace, keep Core stopped and run storage-maintain on that same home to finish the upgrade. Then run doctor and check that storage is ready and the kernel is healthy.' },
     { type: 'code', language: 'powershell', code: '.\\.venv\\Scripts\\python.exe -m branespace storage-maintain --home .\\branespace-data\n.\\.venv\\Scripts\\python.exe -m branespace doctor --home .\\branespace-data' },
     { type: 'paragraph', text: 'Restart Core with your usual serve command and the same home path.' },
     { type: 'heading', level: 2, text: 'First launch', id: 'first-launch' },
     { type: 'paragraph', text: 'In the desktop window, choose Set up Branespace. For a personal workspace, choose Personal in your browser and keep the default SQLite database. On later visits, open the desktop app and choose Open Branespace. To start it automatically when you sign in, choose Enable background startup in the desktop window.' },
-    { type: 'paragraph', text: 'If an update installed successfully but your existing Personal workspace won’t open, choose Review storage… in the desktop app. If offered, choose Review storage maintenance…, check the workspace, then choose Apply storage update. When storage is ready, choose Open Branespace. This reopens your existing database and history.' },
+    { type: 'heading', level: 3, text: 'Update a Personal desktop workspace', id: 'personal-desktop-updates' },
+    { type: 'paragraph', text: 'After you install a desktop package that includes Core 0.1.0 hotfix 2, finish Set up Branespace for a new Personal workspace or choose Open Branespace for an existing one. Once the workspace opens, the app remembers it for future updates. You can leave background startup off. A workspace you stopped stays stopped during updates.' },
+    {
+      type: 'table',
+      columns: ['How you installed Branespace', 'Updating an older Personal workspace'],
+      rows: [
+        ['Mac disk image, default workspace', 'If you previously paired your SQLite workspace at ~/.branespace, close the installed app window. Open Branespace on the hotfix 2 disk image and choose Update installed Branespace… to begin. If “Remember this workspace for updates?” appears, check the folder shown, choose Remember workspace, then confirm Update. Background startup stays off.'],
+        ['Homebrew or a Linux package', 'If the package has already updated and your closed workspace was never remembered, choose Review storage… in the desktop app. In the browser, choose Review storage maintenance…, check that it names your workspace, then choose Apply storage update. Choose Open Branespace once to reopen your history and remember the workspace for future updates.'],
+        ['Mac disk image, custom workspace folder', 'If the updater says your workspace has no update registration, select that workspace in the installed hotfix 1 app. Choose Enable background startup, then Stop Branespace… and confirm. Close the installed window. On the hotfix 2 disk image, choose Update installed Branespace… and confirm Update. In the updated app, choose Disable background startup… and confirm to turn startup at login back off.'],
+      ],
+    },
     { type: 'links', items: [{ label: 'Use a local SQL Server database', href: '/storage#sql-server-setup', description: 'Check the server version, snapshot isolation and login requirements before entering passwords.' }] },
     { type: 'heading', level: 3, text: 'Connect Anthropic and fetch models', id: 'anthropic-setup' },
     { type: 'paragraph', text: 'In the Inference step, choose Anthropic and enter a workspace-scoped Developer API key from the Claude Console. On a fresh connection, leave Base URL at its default and click Fetch models. Branespace supplies the API path. Select a model from the list, then choose a separate provider for embeddings in the next step.' },
@@ -484,8 +494,9 @@ export const coreStorage: DocPage = {
     { type: 'heading', level: 2, text: 'Maintenance belongs to the instance owner', id: 'maintenance' },
     {
       type: 'paragraph',
-      text: 'Settings → Managed Hosts → Database shows which database this Core uses. An installed desktop update prepares a registered Personal workspace automatically when it can stop safely. If your workspace needs attention after an update, choose Review storage… in the desktop app. For a standalone Core installed with pip, stop Core and its supervisor for that home, run storage-maintain, then restart Core and check the database.',
+      text: 'Settings → Managed Hosts → Database shows which database this Core uses. For a standalone Core installed with pip, stop Core and its supervisor for that home, run storage-maintain, then restart Core and check the database.',
     },
+    { type: 'links', items: [{ label: 'Update a Personal desktop workspace', href: '/source-installation#personal-desktop-updates', description: 'Find the steps for a Mac disk image, Homebrew or a Linux package.' }] },
     {
       type: 'paragraph',
       text: 'A team deployment is maintained only by its operator. The operator drains the service, and the database blocks other transactions and schema changes while maintenance runs. Runtime accounts and members’ apps can’t migrate the shared database, and neither can an administrator who is simply signed in. If a migration fails or is interrupted, its recovery steps stay visible. Reinstalling an older version doesn’t roll the schema back.',

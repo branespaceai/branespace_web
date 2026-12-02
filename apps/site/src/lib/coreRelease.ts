@@ -1,4 +1,4 @@
-/** Both builds use the Python distribution version 0.1.0. Their URLs identify the build. */
+/** The immutable URL identifies each build of the 0.1.0 Python distribution. */
 const originalFiles = {
   wheel: {
     name: 'branespace-0.1.0-py3-none-any.whl', size: 10507808,
@@ -12,16 +12,24 @@ const originalFiles = {
   },
 } as const;
 
-export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.1/';
-export const CORE_FILES = {
+const hotfix1Files = {
   wheel: { ...originalFiles.wheel, size: 10507786,
     sha256: 'bcd4d375a2eb971743487607b37b2ba9bce1947e8ec3eaf8781ad182f44d7f0f' },
   source: { ...originalFiles.source, size: 7803133,
     sha256: '668ffa15dfbba8f89a64a93c2f94035e5ac4cdb6820a2972c960897171b686b5' },
 } as const;
 
+export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.2/';
+export const CORE_FILES = {
+  wheel: { ...originalFiles.wheel, size: 10514174,
+    sha256: '5ec011cb2162dfc05d478edbf6b4158d6174290091ce2b411ef397708b397dcc' },
+  source: { ...originalFiles.source, size: 7808745,
+    sha256: '135f68b56b24f6984426e9682d0ee0c52f8ef33eb0d9217a0025120771866916' },
+} as const;
+
 const releases = [
   { path: '/releases/core/0.1.0/', files: originalFiles },
+  { path: '/releases/core/0.1.0-hotfix.1/', files: hotfix1Files },
   { path: CORE_RELEASE_PATH, files: CORE_FILES },
 ] as const;
 
