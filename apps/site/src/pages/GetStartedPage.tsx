@@ -222,7 +222,7 @@ export function GetStartedPage() {
             <Show when={platform() === 'linux'}><p>Open <strong>Applications → Branespace</strong>. On Ubuntu, you can press the Super key and search for Branespace. From a terminal, run <code>/opt/branespace/bin/branespace-desktop</code>.</p></Show>
             <Show when={platform() === 'windows'}>
               <p>On an Intel or AMD PC running Windows 11 23H2 (build 22631) or later, close administrator PowerShell after installation. From your normal desktop, open <code>C:\Program Files\Branespace\bin\Branespace.exe</code> in File Explorer.</p>
-              <p>For full setup with computer access, sign in with a standard Windows account outside the Administrators group. If you use an administrator account, choose <strong>Chat only</strong> when Personal setup offers it. You can chat with your model while computer access stays off.</p>
+              <p>With a standard Windows account outside the Administrators group, you can select <strong>Windows PowerShell</strong> in setup and review each proposed command before it runs. If you use an administrator account, choose <strong>Chat only</strong> when Personal setup offers it. Computer access stays off in Chat only.</p>
             </Show>
             <p>Choose <strong>Set up Branespace</strong> the first time. To return to the same workspace, choose <strong>Open Branespace</strong>.</p>
             <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#personal-desktop-updates`}>How desktop updates keep your Personal workspace <Icon name="arrow" /></a>
