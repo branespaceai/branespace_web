@@ -1,7 +1,7 @@
 /** Verify an independently accepted native-file receipt and the exact Site deployment being advanced. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { parseDownloadManifest } from '../../apps/site/src/worker/downloads.ts';
+import { parseDownloadManifest, validDesktopRevisions } from '../../apps/site/src/worker/downloads.ts';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const hash = /^[a-f0-9]{64}$/;
@@ -17,11 +17,17 @@ export function assertAptCurrent(validUntil) {
 export function siteSelection(approvedSha256, selectionText, receiptText) {
   assert.ok(hash.test(approvedSha256) && digest(selectionText) === approvedSha256, 'The protected approval differs from the selected release.');
   const selected = JSON.parse(selectionText), result = JSON.parse(receiptText);
-  assert.ok(selected && Object.keys(selected).sort().join() === 'baseSha256,installRelease,mapSha256,schemaVersion' &&
-    selected.schemaVersion === 1 && release.test(selected.installRelease) && hash.test(selected.baseSha256) &&
-    hash.test(selected.mapSha256), 'Invalid native release selection.');
-  assert.ok(result && Object.keys(result).sort().join() === 'aptValidUntil,baseSha256,bucket,deployed,downloadMapBinding,installRelease,mapSha256,schemaVersion,selectionSha256,verifiedObjects,verifiedPaths' &&
-    result.schemaVersion === 1 && result.bucket === 'branespace-app-releases' && result.deployed === false &&
+  const split = selected?.schemaVersion === 2;
+  const selectionKeys = split ? 'baseSha256,desktopRevisions,installRelease,mapSha256,schemaVersion' : 'baseSha256,installRelease,mapSha256,schemaVersion';
+  assert.ok(selected && Object.keys(selected).sort().join() === selectionKeys &&
+    (selected.schemaVersion === 1 || (split && validDesktopRevisions(selected.desktopRevisions))) &&
+    release.test(selected.installRelease) && hash.test(selected.baseSha256) && hash.test(selected.mapSha256), 'Invalid native release selection.');
+  const receiptKeys = ['aptValidUntil','baseSha256','bucket','deployed','downloadMapBinding','installRelease','mapSha256','schemaVersion','selectionSha256','verifiedObjects','verifiedPaths'];
+  if (split) receiptKeys.push('desktopRevisions');
+  assert.ok(result && Object.keys(result).sort().join() === receiptKeys.sort().join() &&
+    result.schemaVersion === selected.schemaVersion && (!split || (validDesktopRevisions(result.desktopRevisions) &&
+      ['macos','windows'].every(platform => result.desktopRevisions[platform] === selected.desktopRevisions[platform]))) &&
+    result.bucket === 'branespace-app-releases' && result.deployed === false &&
     result.selectionSha256 === approvedSha256 && result.baseSha256 === selected.baseSha256 &&
     result.mapSha256 === selected.mapSha256 && result.installRelease === selected.installRelease &&
     result.downloadMapBinding === 'sha256:' + selected.mapSha256 &&

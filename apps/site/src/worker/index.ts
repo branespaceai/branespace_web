@@ -1,7 +1,7 @@
 import comingSoon from './coming-soon.html';
 import { CORE_FILES, CORE_RELEASE_PATH } from '../lib/coreRelease';
 import { applicationDownload, isDownloadPath } from './downloads';
-import { homebrewAvailability, publicInstaller, type InstallerEnvironment } from './installers';
+import { chocolateyAvailability, homebrewAvailability, publicInstaller, type InstallerEnvironment } from './installers';
 
 export interface SiteEnvironment extends InstallerEnvironment {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -65,6 +65,7 @@ export default {
         'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff',
       } });
     }
+    if (url.pathname === '/install/chocolatey') return chocolateyAvailability(request, env);
     if (url.pathname === '/install/homebrew') return homebrewAvailability(request, env);
     // Downloads never pass through presentation gates or the HTML fallback.
     if (url.pathname === '/install.sh' || url.pathname === '/install.ps1') return publicInstaller(request, env);

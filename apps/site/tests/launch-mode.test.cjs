@@ -783,3 +783,66 @@ test('Core developer downloads preserve both original release artifacts and thei
   }
   assert.equal(await publishedCoreRelease(() => Promise.resolve(new Response(null, {headers: {'Content-Type': 'text/html'}}))), false);
 });
+
+test('Mac-first and Windows-first promotions select the exact independent aliases and keep older immutable routes', async () => {
+  const linux = [publicLinuxInstaller, '/downloads/linux/production/application-key.asc'];
+  const mac = revision => publicMacInstaller.replace('/1/install.sh', '/' + revision + '/install.sh');
+  const win = revision => publicWindowsPrefix.replace('/1/', '/' + revision + '/');
+  const owners = ['payload.json','payload.cat','application.zip','BranespaceInstaller.exe'];
+  for (const sequence of [[[1,1],[2,1],[2,2]], [[1,1],[1,2],[2,2]]]) {
+    const paths = new Set(linux);
+    for (const [macos,windows] of sequence) {
+      const macScript = mac(macos), macImage = macScript.replace('install.sh','Branespace.dmg');
+      paths.add(macScript); paths.add(macImage);
+      const direct = win(windows);
+      const recipe = direct + 'chocolatey/branespace.0.1.0.' + windows + '.nupkg';
+      for (const name of owners) { paths.add(direct + name); paths.add(direct + 'chocolatey/' + name); }
+      paths.add(direct + 'install.ps1'); paths.add(recipe);
+      const env = publicRelease([...paths]);
+      const files = JSON.parse(env.APPLICATION_DOWNLOADS);
+      const scripts = new Map();
+      for (const file of files.files.filter(file => file.path.endsWith('/install.ps1'))) {
+        const bytes = Buffer.from('checked immutable script at ' + file.path);
+        file.sha256 = createHash('sha256').update(bytes).digest('hex'); file.size = bytes.length;
+        scripts.set('sha256/' + file.sha256, { size:file.size, checksums:{ sha256:Uint8Array.from(Buffer.from(file.sha256,'hex')).buffer }, bytes });
+      }
+      const { head, get } = env.APPLICATION_RELEASES;
+      env.APPLICATION_RELEASES = { head:key=>scripts.get(key) ?? head(key), get:key=>{
+        const script=scripts.get(key); return script ? {...script,body:new Response(script.bytes).body} : get(key);
+      } };
+      env.APPLICATION_DOWNLOADS=JSON.stringify(files);
+      env.APPLICATION_INSTALL_RELEASE = downloads.installReleaseBinding('0.1.0/1', { macos, windows });
+      assert.equal((await probeRelease('macos',env)).macImage,macImage);
+      const powershell = await worker.fetch(page('/install.ps1'),env);
+      assert.equal(powershell.status,200); assert.equal(await powershell.text(),'checked immutable script at ' + direct + 'install.ps1');
+      const selected = await probeRelease('windows',env);
+      assert.equal(selected.direct,'available');
+      assert.equal(selected.chocolatey,'available');
+      assert.equal(selected.chocolateyPackage, recipe);
+      assert.equal((await worker.fetch(page('/install/chocolatey','HEAD'),env)).headers.get('Link'), '<' + recipe + '>; rel="download"');
+      assert.equal((await worker.fetch(page(publicMacInstaller,'HEAD'),env)).status,200);
+      assert.equal((await worker.fetch(page(publicWindowsPrefix+'install.ps1','HEAD'),env)).status,200);
+      assert.equal((await worker.fetch(page(publicWindowsPrefix+'chocolatey/branespace.0.1.0.1.nupkg','HEAD'),env)).status,200);
+      assert.ok((await (await worker.fetch(page('/install.sh'),env)).text()).includes(publicLinuxInstaller));
+    }
+  }
+});
+
+test('invalid or unbound Windows package selections cannot fall through to a different project download', async () => {
+  const binding = downloads.installReleaseBinding('0.1.0/1',{macos:1,windows:2});
+  const env = publicRelease([new URL(INSTALLATION.chocolateyPackage).pathname]);
+  env.APPLICATION_INSTALL_RELEASE = binding;
+  assert.equal((await probeRelease('windows',env)).chocolatey,'pending');
+  assert.equal((await worker.fetch(page('/install/chocolatey','GET'),env)).status,405);
+  for (const value of ['0.1.0/1;macos=2','0.1.0/1;macos=02;windows=1','0.1.0/1;windows=1;macos=2','0.1.0/1;macos=2;windows=1\n']) {
+    env.APPLICATION_INSTALL_RELEASE=value;
+    assert.equal((await worker.fetch(page('/install/chocolatey','HEAD'),env)).status,503);
+    assert.equal((await worker.fetch(page('/install.ps1','HEAD'),env)).status,503);
+  }
+  for(const path of ['/downloads/windows/production/0.1.0/x86_64/2/chocolatey/branespace.0.1.0.1.nupkg',
+    '//attacker.invalid/downloads/windows/production/0.1.0/x86_64/2/chocolatey/branespace.0.1.0.2.nupkg']) {
+    const offer=await installerAvailability('windows',async()=>new Response(null,{status:204,headers:{Link:'<'+path+'>; rel="download"'}}));
+    assert.equal(offer.chocolatey,'unavailable');
+    assert.equal(offer.chocolateyPackage,undefined);
+  }
+});

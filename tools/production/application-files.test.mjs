@@ -318,6 +318,31 @@ test('sealed Mac owners publish distinct images and share a verified production 
   assert.equal(outcome.verifiedPaths,4);
   assert.deepEqual(JSON.parse(prior.text).releases.map(entry=>[entry.installation_owner,entry.package_version]),
     [['direct',null],['homebrew','0.1.0,1']]);
+  await t.test('binds a newly qualified Mac revision 2 to its own sources at the original global revision', async () => {
+    const nextRows = [];
+    for (const row of selection) {
+      const imageUrl = row.imageUrl.replace('/arm64/1/','/arm64/2/');
+      const dist = json({...JSON.parse(await readFile(row.advisory.distribution,'utf8')),revision:2});
+      const pack = JSON.parse(await readFile(row.package,'utf8'));
+      pack.distribution_sha256=sha(dist); pack.release.bundle_build=2;
+      const next = {...row,imageUrl,package:await write(row.owner+'-r2-package',json(pack)),advisory:{...common,
+        index:join(directory,'r2-index'),distribution:await write(row.owner+'-r2-distribution',dist)}};
+      if (row.installer) next.installer = await write('r2-script',(await readFile(row.installer,'utf8'))
+        .replace(row.imageUrl,imageUrl).replace('BUNDLE_BUILD=1','BUNDLE_BUILD=2'));
+      nextRows.push(next);
+    }
+    const inputs = json({schemaVersion:1,platforms:nextRows,desktopRevisions:{macos:2,windows:1}});
+    const workspace=join(directory,'r2-payloads');
+    await previewQualifiedFiles({...sourceOptions,sources:await write('r2-sources',inputs),workspace,'preview-payloads':true});
+    const r2Map = await readFile(join(workspace,'APPLICATION_DOWNLOADS.json'),'utf8');
+    let index;
+    for (const row of nextRows) index = prepareIndex(record,lock,r2Map,{image:new URL(row.imageUrl).pathname,revision:'2',track:'stable','macos-owner':row.owner},
+      index?.text,undefined,await readFile(row.advisory.distribution,'utf8'));
+    await write('r2-index',index.text);
+    const plan = await nativeFilePlan(inputs,'0.1.0/1');
+    assert.deepEqual(plan.files.filter(item=>item.path.endsWith('.dmg')).map(item=>item.path),nextRows.map(row=>new URL(row.imageUrl).pathname));
+    await assert.rejects(nativeFilePlan(json({schemaVersion:1,platforms:nextRows,desktopRevisions:{macos:1,windows:2}}),'0.1.0/1'));
+  });
   for (const mismatch of [
     {package:selection[0].package}, {notarization:selection[0].notarization},
     {image:selection[0].image}, {imageUrl:selection[0].imageUrl},
@@ -415,6 +440,52 @@ test('production Windows direct and Chocolatey use their own sealed archives, re
   const selection=join(preview,'selection.json'), store=await s3(t);
   const outcome=await storeQualifiedFiles({...options,selection,'selection-sha256':sha(await readFile(selection)),workspace:join(root,'store')},store.client);
   assert.equal(outcome.verifiedPaths,11);
+  await t.test('verifies a newly qualified Windows offer with a previously published Mac revision before approving the two aliases', async () => {
+    const pair = { macos: 2, windows: 1 };
+    const macRoot = '/downloads/0.1.0/macos-27.0.1/arm64/2/';
+    const macIndex = '/downloads/updates/v1/stable/macos/arm64.json';
+    const image = Buffer.from('retained Mac revision 2 disk image');
+    const support = { architecture:'arm64',python:{implementation:'cpython',version:'3.14.5'},
+      operating_system:{name:'macos',versions:{minimum:'27.0.1',maximum_exclusive:'28.0'}},service:{manager:'launchd',scope:'user-login'},
+      browser:{name:'safari',versions:{minimum:'27.0',maximum_exclusive:'28.0'},
+        required_features:['eventsource','indexeddb','same-origin-fetch','webcrypto-ecdsa-p256']} };
+    const entry = { installation_owner:'direct',version,revision:2,package_version:null,compatibility_sha256:'sha256:'+sha('retained compatibility'),
+      support_profile:support,delivery:{path:macRoot+'Branespace.dmg',sha256:'sha256:'+sha(image),bytes:image.length} };
+    const advisory = {schema:'branespace.application_updates.v1',channel:'production',track:'stable',platform:'macos',architecture:'arm64',releases:[entry]};
+    async function retainedBase(name, index) {
+      const files=[];
+      for (const [path,bytes] of [[macRoot+'Branespace.dmg',image],[macRoot+'install.sh',Buffer.from('retained Mac revision 2 bootstrap')],
+        [macIndex,Buffer.from(json(index))]]) {
+        files.push({path,...fact(bytes)});store.data.set(sha(bytes),bytes);
+      }
+      return write(join(root,name),json({schemaVersion:1,files}));
+    }
+    const sources = await write(join(root,'split-sources'),json({schemaVersion:1,platforms:rows,desktopRevisions:pair}));
+    const base = await retainedBase('retained-mac-base',advisory);
+    const split = {...options,base,sources};
+    const preview = join(root,'split-preview');
+    await previewQualifiedFiles({...split,workspace:preview});
+    const selection = join(preview,'selection.json'), doc = await readFile(selection);
+    assert.deepEqual(JSON.parse(doc),{schemaVersion:2,installRelease:'0.1.0/1',desktopRevisions:pair,baseSha256:sha(await readFile(base)),
+      mapSha256:sha(await readFile(join(preview,'APPLICATION_DOWNLOADS.json')))});
+    const storeOptions = {...split,selection,'selection-sha256':sha(doc),workspace:join(root,'split-store')};
+    const receipt = await storeQualifiedFiles(storeOptions,store.client);
+    assert.deepEqual(receipt.desktopRevisions,pair); assert.equal(receipt.verifiedPaths,14);
+    assert.equal(receipt.mapSha256,JSON.parse(doc).mapSha256);
+    const requests = store.requested.length;
+    const substituted = await write(join(root,'swapped-selection'),json({...JSON.parse(doc),desktopRevisions:{macos:1,windows:2}}));
+    await assert.rejects(storeQualifiedFiles({...storeOptions,selection:substituted,'selection-sha256':sha(await readFile(substituted))},store.client),/qualification_desktop_selection_differs/);
+    await assert.rejects(previewQualifiedFiles({...split,base:options.base,workspace:join(root,'missing-index')}),/selected_desktop_advisory_missing/);
+    const wrongWin = await write(join(root,'newer-windows'),json({schemaVersion:1,platforms:rows,desktopRevisions:{macos:2,windows:2}}));
+    await assert.rejects(previewQualifiedFiles({...split,sources:wrongWin,workspace:join(root,'missing-windows')}));
+    assert.equal(store.requested.length,requests);
+    const badBase = await retainedBase('unbound-mac-base',{...advisory,releases:[]});
+    const badPreview = join(root,'bad-split-preview'), badStore = join(root,'bad-split-store');
+    await previewQualifiedFiles({...split,base:badBase,workspace:badPreview});
+    const badSelection=join(badPreview,'selection.json');
+    await assert.rejects(storeQualifiedFiles({...split,base:badBase,selection:badSelection,'selection-sha256':sha(await readFile(badSelection)),workspace:badStore},store.client),/production_upload_stopped/);
+    await assert.rejects(readFile(join(badStore,'result.json')), {code:'ENOENT'});
+  });
   const mapText=await readFile(join(root,'store','APPLICATION_DOWNLOADS.json'),'utf8');
   const map=parseDownloadManifest(mapText,'production'), prefix=windowsPrefix+'chocolatey/';
   const object = (key, body) => {

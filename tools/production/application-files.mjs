@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
-import { isUpdateIndexPath, MAX_UPDATE_BYTES, parseDownloadManifest, parseUpdateIndex } from '../../apps/site/src/worker/downloads.ts';
+import { chocolateyPackageVersion, isUpdateIndexPath, MAX_UPDATE_BYTES, parseDownloadManifest, parseUpdateIndex, validDesktopRevisions } from '../../apps/site/src/worker/downloads.ts';
 import { createProductionClient, inspectProductionReceipt, PRODUCTION_BUCKET, readPrivateControl,
   storeProductionObject } from '../../apps/site/scripts/stage-application-object.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
@@ -38,9 +38,10 @@ async function ownedDirectory(path) {
 function selectedRelease(raw, expected) {
   requireFact(hex(expected) && sha(raw) === expected, 'qualification_selection_digest_differs');
   const value = JSON.parse(raw);
-  requireFact(value && Object.keys(value).sort().join() === 'baseSha256,installRelease,mapSha256,schemaVersion' &&
-    value.schemaVersion === 1 && typeof value.installRelease === 'string' && stable.test(value.installRelease) &&
-    hex(value.baseSha256) && hex(value.mapSha256),
+  const shape = value?.schemaVersion === 2 ? 'baseSha256,desktopRevisions,installRelease,mapSha256,schemaVersion' : 'baseSha256,installRelease,mapSha256,schemaVersion';
+  requireFact(value && Object.keys(value).sort().join() === shape &&
+    (value.schemaVersion === 1 || (value.schemaVersion === 2 && validDesktopRevisions(value.desktopRevisions))) &&
+    typeof value.installRelease === 'string' && stable.test(value.installRelease) && hex(value.baseSha256) && hex(value.mapSha256),
     'qualification_selection_differs');
   return value;
 }
@@ -50,7 +51,10 @@ async function candidate(sources, base, installRelease, payloadsOnly = false) {
   const native = await nativeReleaseInputs(sources, installRelease, base, { payloadsOnly });
   const plan = JSON.stringify(native.plan);
   const prepared = productionPublicationPlan(plan, base);
-  return { plan, prepared, scopedOffers: native.scopedOffers, selection: { schemaVersion: 1, installRelease,
+  const selectedDesktop = native.desktopRevisions && !payloadsOnly
+    ? selectedDesktopOffers(parseDownloadManifest(prepared.candidateText, 'production'), installRelease, native.desktopRevisions) : new Map();
+  return { plan, prepared, selectedDesktop, scopedOffers: native.scopedOffers, selection: { schemaVersion: native.desktopRevisions ? 2 : 1, installRelease,
+    ...(native.desktopRevisions ? { desktopRevisions: native.desktopRevisions } : {}),
     baseSha256: prepared.baseSha256, mapSha256: prepared.candidateSha256 } };
 }
 
@@ -67,7 +71,31 @@ export async function previewQualifiedFiles(options) {
   return { paths: item.prepared.candidate.files.length, uploaded: false, deployed: false };
 }
 
-async function verifiedReadbacks(prepared, client, scopedOffers) {
+/** Bind each mutable installer alias to the exact direct and any advertised managed delivery. */
+function selectedDesktopOffers(map, installRelease, revisions) {
+  const offers = new Map();
+  const version = installRelease.split('/')[0];
+  const macIndex = '/downloads/updates/v1/stable/macos/arm64.json';
+  const winIndex = '/downloads/updates/v1/stable/windows/x86_64.json';
+  requireFact(map.has(macIndex) && map.has(winIndex), 'selected_desktop_advisory_missing');
+  const scripts = [...map.values()].filter(file => {
+    const bits = file.path.split('/');
+    return bits[2] === version && bits[3]?.startsWith('macos-') && bits[4] === 'arm64' &&
+      bits[5] === String(revisions.macos) && bits[6] === 'install.sh';
+  });
+  requireFact(scripts.length === 1 && scripts[0].size <= 65536, 'selected_macos_bootstrap_missing_or_ambiguous');
+  const macRoot = scripts[0].path.slice(0, -'install.sh'.length);
+  const winRoot = `/downloads/windows/production/${version}/x86_64/${revisions.windows}/`;
+  const directMac = macRoot + 'Branespace.dmg', directWin = winRoot + 'payload.json';
+  requireFact(map.has(directMac) && map.has(directWin), 'selected_desktop_direct_offer_missing');
+  const managedMac = macRoot + 'homebrew/Branespace.dmg';
+  const managedWin = winRoot + 'chocolatey/branespace.' + chocolateyPackageVersion(version, revisions.windows) + '.nupkg';
+  offers.set(macIndex, [{ owner: 'direct', path: directMac }, ...(map.has(managedMac) ? [{ owner: 'homebrew', path: managedMac }] : [])]);
+  offers.set(winIndex, [{ owner: 'direct', path: directWin }, ...(map.has(managedWin) ? [{ owner: 'chocolatey', path: managedWin }] : [])]);
+  return offers;
+}
+
+async function verifiedReadbacks(prepared, client, scopedOffers, selectedDesktop) {
   const map = parseDownloadManifest(prepared.candidateText, 'production');
   const digestRows = new Map();
   const aptExpiries = [];
@@ -100,7 +128,12 @@ async function verifiedReadbacks(prepared, client, scopedOffers) {
         const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
         for (const index of indexes) {
           parseUpdateIndex(raw, index.path, 'production', map);
-          for (const expected of scopedOffers.get(index.path) ?? []) requireFact(JSON.parse(raw).releases.some(entry =>
+          const releases = JSON.parse(raw).releases;
+          for (const offer of selectedDesktop.get(index.path) ?? []) {
+            requireFact(releases.some(entry => entry.installation_owner === offer.owner && entry.delivery.path === offer.path),
+              'selected_desktop_delivery_not_in_advisory');
+          }
+          for (const expected of scopedOffers.get(index.path) ?? []) requireFact(releases.some(entry =>
             entry.version === expected.version && entry.revision === expected.revision && entry.installation_owner === expected.owner &&
             entry.compatibility_sha256 === expected.compatibility && entry.delivery.path === expected.payload.path &&
             entry.delivery.sha256 === expected.payload.sha256 && entry.delivery.bytes === expected.payload.bytes),
@@ -118,7 +151,9 @@ export async function storeQualifiedFiles(options, suppliedClient) {
   const [rawSources, base, raw] = await Promise.all([options.sources, options.base, options.selection].map(readPrivateControl));
   const selection = selectedRelease(raw, options['selection-sha256']);
   requireFact(selection.baseSha256 === sha(base), 'qualification_base_differs');
-  const { plan, prepared, scopedOffers } = await candidate(rawSources, base, selection.installRelease);
+  const { plan, prepared, selectedDesktop, scopedOffers, selection: derived } = await candidate(rawSources, base, selection.installRelease);
+  requireFact(derived.schemaVersion === selection.schemaVersion && ['macos','windows'].every(
+    platform => derived.desktopRevisions?.[platform] === selection.desktopRevisions?.[platform]), 'qualification_desktop_selection_differs');
   requireFact(selection.mapSha256 === prepared.candidateSha256, 'qualification_map_differs');
   const map = parseDownloadManifest(prepared.candidateText, 'production');
   for (const path of scopedOffers.keys()) requireFact(map.has(path), 'required_scoped_advisory_missing');
@@ -145,9 +180,10 @@ export async function storeQualifiedFiles(options, suppliedClient) {
     await writeNew(mapFile, prepared.candidateText);
     await storeProductionObject({ file: mapFile, sha256: selection.mapSha256, size: Buffer.byteLength(prepared.candidateText),
       receipt: join(receipts, 'download-map.jsonl') }, client);
-    const aptValidUntil = await verifiedReadbacks(prepared, client, scopedOffers);
+    const aptValidUntil = await verifiedReadbacks(prepared, client, scopedOffers, selectedDesktop);
     await writeNew(join(workspace, 'APPLICATION_DOWNLOADS.json'), prepared.candidateText);
-    const result = { schemaVersion: 1, bucket: PRODUCTION_BUCKET, selectionSha256: sha(raw),
+    const result = { schemaVersion: selection.schemaVersion, bucket: PRODUCTION_BUCKET, selectionSha256: sha(raw),
+      ...(selection.desktopRevisions ? { desktopRevisions: selection.desktopRevisions } : {}),
       installRelease: selection.installRelease, mapSha256: selection.mapSha256, baseSha256: selection.baseSha256,
       downloadMapBinding: 'sha256:' + selection.mapSha256, aptValidUntil,
       verifiedPaths: map.size, verifiedObjects: new Set([selection.mapSha256, ...prepared.all.map(row => row.sha256)]).size, deployed: false };

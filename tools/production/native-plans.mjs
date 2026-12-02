@@ -11,7 +11,7 @@ import { productionPublicationPlan } from '../../apps/site/scripts/stage-applica
 import { readPrivateControl, sourceFacts, verifySource } from '../../apps/site/scripts/stage-application-object.mjs';
 import { verifyAptIndexes } from './apt-indexes.mjs';
 import { verifyDnf4Catalog } from './dnf4-catalog.mjs';
-import { isProductionLinuxDistribution, parseDownloadManifest, selectedLinuxInstaller } from '../../apps/site/src/worker/downloads.ts';
+import { isProductionLinuxDistribution, parseDownloadManifest, selectedLinuxInstaller, validDesktopRevisions } from '../../apps/site/src/worker/downloads.ts';
 
 function fields(row, expected) {
   if (!row || Object.keys(row).sort().join() !== expected) throw Error('unexpected_native_input_fields');
@@ -223,7 +223,14 @@ async function verifiedAdvisory({ inputs, report, revisions, mac, windows }, rev
 
 export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion":1,"files":[]}', { payloadsOnly = false } = {}) {
   const doc = JSON.parse(raw);
-  fields(doc, doc.linuxInstallers === undefined ? 'platforms,schemaVersion' : 'linuxInstallers,platforms,schemaVersion');
+  const keys = ['platforms', 'schemaVersion'];
+  const desktopRevisions = doc.desktopRevisions;
+  if (desktopRevisions !== undefined) {
+    if (!validDesktopRevisions(desktopRevisions)) throw Error('invalid_desktop_installer_revisions');
+    keys.push('desktopRevisions');
+  }
+  if (doc.linuxInstallers !== undefined) keys.push('linuxInstallers');
+  fields(doc, keys.sort().join());
   if (doc.schemaVersion !== 1 || !Array.isArray(doc.platforms) || !doc.platforms.length || doc.platforms.length > 16) {
     throw Error('bounded_native_inputs_required');
   }
@@ -238,8 +245,9 @@ export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion"
   const advisories = [];
   const scopedOffers = new Map();
   for (const row of doc.platforms) {
-    const plan = await platformPlan(row, version, revision, linuxInstallers, active, payloadsOnly);
-    if (plan.advisory) advisories.push(plan.advisory);
+    const selectedRevision = desktopRevisions && ['macos','windows'].includes(row.platform) ? String(desktopRevisions[row.platform]) : revision;
+    const plan = await platformPlan(row, version, selectedRevision, linuxInstallers, active, payloadsOnly);
+    if (plan.advisory) advisories.push({ input: plan.advisory, selectedRevision });
     if (plan.scopedOffer) {
       const offers = scopedOffers.get(plan.scopedOffer.path) ?? [];
       const prior = offers.find(item => item.owner === plan.scopedOffer.owner);
@@ -278,7 +286,7 @@ export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion"
     const nativeMap = productionPublicationPlan(JSON.stringify(plan), base).candidateText;
     const current = parseDownloadManifest(base, 'production');
     const groups = new Map();
-    for (const advisory of advisories) await verifiedAdvisory(advisory, revision, nativeMap, current, groups);
+    for (const { input, selectedRevision } of advisories) await verifiedAdvisory(input, selectedRevision, nativeMap, current, groups);
     for (const { file, index, offer } of groups.values()) {
       if (offer.text !== index) throw Error('advisory_differs_from_protected_native_inputs');
       if (files.has(offer.path)) throw Error('duplicate_native_advisory_coordinate');
@@ -286,7 +294,7 @@ export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion"
     }
     plan.files = [...files.values()];
   }
-  return { plan, scopedOffers };
+  return { plan, scopedOffers, desktopRevisions };
 }
 
 export async function nativeFilePlan(raw, release, base) {

@@ -91,3 +91,49 @@ for (const mode of ['success','source-tag-drift','concurrent-map','catalog-expir
     assert.ok(attempted<=1);
   });
 }
+
+test('independent revisions require one original protected selection and a matching full store receipt', () => {
+  const revisions={macos:2,windows:1};
+  const source={...selected,schemaVersion:2,desktopRevisions:revisions};
+  const document=JSON.stringify(source)+'\n', approved=sha(document);
+  const completed={...storeReceipt,schemaVersion:2,selectionSha256:approved,desktopRevisions:revisions};
+  assert.deepEqual(siteSelection(approved,document,JSON.stringify(completed)),source);
+  for(const changed of [{macos:1,windows:2},undefined,{macos:2},{macos:0,windows:1},{macos:2,windows:'1'},
+    {macos:2,windows:1,linux:3},{macos:2,windows:10000}]) {
+    assert.throws(()=>siteSelection(approved,document,JSON.stringify({...completed,desktopRevisions:changed})));
+    const wrong=JSON.stringify({...source,desktopRevisions:changed});
+    if (JSON.stringify(changed) !== JSON.stringify({macos:1,windows:2})) {
+      assert.throws(()=>siteSelection(sha(wrong),wrong,JSON.stringify({...completed,desktopRevisions:changed,selectionSha256:sha(wrong)})));
+    }
+  }
+  assert.throws(()=>siteSelection(approved,document,JSON.stringify({...completed,schemaVersion:1})));
+  assert.throws(()=>siteSelection(sha(text),text,JSON.stringify({...storeReceipt,desktopRevisions:revisions})));
+});
+
+test('activation binds both selected revisions, carries them through a legacy Linux update, and refuses candidate drift', async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'native-desktop-activation-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const config=join(dir,'site.json');await writeFile(config,JSON.stringify(await productionConfig('site',{CLOUDFLARE_ACCOUNT_ID:account})));
+  const binding='0.1.0/1;macos=2;windows=1';
+  const storedSource={...selected,schemaVersion:2,desktopRevisions:{macos:2,windows:1}};
+  for (const [name,source,prior,actual,success] of [
+    ['mac',storedSource,'0.1.0/1',binding,true],
+    ['linux',selected,binding,binding,true],
+    ['change',storedSource,'0.1.0/1','0.1.0/1;macos=1;windows=2',false],
+    ['legacy-base',{...selected,installRelease:'0.1.0/2'},binding,'0.1.0/2',false],
+  ]) {
+    const selectedText=JSON.stringify(source)+'\n',selectionSha=sha(selectedText), receipt=join(dir,name);
+    const store={...storeReceipt,...source,selectionSha256:selectionSha};let active=false,issued=false,uploaded=false;
+    const workerWith=text=>({...candidate,resources:{bindings:candidate.resources.bindings.map(row=>row.name==='APPLICATION_INSTALL_RELEASE'?{...row,text}:row)}});
+    const result=activateSiteDownloads({config,receipt,selectionText:selectedText,storeReceiptText:JSON.stringify(store),approved:selectionSha,revision,token:'fixture'}, {
+      readActive:async()=>active?{deployment:nextDeployment,versionId,mapSha256:source.mapSha256,version:workerWith(actual)}:
+        {deployment:oldDeployment,versionId:old,mapSha256:source.baseSha256,version:workerWith(prior)},
+      readVersion:async()=>workerWith(actual),
+      run:async(args,output)=>{ if(args[1]==='upload'){
+        uploaded=true; assert.ok(args.includes('APPLICATION_INSTALL_RELEASE:'+binding));await writeFile(output,JSON.stringify({type:'version-upload',version:1,worker_name:'branespace-site',version_id:versionId})+'\n');
+      }else{issued=true;active=true;} },
+    });
+    if(success)assert.equal((await result).state,'active_version_verified');else await assert.rejects(result);
+    assert.equal(issued,success);
+    if(name==='legacy-base') assert.equal(uploaded,false);
+  }
+});

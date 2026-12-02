@@ -10,7 +10,7 @@ const LINUX_DISTRIBUTIONS = [
 ] as const;
 type LinuxPackage = { label: string; manager: string; architectures: string[] };
 type InstallerAvailability = {
-  direct: Availability; architectures: string[]; chocolatey?: Availability; macImage?: string;
+  direct: Availability; architectures: string[]; chocolatey?: Availability; chocolateyPackage?: string; macImage?: string;
   linuxPackages?: LinuxPackage[];
 };
 
@@ -29,16 +29,18 @@ function checkedObject(reply: Response | undefined): boolean {
   return reply?.status === 200 && /^"sha256:[a-f0-9]{64}"$/.test(reply.headers.get('ETag') ?? '');
 }
 
-async function chocolateyAvailability(fetcher: typeof fetch): Promise<Availability> {
-  const path = new URL(INSTALLATION.chocolateyPackage).pathname;
-  const recipe = await head(path, fetcher);
-  if (recipe?.status === 404) return 'pending';
-  if (!checkedObject(recipe) || recipe?.headers.get('Content-Type') !== 'application/zip') return 'unavailable';
-  // The signed recipe fetches these adjacent files when a new user runs it.
-  const folder = path.slice(0, path.lastIndexOf('/') + 1);
-  const files = ['payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe'];
-  const companions = await Promise.all(files.map(name => head(folder + name, fetcher)));
-  return companions.every(checkedObject) ? 'available' : 'unavailable';
+async function chocolateyAvailability(fetcher: typeof fetch): Promise<Pick<InstallerAvailability, 'chocolatey' | 'chocolateyPackage'>> {
+  const reply = await head('/install/chocolatey', fetcher);
+  if (reply?.status === 404) return { chocolatey: 'pending' };
+  const link = /^<([^<>]+)>; rel="download"$/.exec(reply?.headers.get('Link') ?? '');
+  const path = link?.[1];
+  const revision = path?.split('/')[6];
+  if (reply?.status === 204 && revision && /^[1-9]\d{0,3}$/.test(revision) &&
+      path === '/downloads/windows/production/' + INSTALLATION.version + '/x86_64/' + revision +
+        '/chocolatey/branespace.' + INSTALLATION.version + '.' + revision + '.nupkg') {
+    return { chocolatey: 'available', chocolateyPackage: path };
+  }
+  return { chocolatey: 'unavailable' };
 }
 
 // The Worker verifies the advisory and its referenced native files before returning it.
@@ -103,7 +105,7 @@ export async function installerAvailability(platform: Platform, fetcher: typeof 
     const packages = await linuxPackages(direct.architectures, INSTALLATION.revision, fetcher);
     return { ...direct, linuxPackages: packages };
   }
-  return { ...direct, chocolatey };
+  return { ...direct, ...chocolatey };
 }
 
 export async function publishedMacImage(): Promise<string | undefined> {
