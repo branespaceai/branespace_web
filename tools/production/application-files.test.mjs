@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import test from 'node:test';
 import { S3Client } from '@aws-sdk/client-s3';
 import { inspectProductionReceipt, PRODUCTION_BUCKET } from '../../apps/site/scripts/stage-application-object.mjs';
@@ -971,4 +971,62 @@ test('CentOS native selection rejects a missing companion, mixed architectures a
   assert.throws(()=>plan({...report,dnf_plugin_sha256:sha('legacy plugin')}));
   const swapped = {...report,transaction_helper:{...helper,signed_package_sha256:app.sha256,signed_bytes:app.size}};
   await assert.rejects(verifyDnf4Catalog(swapped,plan(swapped)), /DNF 4 primary catalog/);
+});
+
+test('a DNF update retains the signed predecessor catalog, both older RPMs and the exact helper EVR', async t => {
+  const f = await fixture(t, {includeAdvisories: false});
+  const source = f.platforms.find(row => row.repository?.endsWith('centos/10/arm64/repository'));
+  const r1 = JSON.parse(await readFile(source.repository, 'utf8'));
+  const plan = report => linuxPlan(report, source.public, 'production');
+  const files = plan(r1).files, active = new Map(files.map(file => [file.path, file]));
+  const prefix = 'production/dnf/centos/10/arm64/';
+  const oldPrimary = files.find(file => file.path.endsWith('-primary.xml.gz'));
+  const oldCatalog = files.find(file => file.path.endsWith('/repomd.xml'));
+  const repomd = await readFile(oldCatalog.file, 'utf8');
+  const oldRows = gunzipSync(await readFile(oldPrimary.file)).toString().match(/<package type="rpm">[\s\S]*?<\/package>/g);
+  assert.equal(oldRows.length, 2);
+  const oldApp = linuxApplicationPackage(r1, files);
+  const r2 = structuredClone(r1);
+  Object.assign(r2.package_coordinates, { revision:2, deb_version:'0.1.0-2', rpm_release:'2' });
+  Object.assign(r2, { dnf_predecessor:{revision:1, repomd}, signed_application_sha256:sha('new enterprise application') });
+  const helper = 'new enterprise helper';
+  Object.assign(r2.transaction_helper, {release:'2',signed_package_sha256:sha(helper),signed_bytes:Buffer.byteLength(helper)});
+  async function add(path, body, role) {
+    await writeFile(join(source.public, path),body);
+    r2.objects = r2.objects.filter(o=>o.path!==path);
+    r2.objects.push({path,role,sha256:sha(body),size:Buffer.byteLength(body)});
+  }
+  await add(prefix+'packages/'+r2.signed_application_sha256+'.rpm','new enterprise application','immutable');
+  await add(prefix+'packages/'+sha(helper)+'.rpm',helper,'immutable');
+  const currentRows = oldRows.map(node => {
+    const isApp=node.includes('<name>branespace</name>');
+    return node.replaceAll('rel="1"','rel="2"')
+      .replaceAll(isApp ? oldApp.sha256 : r1.transaction_helper.signed_package_sha256, isApp ? r2.signed_application_sha256 : sha(helper))
+      .replace(/<size package="\d+"/, '<size package="'+(isApp ? Buffer.byteLength('new enterprise application') : Buffer.byteLength(helper))+'"');
+  });
+  const oldXml=gunzipSync(await readFile(oldPrimary.file)).toString();
+  async function primary(rows) {
+    const xml=oldXml.replace('packages="2"', 'packages="'+rows.length+'"').replace(oldRows.join(''),rows.join(''));
+    const bytes=gzipSync(xml);
+    const path='repodata/'+sha(bytes)+'-primary.xml.gz';
+    r2.objects=r2.objects.filter(o => !o.path.endsWith('-primary.xml.gz') || o.sha256===oldPrimary.sha256);
+    await add(prefix+path, bytes, 'immutable');
+    const before=repomd.replaceAll(oldPrimary.sha256,sha(bytes)).replace(sha(oldXml),sha(xml))
+      .replace('<size>'+oldPrimary.size+'</size>', '<size>'+bytes.length+'</size>')
+      .replace('<open-size>'+Buffer.byteLength(oldXml)+'</open-size>', '<open-size>'+Buffer.byteLength(xml)+'</open-size>');
+    await add(prefix+'repodata/repomd.xml',before,'catalog');
+  }
+  await primary([...currentRows,...oldRows]);
+  await verifyDnf4Catalog(r2,plan(r2),active);
+  const changedBase=new Map(active);
+  changedBase.set(oldCatalog.path,{...oldCatalog,sha256:sha('unrelated previous catalog')});
+  await assert.rejects(verifyDnf4Catalog(r2,plan(r2),changedBase),/differs from the active signed catalog/);
+  const missing=structuredClone(r2);
+  missing.objects=missing.objects.filter(row => row.sha256!==oldApp.sha256);
+  assert.throws(()=>plan(missing));
+  const substituted=structuredClone(r2);
+  substituted.dnf_predecessor.revision=2;
+  assert.throws(()=>plan(substituted));
+  await primary([...currentRows,...oldRows].map((row, i) => i===1 ? row.replace(/flags="EQ" epoch="0" ver="0.1.0" rel="2"/,'flags="EQ" epoch="0" ver="0.1.0" rel="1"') : row));
+  await assert.rejects(verifyDnf4Catalog(r2,plan(r2),active), /DNF 4 primary catalog/);
 });

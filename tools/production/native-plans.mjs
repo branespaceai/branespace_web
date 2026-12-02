@@ -108,7 +108,7 @@ async function platformPlan(row, version, revision, linuxInstallers, active, pay
         report.package_coordinates?.revision !== nativeRevision) throw Error('linux_signer_or_release_differs');
     const selected = linuxPlan(report, source(row.public), 'production');
     if (report.package_format === 'deb') await verifyAptIndexes(report, selected, active);
-    if (report.dnf_distribution) await verifyDnf4Catalog(report, selected);
+    if (report.dnf_distribution) await verifyDnf4Catalog(report, selected, active);
     const prefix = '/downloads/linux/production/install/' + version + '/' + report.architecture + '/';
     if (active.has(prefix + 'current/install.sh')) {
       const current = selectedLinuxInstaller(active, prefix);

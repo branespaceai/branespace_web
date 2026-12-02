@@ -52,7 +52,8 @@ function selectedPackage(report) {
 export function linuxApplicationPackage(report, files) {
   const candidates = files.filter(file => file.path.endsWith('.' + report.package_format) &&
     (report.package_format === 'deb' ? file.sha256 === report.input_package_sha256 :
-      file.sha256 !== report.transaction_helper?.signed_package_sha256));
+      report.dnf_predecessor ? file.sha256 === report.signed_application_sha256 :
+        file.sha256 !== report.transaction_helper?.signed_package_sha256));
   if (candidates.length !== 1) throw fail('ambiguous_native_application_package');
   return candidates[0];
 }
@@ -103,6 +104,13 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
   const names = new Set(report.objects.map(object => object.path));
   const catalogs = manager === 'apt' ? ['dists/' + channel + '/InRelease'] : ['repodata/repomd.xml', 'repodata/repomd.xml.asc'];
   const packages = report.objects.filter(object => object.path.startsWith(prefix + (manager === 'apt' ? 'pool/' : 'packages/')));
+  const previousDnf = report.dnf_predecessor;
+  if (previousDnf !== undefined && (!enterprise || !previousDnf || Object.keys(previousDnf).sort().join() !== 'repomd,revision' ||
+      !Number.isInteger(previousDnf.revision) || previousDnf.revision < 1 || previousDnf.revision >= report.package_coordinates.revision ||
+      typeof previousDnf.repomd !== 'string' || Buffer.byteLength(previousDnf.repomd) > 65536 ||
+      !hex(report.signed_application_sha256) || report.signed_application_sha256 === report.transaction_helper?.signed_package_sha256 ||
+      !packages.some(file => file.sha256 === report.signed_application_sha256))) throw fail('invalid_dnf_predecessor');
+  if (previousDnf === undefined && report.signed_application_sha256 !== undefined) throw fail('unexpected_dnf_signed_application');
   const prior = report.apt_predecessor;
   if (prior !== undefined && (!scoped || !prior || Object.keys(prior).sort().join() !== 'sha256,size,version' ||
       !hex(prior.sha256) || prior.sha256 === report.input_package_sha256 ||
@@ -112,7 +120,7 @@ export function linuxPlan(report, publicRoot, channel = 'staging') {
     throw fail('invalid_apt_predecessor');
   }
   if (!names.has(channel + '/application-key.asc') || catalogs.some(path => !names.has(prefix + path)) ||
-      (prior ? packages.length < 2 : packages.length !== (enterprise ? 2 : 1)) ||
+      (prior ? packages.length < 2 : previousDnf ? packages.length < 4 || packages.length % 2 !== 0 : packages.length !== (enterprise ? 2 : 1)) ||
       (manager === 'apt' && !packages.some(file => file.sha256 === report.input_package_sha256))) {
     throw fail('incomplete_linux_preparation_inventory');
   }
