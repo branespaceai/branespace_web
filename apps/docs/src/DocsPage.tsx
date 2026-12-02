@@ -9,8 +9,8 @@ import { DocsSidebar } from './components/DocsNav';
 import { Icon } from './components/Icon';
 import { OnThisPageInline, OnThisPageRail } from './components/OnThisPage';
 import { SkipLink } from './components/SkipLink';
-import { AVAILABILITY, DOC_GROUPS, findDoc } from './content/docs';
-import type { Availability, DocPage } from './content/docs';
+import { AVAILABILITY, DOC_GROUPS, DOC_PAGES, findDoc } from './content/docs';
+import type { DocPage } from './content/docs';
 import { pageHeadings } from './lib/headings';
 import { usePageMeta } from './lib/meta';
 import { useMainContentRouteFocus } from './lib/focus';
@@ -92,7 +92,7 @@ function DocArticle(props: { doc: DocPage }) {
 }
 
 function DocsIndex() {
-  const availabilityOrder: readonly Availability[] = ['source', 'prototype', 'planned'];
+  const availabilityLabels = [...new Set(DOC_PAGES.map((page) => page.availability))];
 
   return (
     <article class="docs-index">
@@ -107,20 +107,21 @@ function DocsIndex() {
         </div>
       </section>
 
-      <section class="availability-legend" aria-labelledby="availability-heading">
-        <div class="availability-legend-intro">
-          <p class="eyebrow">Read the labels</p>
-          <h2 id="availability-heading">What’s here today, and what’s coming.</h2>
-        </div>
-        <div class="legend-items">
-          <For each={availabilityOrder}>{(availability) => (
-            <div class={`legend-item legend-item-${availability}`}>
-              <AvailabilityBadge availability={availability} />
-              <p>{AVAILABILITY[availability].description}</p>
-            </div>
-          )}</For>
-        </div>
-      </section>
+      <Show when={availabilityLabels.length > 1}>
+        <section class="availability-legend" aria-labelledby="availability-heading">
+          <div class="availability-legend-intro">
+            <h2 id="availability-heading">Page availability</h2>
+          </div>
+          <div class="legend-items">
+            <For each={availabilityLabels}>{(availability) => (
+              <div class={`legend-item legend-item-${availability}`}>
+                <AvailabilityBadge availability={availability} />
+                <p>{AVAILABILITY[availability].description}</p>
+              </div>
+            )}</For>
+          </div>
+        </section>
+      </Show>
 
       <div class="docs-index-groups">
         <For each={DOC_GROUPS}>{(group, index) => (

@@ -173,14 +173,14 @@ async function serveArtifact(
         );
   }
 
-  // Phase-1 prototype fallback: deterministic fixture packages are shipped as static assets.
+  // Bundled packages are also available as static assets.
   const fallbackUrl = new URL(`/packages/${sha256}.bspkg`, request.url);
   const fallback = await env.ASSETS.fetch(new Request(fallbackUrl, { method: 'GET' }));
   if (!fallback.ok) {
     return apiError(
       404,
       'artifact_storage_miss',
-      'The release exists, but its package is not present in R2 or the prototype fixture assets.',
+      'The registry could not find the package for this release.',
     );
   }
   const fallbackLength = fallback.headers.get('content-length');
@@ -188,7 +188,7 @@ async function serveArtifact(
     return apiError(
       502,
       'artifact_integrity_failure',
-      'The fixture package failed its public integrity check.',
+      'The stored package failed its public integrity check.',
     );
   }
   const bytes = fallback.body
@@ -199,7 +199,7 @@ async function serveArtifact(
     : apiError(
         502,
         'artifact_integrity_failure',
-        'The fixture package failed its public integrity check.',
+        'The stored package failed its public integrity check.',
       );
 }
 
@@ -264,10 +264,10 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
       return apiError(
         501,
         'publisher_api_not_implemented',
-        'The authenticated publisher workflow belongs to Phase 2 and is intentionally not enabled in this Phase 0/1 prototype.',
+        'Use the contributor portal at /publish to submit a plugin.',
       );
     }
-    return apiError(405, 'method_not_allowed', 'This prototype endpoint is read-only.');
+    return apiError(405, 'method_not_allowed', 'This endpoint is read-only.');
   }
 
   if (url.pathname === '/.well-known/branespace-registry.json') {
