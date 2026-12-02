@@ -198,14 +198,21 @@ export function GetStartedPage() {
               <h3>Core CLI for developers</h3>
               <p>Use 64-bit Python 3.14 to create a local SQLite workspace and check its health from the command line. The graphical workspace is part of the desktop app.</p>
               <div class="bs-start-core__links">
-                <a class="button button-primary" href={CORE_RELEASE_PATH + CORE_FILES.wheel.name} download={CORE_FILES.wheel.name}><Icon name="download" />Download Core 0.1.0 for Python</a>
+                <a class="button button-primary" href={CORE_RELEASE_PATH + CORE_FILES.wheel.name} download={CORE_FILES.wheel.name}><Icon name="download" />Download Core 0.1.0 hotfix 1 for Python</a>
                 <a class="bs-start-link" href={CORE_RELEASE_PATH + CORE_FILES.source.name} download={CORE_FILES.source.name}>Source archive</a>
               </div>
-              <p>In PowerShell, open the folder containing the wheel and run these commands as your ordinary user.</p>
+              <p>For a new installation, download the wheel into an empty folder and open PowerShell there as your ordinary user.</p>
               <Command prompt="PS>" command={String.raw`python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --no-compile ".\branespace-0.1.0-py3-none-any.whl[server]"
 .\.venv\Scripts\python.exe -m branespace --version`} />
               <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#windows-core-cli`}>Initialize and run local Core <Icon name="arrow" /></a>
+              <details>
+                <summary>Upgrade an existing Core CLI workspace</summary>
+                <p>Stop Core and use the Python environment that already runs your workspace. Both wheels report version 0.1.0, so reinstall the hotfix explicitly.</p>
+                <Command prompt="PS>" command={String.raw`.\.venv\Scripts\python.exe -m pip install --no-compile --force-reinstall --no-deps "${SITE.origin}${CORE_RELEASE_PATH}${CORE_FILES.wheel.name}#sha256=${CORE_FILES.wheel.sha256}"`} />
+                <p>For an existing Personal SQLite workspace, run <code>storage-maintain</code> on the same home while Core is stopped. The guide includes the command.</p>
+                <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#upgrade-core-cli`}>Reopen your existing Core home <Icon name="arrow" /></a>
+              </details>
             </div>
           </Show>
           <div class="bs-start-launch">

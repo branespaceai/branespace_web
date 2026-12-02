@@ -739,14 +739,23 @@ test('a presentation fallback, network failure or invalid release metadata never
   }
 });
 
-test('Core developer downloads preserve both original release artifacts and their exact hashes', async () => {
+test('Core developer downloads preserve both immutable builds and offer only the verified hotfix', async () => {
   const { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } = load('src/lib/coreRelease.ts', { AbortSignal });
-  const dir = path.join(root, 'public', CORE_RELEASE_PATH);
-  assert.deepEqual(fs.readdirSync(dir).sort(), Object.values(CORE_FILES).map(file => file.name).sort());
+  const firstPath = '/releases/core/0.1.0/';
+  const firstFiles = [
+    { name: 'branespace-0.1.0-py3-none-any.whl', size: 10507808, type: 'application/octet-stream',
+      sha256: '26ebd6c50d338d98faf07c2a30a76af95d15a0a17354de53c43e604573b57196' },
+    { name: 'branespace-0.1.0.tar.gz', size: 7803266, type: 'application/gzip',
+      sha256: 'a446342158f4325ed675da501537af3a873e86672999477e62a1bdc0c25677a8' },
+  ];
+  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.1/');
+  assert.notEqual(CORE_FILES.wheel.sha256, firstFiles[0].sha256);
+  assert.notEqual(CORE_FILES.source.sha256, firstFiles[1].sha256);
   const env = {
     SITE_MODE: 'live',
     ASSETS: { async fetch(request) {
-      const file = path.join(dir, path.basename(new URL(request.url).pathname));
+      const file = path.join(root, 'public', new URL(request.url).pathname);
+      if (!fs.existsSync(file)) return new Response(null, { status: 404 });
       return new Response(request.method === 'HEAD' ? null : fs.readFileSync(file), {
         headers: { 'Content-Length': String(fs.statSync(file).size) },
       });
@@ -754,29 +763,43 @@ test('Core developer downloads preserve both original release artifacts and thei
   };
   const fetcher = (route, options) => worker.fetch(new Request('https://branespace.ai' + route, options), env);
   assert.equal(await publishedCoreRelease(fetcher), true);
-  for (const file of Object.values(CORE_FILES)) {
-    const route = CORE_RELEASE_PATH + file.name, reply = await fetcher(route);
-    const original = fs.readFileSync(path.join(dir, file.name));
-    assert.equal(reply.status, 200);
-    assert.equal(createHash('sha256').update(original).digest('hex'), file.sha256);
-    assert.equal(original.length, file.size);
-    assert.deepEqual(Buffer.from(await reply.arrayBuffer()), original);
-    assert.equal(reply.headers.get('Content-Disposition'), 'attachment; filename="' + file.name + '"');
-    for (const mode of ['coming-soon', undefined]) {
-      assert.equal((await worker.fetch(page(route), { ...env, SITE_MODE: mode })).status, 404);
+  for (const [prefix, files] of [[firstPath, firstFiles], [CORE_RELEASE_PATH, Object.values(CORE_FILES)]]) {
+    const dir = path.join(root, 'public', prefix);
+    assert.deepEqual(fs.readdirSync(dir).sort(), files.map(file => file.name).sort());
+    for (const file of files) {
+      const route = prefix + file.name, reply = await fetcher(route);
+      const original = fs.readFileSync(path.join(dir, file.name));
+      assert.equal(reply.status, 200);
+      assert.equal(createHash('sha256').update(original).digest('hex'), file.sha256);
+      assert.equal(original.length, file.size);
+      assert.deepEqual(Buffer.from(await reply.arrayBuffer()), original);
+      const head = await fetcher(route, { method: 'HEAD' });
+      assert.equal(head.status, 200);
+      assert.equal(await head.text(), '');
+      for (const response of [reply, head]) {
+        assert.equal(response.headers.get('Content-Disposition'), 'attachment; filename="' + file.name + '"');
+        assert.equal(response.headers.get('Content-Type'), file.type);
+        assert.equal(response.headers.get('Content-Length'), String(file.size));
+        assert.equal(response.headers.get('ETag'), '"sha256:' + file.sha256 + '"');
+        assert.equal(response.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+        assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+      }
+      for (const mode of ['coming-soon', undefined]) {
+        assert.equal((await worker.fetch(page(route), { ...env, SITE_MODE: mode })).status, 404);
+      }
+      assert.equal((await fetcher(route, { method: 'POST' })).status, 405);
+      const changed = Buffer.from(original);
+      changed[0] ^= 1;
+      const substitute = { SITE_MODE: 'live', ASSETS: { fetch: () => new Response(changed) } };
+      assert.equal((await worker.fetch(page(route), substitute)).status, 503);
     }
-    const head = await fetcher(route, { method: 'HEAD' });
-    assert.equal(await head.text(), '');
-    assert.equal(head.headers.get('ETag'), '"sha256:' + file.sha256 + '"');
-    assert.equal((await fetcher(route, { method: 'POST' })).status, 405);
-    const changed = Buffer.from(original);
-    changed[0] ^= 1;
-    const substitute = { SITE_MODE: 'live', ASSETS: { fetch: () => new Response(changed) } };
-    assert.equal((await worker.fetch(page(route), substitute)).status, 503);
+    for (const name of ['', 'private.zip', 'branespace-0.1.1-py3-none-any.whl']) {
+      assert.equal((await worker.fetch(page(prefix + name), env)).status, 404);
+    }
   }
-  for (const name of ['', 'private.zip', 'branespace-0.1.1-py3-none-any.whl']) {
-    assert.equal((await worker.fetch(page(CORE_RELEASE_PATH + name), env)).status, 404);
-  }
+  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.2/' + CORE_FILES.wheel.name)).status, 404);
+  const oldMetadata = (route, options) => fetcher(route.replace(CORE_RELEASE_PATH, firstPath), options);
+  assert.equal(await publishedCoreRelease(oldMetadata), false);
   for (const unavailable of [404, 503]) {
     const missing = (route, options) => route.endsWith('.tar.gz') ? Promise.resolve(new Response(null, {status: unavailable})) : fetcher(route, options);
     assert.equal(await publishedCoreRelease(missing), false);

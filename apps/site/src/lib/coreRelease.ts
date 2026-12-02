@@ -1,6 +1,5 @@
-/** Public Python distributions built from the same Core 0.1.0 source. */
-export const CORE_RELEASE_PATH = '/releases/core/0.1.0/';
-export const CORE_FILES = {
+/** Both builds use the Python distribution version 0.1.0. Their URLs identify the build. */
+const originalFiles = {
   wheel: {
     name: 'branespace-0.1.0-py3-none-any.whl', size: 10507808,
     sha256: '26ebd6c50d338d98faf07c2a30a76af95d15a0a17354de53c43e604573b57196',
@@ -12,6 +11,24 @@ export const CORE_FILES = {
     type: 'application/gzip',
   },
 } as const;
+
+export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.1/';
+export const CORE_FILES = {
+  wheel: { ...originalFiles.wheel, size: 10507786,
+    sha256: 'bcd4d375a2eb971743487607b37b2ba9bce1947e8ec3eaf8781ad182f44d7f0f' },
+  source: { ...originalFiles.source, size: 7803133,
+    sha256: '668ffa15dfbba8f89a64a93c2f94035e5ac4cdb6820a2972c960897171b686b5' },
+} as const;
+
+const releases = [
+  { path: '/releases/core/0.1.0/', files: originalFiles },
+  { path: CORE_RELEASE_PATH, files: CORE_FILES },
+] as const;
+
+export function coreReleaseFile(pathname: string) {
+  const release = releases.find(item => pathname.startsWith(item.path));
+  return release && Object.values(release.files).find(file => release.path + file.name === pathname);
+}
 
 export async function publishedCoreRelease(fetcher: typeof fetch = fetch): Promise<boolean> {
   try {

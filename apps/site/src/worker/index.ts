@@ -1,5 +1,5 @@
 import comingSoon from './coming-soon.html';
-import { CORE_FILES, CORE_RELEASE_PATH } from '../lib/coreRelease';
+import { coreReleaseFile } from '../lib/coreRelease';
 import { applicationDownload, isDownloadPath } from './downloads';
 import { homebrewAvailability, publicInstaller, type InstallerEnvironment } from './installers';
 
@@ -41,7 +41,7 @@ export default {
   async fetch(request: Request, env: SiteEnvironment): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/releases' || url.pathname.startsWith('/releases/')) {
-      const file = Object.values(CORE_FILES).find(item => CORE_RELEASE_PATH + item.name === url.pathname);
+      const file = coreReleaseFile(url.pathname);
       if (!file || env.SITE_MODE !== 'live') return textResponse(request, 'Not found', 404);
       if (request.method !== 'GET' && request.method !== 'HEAD') return textResponse(request, 'Method not allowed', 405);
       const asset = await env.ASSETS.fetch(new Request(url.origin + url.pathname, { method: request.method }));

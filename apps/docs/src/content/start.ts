@@ -1,6 +1,10 @@
 import { INSTALLATION } from '@branespace/brand';
 import type { DocPage } from './types';
 
+const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.1/';
+const coreHotfixWheel = coreHotfixRoot + 'branespace-0.1.0-py3-none-any.whl';
+const verifiedHotfixWheel = coreHotfixWheel + '#sha256=bcd4d375a2eb971743487607b37b2ba9bce1947e8ec3eaf8781ad182f44d7f0f';
+
 export const overview: DocPage = {
   slug: 'overview',
   title: 'What is branespace?',
@@ -187,14 +191,20 @@ export const sourceInstallation: DocPage = {
     { type: 'heading', level: 3, text: 'Where does the Chocolatey package come from?' },
     { type: 'paragraph', text: 'The signed .nupkg on Get Started comes from Branespace. The local-source command below installs that downloaded package. To use the shorter “choco install branespace” command with the default Chocolatey Community source, that source must be enabled and the version must have passed Community moderation.' },
     { type: 'heading', level: 3, text: 'Windows Core CLI', id: 'windows-core-cli' },
-    { type: 'paragraph', text: 'For a command-line workspace, install 64-bit CPython 3.14 and download the Core wheel. Open PowerShell as your normal user in the download folder. These commands create an isolated Python environment and a local SQLite workspace, then check its health.' },
+    { type: 'paragraph', text: 'For a new command-line workspace, install 64-bit CPython 3.14 and download the Core 0.1.0 hotfix 1 wheel into an empty folder. Open PowerShell there as your normal user. These commands create an isolated Python environment and a local SQLite workspace, then check its health.' },
     { type: 'links', items: [
-      { label: 'Download the Core 0.1.0 wheel', href: 'https://branespace.ai/releases/core/0.1.0/branespace-0.1.0-py3-none-any.whl', description: 'Python package for the CLI.', external: true },
-      { label: 'Download the 0.1.0 source archive', href: 'https://branespace.ai/releases/core/0.1.0/branespace-0.1.0.tar.gz', description: 'Source distribution for developers.', external: true },
+      { label: 'Download the Core 0.1.0 hotfix 1 wheel', href: coreHotfixWheel, description: 'Python package for the CLI.', external: true },
+      { label: 'Download the hotfix 1 source archive', href: coreHotfixRoot + 'branespace-0.1.0.tar.gz', description: 'Source distribution for the same build.', external: true },
     ] },
     { type: 'code', language: 'powershell', code: 'python -m venv .venv\n.\\.venv\\Scripts\\python.exe -m pip install --no-compile ".\\branespace-0.1.0-py3-none-any.whl[server]"\n.\\.venv\\Scripts\\python.exe -m branespace init --home .\\branespace-data\n.\\.venv\\Scripts\\python.exe -m branespace doctor --home .\\branespace-data' },
     { type: 'paragraph', text: 'To use the local Core API, start the server in the same PowerShell window. Leave it running and open http://127.0.0.1:8765/api/v1/status in your browser to see the workspace health checks.' },
     { type: 'code', language: 'powershell', code: '.\\.venv\\Scripts\\python.exe -m branespace serve --home .\\branespace-data --host 127.0.0.1 --port 8765' },
+    { type: 'heading', level: 3, text: 'Upgrade an existing Core CLI workspace', id: 'upgrade-core-cli' },
+    { type: 'paragraph', text: 'Stop the running Core server, then open a terminal in your usual workspace folder. Both builds report Python package version 0.1.0. Use the existing environment with its server dependencies installed and explicitly reinstall the hotfix wheel. Replace the example environment and home paths with the ones you already use. On macOS or Linux, the environment’s interpreter is .venv/bin/python.' },
+    { type: 'code', language: 'powershell', code: `.\\.venv\\Scripts\\python.exe -m pip install --no-compile --force-reinstall --no-deps "${verifiedHotfixWheel}"` },
+    { type: 'paragraph', text: 'For an existing Personal SQLite workspace, keep Core stopped and run storage-maintain on the same home. This admits the updated SQLite provider and preserves your database. Then run doctor and check that storage is ready and the kernel is healthy.' },
+    { type: 'code', language: 'powershell', code: '.\\.venv\\Scripts\\python.exe -m branespace storage-maintain --home .\\branespace-data\n.\\.venv\\Scripts\\python.exe -m branespace doctor --home .\\branespace-data' },
+    { type: 'paragraph', text: 'Restart Core with your usual serve command and the same home path.' },
     { type: 'heading', level: 2, text: 'First launch', id: 'first-launch' },
     { type: 'paragraph', text: 'In the desktop window, choose Set up Branespace. For a personal workspace, choose Personal in your browser and keep the default SQLite database. On later visits, open the desktop app and choose Open Branespace. To start it automatically when you sign in, choose Enable background startup in the desktop window.' },
     { type: 'links', items: [{ label: 'Use a local SQL Server database', href: '/storage#sql-server-setup', description: 'Check the server version, snapshot isolation and login requirements before entering passwords.' }] },
