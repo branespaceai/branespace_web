@@ -25,7 +25,6 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
       (!nativeDesktop && lock.schema_id !== 'branespace.release_compatibility_lock.v1') || lock.schema_version !== 1 ||
       record.core?.compatibility_lock_sha256 !== `sha256:${sha(lockText)}` ||
       !['macos', 'windows', 'linux'].includes(os?.name) || !['arm64', 'x86_64'].includes(architecture) ||
-      (os.name === 'windows' && os.architecture !== 'x86_64') ||
       architecture !== profile?.architecture || !['stable', 'preview'].includes(options.track) ||
       !/^[1-9][0-9]{0,3}$/.test(options.revision)) throw stop('release_records_differ');
   const version = lock.release?.version, revision = Number(options.revision);
@@ -34,7 +33,7 @@ export function prepareIndex(recordText, lockText, mapText, options, previousTex
   const windowsOwner = options['windows-owner'] ?? 'direct';
   if (!['direct', 'chocolatey'].includes(windowsOwner) ||
       (os.name !== 'windows' && options['windows-owner'] !== undefined)) throw stop('invalid_windows_installation_owner');
-  const prefix = `/downloads/windows/${channel}/${version}/x86_64/${revision}/` +
+  const prefix = `/downloads/windows/${channel}/${version}/${architecture}/${revision}/` +
     (windowsOwner === 'chocolatey' ? 'chocolatey/' : '');
   let expectedPath, linuxDistribution, installationOwner = 'direct', packageVersion = null;
   if (options['macos-owner'] !== undefined && (os.name !== 'macos' || !['direct','homebrew'].includes(options['macos-owner']))) {

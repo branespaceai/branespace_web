@@ -5,7 +5,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { SITE } from '../config/site';
 import { copyText } from '../lib/clipboard';
 import { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } from '../lib/coreRelease';
-import { detectPlatform, installerAvailability, publishedHomebrew, type Platform } from '../lib/installerAvailability';
+import { detectPlatform, installerAvailability, publishedHomebrew, WINDOWS_ARM64_INSTALLER, type Platform } from '../lib/installerAvailability';
 import { usePageMeta } from '../meta';
 import './GetStartedPage.css';
 
@@ -180,8 +180,13 @@ export function GetStartedPage() {
           </Show>
           <Show when={platform() === 'windows' && direct() === 'available'}>
             <div class="bs-start-download">
-              <a class="button button-primary" href="/install.ps1" download="install.ps1"><Icon name="download" />Download the Windows installer</a>
-              <p>The <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#windows`}>PowerShell guide</a> has a single copyable command that downloads, verifies and installs Branespace.</p>
+              <Show when={offer()?.architectures.includes('x86_64')}>
+                <a class="button button-primary" href="/install.ps1" download="install.ps1"><Icon name="download" />Download for Windows x64 (Intel or AMD)</a>
+              </Show>
+              <Show when={offer()?.architectures.includes('arm64')}>
+                <a class="button button-primary" href={WINDOWS_ARM64_INSTALLER} download="install.ps1"><Icon name="download" />Download for Windows on Arm</a>
+              </Show>
+              <p>Find your processor under <strong>Settings → System → About → System type</strong>. The <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#windows`}>PowerShell guide</a> has a copyable command for each installer.</p>
               <p>If you already verified the signed file and your policy allows it, run this command from its administrator-protected folder in 64-bit administrator Windows PowerShell.</p>
               <Command command={INSTALLATION.windowsVerifiedFile} prompt=">" />
             </div>
@@ -220,7 +225,7 @@ export function GetStartedPage() {
             <h3>Launch the desktop app</h3>
             <Show when={platform() === 'macos'}><p>In Finder, open <strong>Applications → Branespace</strong>.</p></Show>
             <Show when={platform() === 'linux'}><p>Open <strong>Applications → Branespace</strong>. On Ubuntu, you can press the Super key and search for Branespace. From a terminal, run <code>/opt/branespace/bin/branespace-desktop</code>.</p></Show>
-            <Show when={platform() === 'windows'}><p>For a Windows desktop installation on Intel or AMD, use Windows 11 23H2 (build 22631) or later. Sign in with a standard account outside the Administrators group and use File Explorer to open <code>C:\Program Files\Branespace\bin\Branespace.exe</code>.</p></Show>
+            <Show when={platform() === 'windows'}><p>Sign in with a standard Windows account outside the Administrators group. In File Explorer, open <code>C:\Program Files\Branespace\bin\Branespace.exe</code>. Intel and AMD PCs require Windows 11 23H2 (build 22631) or later.</p></Show>
             <p>Choose <strong>Set up Branespace</strong> the first time. To return to the same workspace, choose <strong>Open Branespace</strong>.</p>
             <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#personal-desktop-updates`}>How desktop updates keep your Personal workspace <Icon name="arrow" /></a>
           </div>

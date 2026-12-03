@@ -30,6 +30,10 @@ export async function activateSiteDownloads({ config, receipt, selectionText, st
     // A legacy store receipt binds the next map. Only a separate explicit selection can change these aliases.
     assert.equal(selected.installRelease, previous.version + '/' + previous.revision, 'Select both desktop revisions for a new base release.');
     installBinding = old.text;
+  } else if (previous?.windowsArm64 !== undefined && selected.desktopRevisions?.windowsArm64 === undefined) {
+    // Two-platform approvals cannot replace the retained Arm64 advisory or its immutable files.
+    assert.equal(selected.installRelease.split('/')[0], previous.version, 'Select the Windows Arm64 revision for a new release version.');
+    installBinding = installReleaseBinding(selected.installRelease, { ...selected.desktopRevisions, windowsArm64: previous.windowsArm64 });
   }
   assert.equal(before.mapSha256, selected.baseSha256, 'The active download map changed. Reconcile its current bytes.');
   const result = { selectionSha256: approved, source: revision, previousVersion: before.versionId,

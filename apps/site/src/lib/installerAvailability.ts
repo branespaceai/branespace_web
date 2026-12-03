@@ -1,6 +1,7 @@
 import { INSTALLATION } from '@branespace/brand';
 
 export type Platform = 'macos' | 'linux' | 'windows';
+export const WINDOWS_ARM64_INSTALLER = '/install/windows/arm64.ps1';
 type Availability = 'available' | 'pending' | 'unavailable';
 const LINUX_DISTRIBUTIONS = [
   { route: 'apt/ubuntu/24.04', label: 'Ubuntu 24.04', manager: 'APT' },
@@ -77,12 +78,22 @@ async function linuxPackages(architectures: string[], revision: number, fetcher:
 }
 
 async function directInstaller(platform: Platform, fetcher: typeof fetch): Promise<InstallerAvailability> {
-  const helper = platform === 'windows' ? '/install.ps1' : '/install.sh';
-  const reply = await head(helper, fetcher);
+  if (platform === 'windows') {
+    const sources = [['x86_64', '/install.ps1'], ['arm64', WINDOWS_ARM64_INSTALLER]] as const;
+    const results = await Promise.all(sources.map(async ([arch, path]) => {
+      const reply = await head(path, fetcher);
+      if (reply?.status === 404) return 'pending';
+      return checkedObject(reply) && reply?.headers.get('Branespace-Installer-Version') === INSTALLATION.version &&
+        reply.headers.get('Branespace-Installer-Targets') === 'windows/' + arch ? 'available' : 'unavailable';
+    }));
+    const architectures = sources.filter((_, index) => results[index] === 'available').map(([arch]) => arch);
+    return { direct: architectures.length ? 'available' : results.includes('unavailable') ? 'unavailable' : 'pending', architectures };
+  }
+  const reply = await head('/install.sh', fetcher);
   if (reply?.status === 404) return { direct: 'pending', architectures: [] };
   const targets = reply?.headers.get('Branespace-Installer-Targets')?.split(',');
   if (reply?.status !== 200 || reply.headers.get('Branespace-Installer-Version') !== INSTALLATION.version ||
-      !targets?.length || !targets.every(target => /^(?:(?:macos|linux)\/(?:arm64|x86_64)|windows\/x86_64)$/.test(target))) {
+      !targets?.length || !targets.every(target => /^(?:macos|linux)\/(?:arm64|x86_64)$/.test(target))) {
     return { direct: 'unavailable', architectures: [] };
   }
   const architectures = targets.filter(target => target.startsWith(platform + '/')).map(target => target.split('/')[1]!);

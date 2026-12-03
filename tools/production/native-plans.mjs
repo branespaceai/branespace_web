@@ -56,7 +56,7 @@ function installerFeeds(script, architecture) {
   return { apt, dnf };
 }
 
-async function platformPlan(row, version, revision, linuxInstallers, active, payloadsOnly) {
+async function platformPlan(row, version, revision, linuxInstallers, active, payloadsOnly, windowsArm64) {
   const origin = 'https://branespace.ai';
   if (row.platform === 'macos' && row.owner !== undefined) {
     const owner = row.owner;
@@ -144,10 +144,15 @@ async function platformPlan(row, version, revision, linuxInstallers, active, pay
     fields(row, expectedFields.sort().join());
     const payload = source(row.payload);
     const report = await record(row.verification);
+    const architecture = report?.architecture;
+    if (!['x86_64', 'arm64'].includes(architecture)) throw Error('unsupported_windows_architecture');
+    const arm = architecture === 'arm64';
+    if (arm && (row.owner !== 'direct' || windowsArm64 === undefined)) throw Error('explicit_windows_arm64_direct_selection_required');
+    const build = arm ? String(windowsArm64) : revision;
     const manifest = await readPrivateControl(join(payload, 'payload.json'));
     const catalog = await sourceFacts(join(payload, 'payload.cat'), 16 * 1024 ** 2);
     const options = { payload, installer, 'signer-sha256': row.signerSha256,
-      'base-url': origin + '/downloads/windows/production/' + version + '/x86_64/' + revision + (managed ? '/chocolatey' : ''),
+      'base-url': origin + '/downloads/windows/production/' + version + '/' + architecture + '/' + build + (managed ? '/chocolatey' : ''),
       ...(managed ? { package: source(row.package) } : {
         unsignedBootstrap: await readPrivateControl(source(row.unsignedInstaller)),
         bootstrapVerification: await record(row.bootstrapVerification) }) };
@@ -156,27 +161,39 @@ async function platformPlan(row, version, revision, linuxInstallers, active, pay
     const result = windowsPlan(report, manifest, script, catalog, options, packageReport, packageFacts, 'production');
     if (row.owner === undefined) return result;
     const records = {};
+    let compatibility, lock;
     for (const [key, name] of [['distribution', 'distribution.json'], ['compatibility', 'release/shell-compatibility.json'],
       ['lock', 'release/compatibility-lock.json']]) {
       const raw = await readPrivateControl(source(row.advisory[key]));
       records[name] = { size: Buffer.byteLength(raw), sha256: createHash('sha256').update(raw).digest('hex') };
+      if (arm && key === 'compatibility') compatibility = JSON.parse(raw);
+      if (arm && key === 'lock') lock = JSON.parse(raw);
       if (key === 'distribution') {
         const distribution = JSON.parse(raw);
-        if (distribution.installation_owner !== owner || distribution.origin !== origin || distribution.channel !== 'production' ||
-            distribution.track !== 'stable' || distribution.platform !== 'windows' || distribution.architecture !== 'x86_64' ||
-            distribution.version !== version || distribution.revision !== Number(revision) ||
+        if ((arm && distribution.schema !== 'branespace.application_distribution.v1') || distribution.installation_owner !== owner ||
+            distribution.origin !== origin || distribution.channel !== 'production' || distribution.track !== 'stable' ||
+            distribution.platform !== 'windows' || distribution.architecture !== architecture ||
+            distribution.version !== version || distribution.revision !== Number(build) ||
             distribution.compatibility_sha256 !== 'sha256:' + report.compatibility_sha256 ||
             JSON.stringify(distribution.signer_sha256) !== JSON.stringify(row.signerSha256)) throw Error('windows_protected_distribution_differs');
       }
     }
     if (records['release/shell-compatibility.json'].sha256 !== report.compatibility_sha256) throw Error('windows_archive_compatibility_differs');
+    if (arm && (lock?.schema_id !== 'branespace.desktop_release_inputs.v1' || lock.schema_version !== 1 ||
+        lock.release?.product !== 'branespace' || lock.release.version !== version ||
+        lock.observed_host?.operating_system !== 'windows' || lock.observed_host.architecture !== architecture ||
+        compatibility?.schema_id !== 'branespace.web_shell_compatibility.v2' || compatibility.schema_version !== 2 ||
+        compatibility.core?.compatibility_lock_sha256 !== 'sha256:' + records['release/compatibility-lock.json'].sha256 ||
+        compatibility.envelope?.operating_system?.name !== 'windows' ||
+        compatibility.envelope.operating_system.architecture !== architecture ||
+        compatibility.envelope.support_profile?.architecture !== architecture)) throw Error('windows_arm64_native_inputs_differ');
     const archive = result.files.find(file => file.path.endsWith('/application.zip'));
     await verifySource(archive, handle => execFileSync('/usr/bin/python3',
       ['-I', '-S', '-B', fileURLToPath(new URL('windows-archive.py', import.meta.url))], { input: JSON.stringify(records),
         stdio: ['pipe', 'pipe', 'pipe', handle.fd], timeout: 30000, maxBuffer: 4096, env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } }));
     const delivery = result.files.find(file => managed ? file.path.endsWith('.nupkg') : file.path.endsWith('/payload.json'));
     return { ...result,
-      scopedOffer: { path: '/downloads/updates/v1/stable/windows/x86_64.json', version, revision: Number(revision),
+      scopedOffer: { path: '/downloads/updates/v1/stable/windows/' + architecture + '.json', version, revision: Number(build),
         owner, compatibility: 'sha256:' + report.compatibility_sha256,
         payload: { path: delivery.path, sha256: 'sha256:' + delivery.sha256, bytes: delivery.size } },
       advisory: { inputs: row.advisory, windows: { owner, manifest } } };
@@ -246,8 +263,8 @@ export async function nativeReleaseInputs(raw, release, base = '{"schemaVersion"
   const scopedOffers = new Map();
   for (const row of doc.platforms) {
     const selectedRevision = desktopRevisions && ['macos','windows'].includes(row.platform) ? String(desktopRevisions[row.platform]) : revision;
-    const plan = await platformPlan(row, version, selectedRevision, linuxInstallers, active, payloadsOnly);
-    if (plan.advisory) advisories.push({ input: plan.advisory, selectedRevision });
+    const plan = await platformPlan(row, version, selectedRevision, linuxInstallers, active, payloadsOnly, desktopRevisions?.windowsArm64);
+    if (plan.advisory) advisories.push({ input: plan.advisory, selectedRevision: String(plan.scopedOffer?.revision ?? selectedRevision) });
     if (plan.scopedOffer) {
       const offers = scopedOffers.get(plan.scopedOffer.path) ?? [];
       const prior = offers.find(item => item.owner === plan.scopedOffer.owner);

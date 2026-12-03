@@ -68,7 +68,9 @@ export default {
     if (url.pathname === '/install/chocolatey') return chocolateyAvailability(request, env);
     if (url.pathname === '/install/homebrew') return homebrewAvailability(request, env);
     // Downloads never pass through presentation gates or the HTML fallback.
-    if (url.pathname === '/install.sh' || url.pathname === '/install.ps1') return publicInstaller(request, env);
+    if (url.pathname === '/install.sh' || url.pathname === '/install.ps1' || url.pathname === '/install/windows/arm64.ps1') {
+      return publicInstaller(request, env);
+    }
     if (isDownloadPath(url.pathname)) return applicationDownload(request, env);
     // Operational routes are independent of the public presentation. The
     // current site hosts OAuth metadata as an asset; future API handlers belong
