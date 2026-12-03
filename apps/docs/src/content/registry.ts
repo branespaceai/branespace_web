@@ -8,13 +8,14 @@ export const registryStatus: DocPage = {
   blocks: [
     {
       type: 'paragraph',
-      text: 'Anyone can browse the catalog of a configured Registry that allows anonymous reads. A listing describes the plugin, its publisher and its releases. To install a plugin, open the Registries settings in your personal Core and review the source there.',
+      text: 'Open the official Registry in your browser to see plugins, publishers and releases. You can browse without an account or a Branespace installation. To use a Registry as an install source, open the Registries settings in your personal Core and review it there.',
     },
+    { type: 'links', items: [{ label: 'Browse the official plugin catalog', href: 'https://registry.branespace.ai/plugins', description: 'Search plugins and filter by category or publisher verification.', external: true }] },
     {
       type: 'table',
       columns: ['What you want to do', 'What it requires'],
       rows: [
-        ['Browse plugins', 'Probe the source and review its identity before adding it to Core. You can browse an enabled catalog even when signed packages are unavailable.'],
+        ['Browse a catalog inside Branespace', 'In Registries settings, choose an enabled source and select Browse catalog. For a new source, probe it and review its identity before adding it.'],
         ['Install a particular version', 'Use an HTTPS registry with signed packages and confirm its package-signing root separately. Core checks the signed metadata, package contents and compatibility. You then decide whether to enable and activate the installed release and which permissions to grant.'],
         ['Submit your own release', 'Use the contributor portal on a registry that offers it. Sign in to its configured braneID issuer, then create a publisher profile. The current contributor workflow admits a limited declarative record profile.'],
       ],

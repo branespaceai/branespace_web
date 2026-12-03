@@ -17,9 +17,9 @@ const PLATFORMS: Record<Platform, { icon: IconName; label: string }> = {
 };
 
 const STEPS = [
-  { title: 'Set up Branespace.', copy: 'In the desktop app, choose Set up Branespace. Your browser opens the setup for this computer.' },
-  { title: 'Create your workspace.', copy: 'Choose Personal SQLite, review the storage location, then create and open your workspace.' },
-  { title: 'Start a conversation.', copy: 'Choose a model and profile to send your first message. You can finish setup later from Settings.' },
+  { title: 'Set up Branespace.', copy: 'In the desktop app, choose Set up Branespace. Your browser opens. On later visits, choose Open Branespace to return to your conversations.' },
+  { title: 'Create your workspace.', copy: 'Choose Personal and keep SQLite. Review the location, choose Create database storage, then Open Branespace.' },
+  { title: 'Send your first message.', copy: 'Choose a provider and chat model. Select Save and review permissions, review the requested access, then choose Finish setup. Type a message and click Send.' },
 ];
 
 const NEXT: { title: string; copy: string; href: string; external?: boolean }[] = [
@@ -206,15 +206,12 @@ export function GetStartedPage() {
           <Show when={platform() !== 'windows' || hasDesktop()}>
             <div class="bs-start-launch">
               <h3>Launch the desktop app</h3>
-              <Show when={platform() === 'macos'}><p>In Finder, open <strong>Applications → Branespace</strong>.</p></Show>
-              <Show when={platform() === 'linux'}><p>Open <strong>Applications → Branespace</strong>. On Ubuntu, you can press the Super key and search for Branespace. From a terminal, run <code>/opt/branespace/bin/branespace-desktop</code>.</p></Show>
+              <Show when={platform() === 'macos'}><p>Press <strong>Command–Space</strong>, type <strong>Branespace</strong> in Spotlight and press Return.</p></Show>
+              <Show when={platform() === 'linux'}><p>Search your Applications menu for <strong>Branespace</strong>. On Ubuntu, press Super, type Branespace and press Enter. From a terminal in your desktop session, run <code>/opt/branespace/bin/branespace-desktop</code>.</p></Show>
               <Show when={platform() === 'windows'}>
-                <p>Close administrator PowerShell. Paste <code>%ProgramFiles%\Branespace\bin\Branespace.exe</code> into the File Explorer address bar and press Enter.</p>
+                <p>Close administrator PowerShell. Press <strong>Windows+E</strong> to open File Explorer. Paste <code>%ProgramFiles%\Branespace\bin\Branespace.exe</code> into its address bar and press Enter.</p>
               </Show>
-              <Show when={platform() !== 'windows'}>
-                <p>Choose <strong>Set up Branespace</strong> the first time. To return to the same workspace, choose <strong>Open Branespace</strong>.</p>
-                <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#personal-desktop-updates`}>How desktop updates keep your Personal workspace <Icon name="arrow" /></a>
-              </Show>
+              <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#first-launch`}>First launch walkthrough <Icon name="arrow" /></a>
             </div>
           </Show>
           <Show when={platform() === 'windows' && (offer()?.chocolateyCommunity || hasCore())}>

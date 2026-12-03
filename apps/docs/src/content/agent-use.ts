@@ -171,16 +171,14 @@ export const agentProfilesAndTools: DocPage = {
       type: 'paragraph',
       text: 'This is a requested cost control, not a guaranteed execution ceiling. A completed response with a valid answer and at least one completed search action can remain usable when other known actions failed or are unfinished. Those actions are discarded from action-derived source evidence and their statuses are not changed to success. A budget overrun or discarded-action diagnostic alone does not mean the Agent Run failed. Incomplete responses, transport timeouts, invalid evidence or unknown action statuses still fail validation; they are not automatically retried.',
     },
-    { type: 'heading', level: 2, text: 'Current provider examples', id: 'agent-provider-examples' },
+    { type: 'heading', level: 2, text: 'Choose a provider', id: 'agent-provider-examples' },
     {
-      type: 'table',
-      columns: ['Provider', 'Current source roles and boundary'],
-      rows: [
-        ['OpenAI', 'Inference, embeddings, image generation, and Web search through separately bound contracts. Credentials are connection secret references.'],
-        ['Anthropic', 'Chat inference. Use a workspace API key from the Claude Console, leave Base URL at its default and choose Fetch models. For an embedding model, select a provider that offers embeddings.'],
-        ['Ollama', 'Local inference and embeddings. Use an existing daemon and model, or review runtime installation and model downloads in personal onboarding on a supported host. Setup starts after your approval.'],
-        ['Brave Search', 'Exact web.search.v1 service role through one configured API-key connection. It is independent of the selected inference provider.'],
-      ],
+      type: 'paragraph',
+      text: 'For chat, choose a provider that offers inference. If your profile uses embeddings, you can choose a different provider for that role. During setup, use the suggested service address unless you run your own endpoint. To edit a saved connection, open System → Settings → Connections.',
+    },
+    {
+      type: 'links',
+      items: [{ label: 'Browse official provider plugins', href: 'https://registry.branespace.ai/plugins?category=Providers&verification=official&sort=name', description: 'See current releases in the official Registry. The Providers category includes model services, local computer providers and other capabilities.', external: true }],
     },
     { type: 'heading', level: 2, text: 'MCP tools, OAuth, and response filters', id: 'mcp-approvals' },
     {

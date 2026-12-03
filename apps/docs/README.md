@@ -4,7 +4,7 @@
 
 The docs help you set up a personal instance, choose a database, run Agents with the permissions you intend, and build plugins for the Shell. Each guide describes which workflows are available in source and which are still planned.
 
-- [Install from source](https://docs.branespace.ai/source-installation) and [check the supported platforms](https://docs.branespace.ai/status-and-support).
+- [Install the desktop app](https://docs.branespace.ai/source-installation), [open it for the first time](https://docs.branespace.ai/source-installation#first-launch), or [check the supported platforms](https://docs.branespace.ai/status-and-support).
 - [Explore the plugin SDK](https://docs.branespace.ai/sdk-today) for manifests, contracts and interactive views.
 
 ## Run locally
