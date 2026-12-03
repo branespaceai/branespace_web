@@ -194,7 +194,7 @@ export function GetStartedPage() {
           <Show when={platform() === 'windows' && offer()?.chocolatey === 'available'}>
             <div class="bs-start-managers">
               <h3>Chocolatey</h3>
-              <a class="bs-start-link" href={offer()?.chocolateyPackage}>Download the signed Windows x64 Chocolatey package</a>
+              <a class="bs-start-link" href={offer()?.chocolateyPackage} download="">Download the signed Windows x64 Chocolatey package</a>
               <p>With Chocolatey installed, save the package from Branespace in an empty folder. Open 64-bit administrator Windows PowerShell there and install from that folder.</p>
               <Command command={INSTALLATION.chocolateyLocal} prompt=">" />
             </div>
