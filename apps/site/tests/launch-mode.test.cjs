@@ -805,7 +805,7 @@ test('a presentation fallback, network failure or invalid release metadata never
   }
 });
 
-test('Core developer downloads preserve GA and hotfix 1 and offer the verified hotfix 2', async () => {
+test('Core developer downloads preserve earlier builds and offer the verified hotfix 3', async () => {
   const { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } = load('src/lib/coreRelease.ts', { AbortSignal });
   const firstPath = '/releases/core/0.1.0/';
   const firstFiles = [
@@ -819,9 +819,14 @@ test('Core developer downloads preserve GA and hotfix 1 and offer the verified h
     { ...firstFiles[0], size: 10507786, sha256: 'bcd4d375a2eb971743487607b37b2ba9bce1947e8ec3eaf8781ad182f44d7f0f' },
     { ...firstFiles[1], size: 7803133, sha256: '668ffa15dfbba8f89a64a93c2f94035e5ac4cdb6820a2972c960897171b686b5' },
   ];
-  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.2/');
-  assert.equal(CORE_FILES.wheel.sha256, '5ec011cb2162dfc05d478edbf6b4158d6174290091ce2b411ef397708b397dcc');
-  assert.equal(CORE_FILES.source.sha256, '135f68b56b24f6984426e9682d0ee0c52f8ef33eb0d9217a0025120771866916');
+  const hotfix2Path = '/releases/core/0.1.0-hotfix.2/';
+  const hotfix2Files = [
+    { ...firstFiles[0], size: 10514174, sha256: '5ec011cb2162dfc05d478edbf6b4158d6174290091ce2b411ef397708b397dcc' },
+    { ...firstFiles[1], size: 7808745, sha256: '135f68b56b24f6984426e9682d0ee0c52f8ef33eb0d9217a0025120771866916' },
+  ];
+  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.3/');
+  assert.equal(CORE_FILES.wheel.sha256, 'f7478b91f04c6d639df0bc44f11e47672c35e8e2e66e32ddd9162c5f9c63714d');
+  assert.equal(CORE_FILES.source.sha256, 'eaba34d38e85ded021f79972385ea65f123beeedb2258f7927753a2b398c1ff4');
   const env = {
     SITE_MODE: 'live',
     ASSETS: { async fetch(request) {
@@ -834,7 +839,7 @@ test('Core developer downloads preserve GA and hotfix 1 and offer the verified h
   };
   const fetcher = (route, options) => worker.fetch(new Request('https://branespace.ai' + route, options), env);
   assert.equal(await publishedCoreRelease(fetcher), true);
-  for (const [prefix, files] of [[firstPath, firstFiles], [hotfix1Path, hotfix1Files], [CORE_RELEASE_PATH, Object.values(CORE_FILES)]]) {
+  for (const [prefix, files] of [[firstPath, firstFiles], [hotfix1Path, hotfix1Files], [hotfix2Path, hotfix2Files], [CORE_RELEASE_PATH, Object.values(CORE_FILES)]]) {
     const dir = path.join(root, 'public', prefix);
     assert.deepEqual(fs.readdirSync(dir).sort(), files.map(file => file.name).sort());
     for (const file of files) {
@@ -868,8 +873,8 @@ test('Core developer downloads preserve GA and hotfix 1 and offer the verified h
       assert.equal((await worker.fetch(page(prefix + name), env)).status, 404);
     }
   }
-  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.3/' + CORE_FILES.wheel.name)).status, 404);
-  for (const previous of [firstPath, hotfix1Path]) {
+  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.4/' + CORE_FILES.wheel.name)).status, 404);
+  for (const previous of [firstPath, hotfix1Path, hotfix2Path]) {
     const oldMetadata = (route, options) => fetcher(route.replace(CORE_RELEASE_PATH, previous), options);
     assert.equal(await publishedCoreRelease(oldMetadata), false);
   }
