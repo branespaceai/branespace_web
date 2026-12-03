@@ -71,7 +71,9 @@ async function exerciseRotation(config: IdentityConfiguration, browser: Browser,
   // Only the disposable fixture changes the timestamp. The signing, encryption,
   // key selection and public JWKS behavior are the actual library/runtime paths.
   await storage.expire(oldKid, new Date(Date.now() - 1_000));
+  const rotationStartedAt = Date.now();
   const second = await issue(false);
+  const rotationFinishedAt = Date.now();
   const newKid = decodeProtectedHeader(second.tokens.access_token!).kid!;
   assert.notEqual(newKid, oldKid);
   const overlap = await jwks();
@@ -80,8 +82,11 @@ async function exerciseRotation(config: IdentityConfiguration, browser: Browser,
   await verify(second, overlap);
   const newKey = (await storage.rows()).find((key) => key.id === newKid)!;
   assert(newKey.expiresAt !== null, 'new signing keys must have a bounded lifetime');
-  const lifetime = (new Date(newKey.expiresAt).getTime() - new Date(newKey.createdAt).getTime()) / 1_000;
-  assert(lifetime >= 30 * day && lifetime < 30 * day + 1, 'new keys receive the configured lifetime');
+  // The issuer sets expiry before the adapter timestamps the stored row.
+  const issuedAt = new Date(newKey.expiresAt).getTime() - 30 * day * 1_000;
+  const createdAt = new Date(newKey.createdAt).getTime();
+  assert(issuedAt >= rotationStartedAt && issuedAt <= rotationFinishedAt, 'new keys receive the configured lifetime');
+  assert(createdAt >= rotationStartedAt && createdAt <= rotationFinishedAt, 'new keys are stored during issuance');
   assert(!Object.hasOwn(JSON.parse(newKey.privateKey), 'd'), 'stored private key remains encrypted');
   await storage.restart();
   const session = await browser.request('/api/auth/get-session');

@@ -15,17 +15,9 @@ export const BRAND = {
 const desktopVersion = '0.1.0';
 const desktopRevision = 1;
 const downloadShell = 'curl -fsSLo install.sh https://branespace.ai/install.sh';
-export const INSTALLATION = {
-  version: desktopVersion,
-  revision: desktopRevision,
-  chocolateyPackage: `https://branespace.ai/downloads/windows/production/${desktopVersion}/x86_64/${desktopRevision}/chocolatey/branespace.${desktopVersion}.${desktopRevision}.nupkg`,
-  chocolateyLocal: 'choco install branespace --source .',
-  windowsVerifiedFile: String.raw`.\install.ps1`,
-  macos: `${downloadShell}\nbash install.sh --version ${desktopVersion}`,
-  linux: `${downloadShell}\nsudo bash install.sh --version ${desktopVersion}`,
-  windows: String.raw`& {
+const windowsCommand = (path: '/install.ps1' | '/install/windows/arm64.ps1') => String.raw`& {
     $ErrorActionPreference = 'Stop'
-    $url = 'https://branespace.ai/install.ps1'
+    $url = 'https://branespace.ai${path}'
     $file = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) ('Branespace-install-' + [guid]::NewGuid() + '.ps1')
     $web = @{Uri=$url; UseBasicParsing=$true; MaximumRedirection=0}
     $etag = (Invoke-WebRequest @web -Method Head).Headers['ETag']
@@ -46,5 +38,16 @@ export const INSTALLATION = {
     if (-not ($policy | Where-Object ExecutionPolicy -ne 'Undefined')) { $options = @('-ExecutionPolicy','AllSigned') }
     $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
     & $powershell -NoProfile @options -File $file -Action Install
-}`,
+}`;
+
+export const INSTALLATION = {
+  version: desktopVersion,
+  revision: desktopRevision,
+  chocolateyPackage: `https://branespace.ai/downloads/windows/production/${desktopVersion}/x86_64/${desktopRevision}/chocolatey/branespace.${desktopVersion}.${desktopRevision}.nupkg`,
+  chocolateyLocal: 'choco install branespace --source .',
+  windowsVerifiedFile: String.raw`.\install.ps1`,
+  macos: `${downloadShell}\nbash install.sh --version ${desktopVersion}`,
+  linux: `${downloadShell}\nsudo bash install.sh --version ${desktopVersion}`,
+  windows: windowsCommand('/install.ps1'),
+  windowsArm64: windowsCommand('/install/windows/arm64.ps1'),
 } as const;

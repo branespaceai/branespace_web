@@ -9,6 +9,18 @@ const { installerAvailability, publishedHomebrew } = load('src/lib/installerAvai
 });
 const managedHash = 'sha256:859776d337f73c70b846fd9d76ea52fdb819dbc160be468cba143fc99ca2fbcb';
 
+test('Windows installation commands verify the same publisher for each CPU-specific download', () => {
+  const x64 = 'https://branespace.ai/install.ps1';
+  const arm64 = 'https://branespace.ai/install/windows/arm64.ps1';
+  assert.ok(INSTALLATION.windows.includes("$url = '" + x64 + "'"));
+  assert.ok(INSTALLATION.windowsArm64.includes("$url = '" + arm64 + "'"));
+  assert.equal(INSTALLATION.windowsArm64.replace(arm64, x64), INSTALLATION.windows);
+  for (const check of ['Get-FileHash', 'Get-AuthenticodeSignature', 'TimeStamperCertificate',
+    'C64F3415A57F2D893B92976F8313C69C5D481D44F11EFB7DC0C5891106C225AF']) {
+    assert.ok(INSTALLATION.windows.includes(check));
+  }
+});
+
 function linuxFetcher(offers) {
   return async (path, options) => {
     assert.equal(options.cache, 'no-store');

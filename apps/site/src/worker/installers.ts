@@ -121,12 +121,16 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
       !env.APPLICATION_INSTALL_RELEASE) return missing();
   const selection = parseInstallRelease(env.APPLICATION_INSTALL_RELEASE);
   if (!selection) return unavailable();
+  const windowsArm64 = url.pathname === '/install/windows/arm64.ps1';
+  if (windowsArm64 && selection.windowsArm64 === undefined) return missing();
   const { version } = selection;
   try {
     env = await loadDownloadMap(env);
     const files = parseDownloadManifest(env.APPLICATION_DOWNLOADS, 'production');
-    if (url.pathname === '/install.ps1') {
-      const prefix = `/downloads/windows/production/${version}/x86_64/${selection.windows}/`;
+    if (url.pathname === '/install.ps1' || windowsArm64) {
+      const arch = windowsArm64 ? 'arm64' : 'x86_64';
+      const revision = windowsArm64 ? selection.windowsArm64 : selection.windows;
+      const prefix = `/downloads/windows/production/${version}/${arch}/${revision}/`;
       const installer = files.get(prefix + 'install.ps1');
       if (!installer) return missing();
       if (installer.size > 65536) return unavailable();
@@ -139,7 +143,7 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
       const result = new Response(selected.body, selected);
       result.headers.set('Cache-Control', 'no-store, no-transform');
       result.headers.set('Branespace-Installer-Version', version);
-      result.headers.set('Branespace-Installer-Targets', 'windows/x86_64');
+      result.headers.set('Branespace-Installer-Targets', 'windows/' + arch);
       return result;
     }
     if (url.pathname !== '/install.sh') return missing();

@@ -36,8 +36,8 @@ function fixture(architecture = 'arm64', version = '1.1.0', revision = 2, owner 
     parse: raw => parseUpdateIndex(raw, prepared.path, 'staging', parseDownloadManifest(map, 'staging')) };
 }
 
-function windowsFixture(kind = 'client', version = '1.1.0', owner = 'direct') {
-  const profile = { architecture: 'x86_64', python: { implementation: 'cpython', version: '3.14.0' },
+function windowsFixture(kind = 'client', version = '1.1.0', owner = 'direct', architecture = 'x86_64') {
+  const profile = { architecture, python: { implementation: 'cpython', version: '3.14.0' },
     operating_system: { name: 'windows', kind, versions: { minimum: '10.0.22000', maximum_exclusive: '11.0' } },
     service: { manager: 'task-scheduler', scope: 'user-login' },
     browser: { name: 'edge', versions: { minimum: '140.0', maximum_exclusive: '200.0' },
@@ -45,13 +45,13 @@ function windowsFixture(kind = 'client', version = '1.1.0', owner = 'direct') {
   const lock = encode({ schema_id: 'branespace.release_compatibility_lock.v1', schema_version: 1, release: { version } });
   const record = encode({ schema_id: 'branespace.web_shell_compatibility.v2', schema_version: 2,
     core: { compatibility_lock_sha256: `sha256:${sha(lock)}` }, envelope: { support_profile: profile,
-      operating_system: { name: 'windows', version: '10.0.26100', architecture: 'x86_64' } } });
+      operating_system: { name: 'windows', version: '10.0.26100', architecture } } });
   const archive = 'Inert archive; no executable application.', installer = 'Inert installer; no signature.';
-  const manifest = encode({ schema: 'branespace.windows_download.v1', version, architecture: 'x86_64',
+  const manifest = encode({ schema: 'branespace.windows_download.v1', version, architecture,
     compatibility_sha256: sha(record), archive_sha256: sha(archive), archive_bytes: Buffer.byteLength(archive),
     installer_sha256: sha(installer), installer_bytes: Buffer.byteLength(installer) });
   const packageVersion = chocolateyPackageVersion(version, 2);
-  const prefix = `/downloads/windows/staging/${version}/x86_64/2/` + (owner === 'chocolatey' ? 'chocolatey/' : '');
+  const prefix = `/downloads/windows/staging/${version}/${architecture}/2/` + (owner === 'chocolatey' ? 'chocolatey/' : '');
   const contents = new Map([['payload.json', manifest], ['payload.cat', 'Inert catalog; no signature.'],
     ['BranespaceInstaller.exe', installer], ['application.zip', archive],
     owner === 'chocolatey' ? [`branespace.${packageVersion}.nupkg`, 'Inert package; no signing proof.'] : ['install.ps1', '# Inert bootstrap.']]
@@ -217,6 +217,19 @@ for (const owner of ['direct', 'chocolatey']) for (const kind of ['client', 'ser
     assert.throws(() => f.parse(f.prepared.text.replace('"architecture":"x86_64"', '"architecture":"arm64"')));
   });
 }
+
+test('Windows Arm64 and x64 direct advisories reject each other’s published payloads', () => {
+  const arm = windowsFixture('client', '1.1.0', 'direct', 'arm64');
+  const x64 = windowsFixture();
+  const mapped = parseDownloadManifest(encode({ schemaVersion: 1, files: [...arm.files, ...x64.files] }), 'staging');
+  for (const [actual, other] of [[arm, x64], [x64, arm]]) {
+    assert.equal(parseUpdateIndex(actual.prepared.text, actual.prepared.path, 'staging', mapped).length, 5);
+    const swapped = JSON.parse(actual.prepared.text);
+    swapped.releases[0].delivery = JSON.parse(other.prepared.text).releases[0].delivery;
+    assert.throws(() => parseUpdateIndex(encode(swapped), actual.prepared.path, 'staging', mapped),
+      /Wrong Windows payload coordinate/);
+  }
+});
 
 test('Windows preparation refuses a mismatched manifest, map or owner policy in the advisory', () => {
   const f = windowsFixture();

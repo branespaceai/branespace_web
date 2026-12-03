@@ -12,12 +12,12 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const absent = path => assert.rejects(access(path), { code: 'ENOENT' });
 const origin = 'https://branespace-site-staging.ivansivak.workers.dev';
 
-async function fixture(chocolatey = false) {
+async function fixture(chocolatey = false, architecture = 'x86_64') {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-windows-plan-'));
   const payload = join(root, 'payload');
   await mkdir(payload, { mode: 0o700 });
   const archive = Buffer.from('inert archive'), installer = Buffer.from('inert native installer');
-  const manifest = { schema: 'branespace.windows_download.v1', version: '0.1.0rc1', architecture: 'x86_64',
+  const manifest = { schema: 'branespace.windows_download.v1', version: '0.1.0rc1', architecture,
     compatibility_sha256: 'c'.repeat(64), archive_sha256: sha(archive), archive_bytes: archive.length,
     installer_sha256: sha(installer), installer_bytes: installer.length };
   const signer = 'a'.repeat(64);
@@ -27,7 +27,7 @@ async function fixture(chocolatey = false) {
     archive_bytes: manifest.archive_bytes, installer_sha256: manifest.installer_sha256,
     catalog_signer_sha256: signer, installer_signer_sha256: signer,
     manifest_sha256: sha(JSON.stringify(manifest) + '\n'), catalog_sha256: sha('inert catalog; no signature') };
-  const base = `${origin}/downloads/windows/staging/0.1.0rc1/x86_64/7` + (chocolatey ? '/chocolatey' : '');
+  const base = `${origin}/downloads/windows/staging/0.1.0rc1/${architecture}/7` + (chocolatey ? '/chocolatey' : '');
   const literals = { Channel: 'staging', BaseUrl: base, ExpectedVersion: manifest.version,
     ExpectedArchitecture: manifest.architecture, ExpectedCompatibilitySha256: manifest.compatibility_sha256,
     ExpectedArchiveSha256: manifest.archive_sha256 };
@@ -106,6 +106,20 @@ for (const [name, change] of [
   } finally { await f.close(); }
 });
 
+test('Windows Arm64 direct files require matching manifest, observation and directory', async () => {
+  const f = await fixture(false, 'arm64');
+  try {
+    const swapped = f.options['base-url'].replace('/arm64/', '/x86_64/');
+    await assert.rejects(prepareWindowsPlan({ ...f.options, 'base-url': swapped }),
+      { code: 'explicit_windows_staging_directory_required' });
+    await absent(f.options.output);
+    await f.run();
+    const plan = JSON.parse(await readFile(f.options.output, 'utf8'));
+    assert.equal(plan.files.length, 5);
+    assert.ok(plan.files.every(file => file.path.startsWith('/downloads/windows/staging/0.1.0rc1/arm64/7/')));
+  } finally { await f.close(); }
+});
+
 test('manifest canonical spelling, closed fields and native byte bounds are enforced', () => {
   const value = { schema: 'branespace.windows_download.v1', version: '0.1.0rc1', architecture: 'x86_64',
     compatibility_sha256: 'a'.repeat(64), archive_sha256: 'b'.repeat(64), archive_bytes: 1,
@@ -114,7 +128,7 @@ test('manifest canonical spelling, closed fields and native byte bounds are enfo
   assert.deepEqual(windowsManifest(raw), value);
   for (const invalid of [raw.trimEnd(), raw.replace('"archive_bytes":1', '"archive_bytes":1,"archive_bytes":1'),
     JSON.stringify({ ...value, extra: true }) + '\n', JSON.stringify(value, null, 2) + '\n',
-    ...[{ version: '01.0.0' }, { architecture: 'arm64' }, { archive_bytes: 2 * 1024 ** 3 + 1 },
+    ...[{ version: '01.0.0' }, { architecture: 'ia32' }, { archive_bytes: 2 * 1024 ** 3 + 1 },
       { installer_bytes: 64 * 1024 ** 2 + 1 }].map(change => JSON.stringify({ ...value, ...change }) + '\n')]) {
     assert.throws(() => windowsManifest(invalid), { code: 'invalid_windows_payload_manifest' });
   }

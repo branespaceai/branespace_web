@@ -11,7 +11,7 @@ import test from 'node:test';
 import { S3Client } from '@aws-sdk/client-s3';
 import { inspectProductionReceipt, PRODUCTION_BUCKET } from '../../apps/site/scripts/stage-application-object.mjs';
 import { previewQualifiedFiles, storeQualifiedFiles } from './application-files.mjs';
-import { nativeFilePlan } from './native-plans.mjs';
+import { nativeFilePlan, nativeReleaseInputs } from './native-plans.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
 import { prepareIndex, prepareUpdateIndex } from '../../apps/site/scripts/prepare-update-index.mjs';
 import { applicationDownload, parseDownloadManifest, parseUpdateIndex } from '../../apps/site/src/worker/downloads.ts';
@@ -358,31 +358,26 @@ test('sealed Mac owners publish distinct images and share a verified production 
   assert.throws(()=>parseUpdateIndex(json(changed),prior.path,'production',parseDownloadManifest(mapped,'production')));
 });
 
-test('production Windows direct and Chocolatey use their own sealed archives, reviewed recipe and complete stored offers', async t => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-windows-owner-'));
-  t.after(() => rm(root,{recursive:true,force:true}));
-  async function write(path, bytes) {
-    await writeFile(path,bytes,{mode:0o600});
-    return path;
-  }
-  const lock = json({schema_id:'branespace.desktop_release_inputs.v1', schema_version:1, release:{product:'branespace',version},
-    observed_host:{operating_system:'windows',architecture:'x86_64'}});
-  const profile = {architecture:'x86_64',python:{implementation:'cpython',version:'3.14.8'},
+async function windowsOwnerFixture(root, write, architecture, build, owners,
+  { observedArchitecture = architecture, supportArchitecture = architecture, lockSchema = 'branespace.desktop_release_inputs.v1' } = {}) {
+  const lock = json({schema_id:lockSchema, schema_version:1, release:{product:'branespace',version},
+    observed_host:{operating_system:'windows',architecture:observedArchitecture}});
+  const profile = {architecture:supportArchitecture,python:{implementation:'cpython',version:'3.14.8'},
     operating_system:{name:'windows',kind:'client',versions:{minimum:'10.0.22000',maximum_exclusive:'11.0'}},
     service:{manager:'task-scheduler',scope:'user-login'},browser:{name:'edge',versions:{minimum:'140.0',maximum_exclusive:'200.0'},
       required_features:['eventsource','indexeddb','same-origin-fetch','webcrypto-ecdsa-p256']}};
   const compatibility = json({schema_id:'branespace.web_shell_compatibility.v2',schema_version:2,
     core:{compatibility_lock_sha256:'sha256:'+sha(lock)},envelope:{support_profile:profile,
-      operating_system:{name:'windows',architecture:'x86_64',version:'10.0.26100'}}});
+      operating_system:{name:'windows',architecture,version:'10.0.26100'}}});
   const shared = {lock:await write(join(root,'lock'),lock),compatibility:await write(join(root,'compatibility'),compatibility),
     index:join(root,'index')};
   const rows = [], manifests = [];
-  const windowsPrefix = '/downloads/windows/production/0.1.0/x86_64/1/';
-  for (const owner of ['direct','chocolatey']) {
+  const windowsPrefix = '/downloads/windows/production/' + version + '/' + architecture + '/' + build + '/';
+  for (const owner of owners) {
     const managed = owner === 'chocolatey', payload = join(root,owner);
     await mkdir(payload,{mode:0o700});
     const distribution = json({schema:'branespace.application_distribution.v1',origin,channel:'production',track:'stable',
-      platform:'windows',architecture:'x86_64',installation_owner:owner,version,revision:1,
+      platform:'windows',architecture,installation_owner:owner,version,revision:build,
       compatibility_sha256:'sha256:'+sha(compatibility),signer_sha256:[winPin]});
     const advisory = {...shared,distribution:await write(join(payload,'distribution'),distribution)};
     const archivePath = join(payload,'application.zip');
@@ -394,16 +389,16 @@ test('production Windows direct and Chocolatey use their own sealed archives, re
     const archive = await readFile(archivePath), installerBytes = 'inert Windows installer', cat = 'inert catalog for ' + owner;
     await write(join(payload,'BranespaceInstaller.exe'),installerBytes);
     await write(join(payload,'payload.cat'),cat);
-    const manifest = json({schema:'branespace.windows_download.v1',version,architecture:'x86_64',compatibility_sha256:sha(compatibility),
+    const manifest = json({schema:'branespace.windows_download.v1',version,architecture,compatibility_sha256:sha(compatibility),
       archive_sha256:sha(archive),archive_bytes:archive.length,installer_sha256:sha(installerBytes),installer_bytes:installerBytes.length});
     await write(join(payload,'payload.json'),manifest);
     manifests.push(manifest);
     const report = {schema:'branespace.windows_download_observation.v1',scope:'payload',qualified:false,verified:true,version,
-      architecture:'x86_64',compatibility_sha256:sha(compatibility),archive_sha256:sha(archive),archive_bytes:archive.length,
+      architecture,compatibility_sha256:sha(compatibility),archive_sha256:sha(archive),archive_bytes:archive.length,
       installer_sha256:sha(installerBytes),manifest_sha256:sha(manifest),catalog_sha256:sha(cat),
       catalog_signer_sha256:winPin,installer_signer_sha256:winPin};
     const url = origin + windowsPrefix + (managed ? 'chocolatey/' : '');
-    const script = Object.entries({Channel:'production',BaseUrl:url.slice(0,-1),ExpectedVersion:version,ExpectedArchitecture:'x86_64',
+    const script = Object.entries({Channel:'production',BaseUrl:url.slice(0,-1),ExpectedVersion:version,ExpectedArchitecture:architecture,
       ExpectedCompatibilitySha256:sha(compatibility),ExpectedArchiveSha256:sha(archive)}).map(([k,v])=>"$"+k+"='"+v+"'\n").join('') +
       '[long]$ExpectedArchiveBytes='+archive.length+"\n$AllowedSignerSha256=@('"+winPin+"')\n";
     const row = {platform:'windows',owner,payload,signerSha256:[winPin],
@@ -411,9 +406,9 @@ test('production Windows direct and Chocolatey use their own sealed archives, re
     if (managed) {
       row.installer = await write(join(payload,'script'),script);
       const recipe = 'inert observed signed package bytes';
-      row.package = await write(join(payload,'branespace.0.1.0.1.nupkg'),recipe);
+      row.package = await write(join(payload,'branespace.'+version+'.'+build+'.nupkg'),recipe);
       row.packageVerification = await write(join(payload,'package-observation'),json({
-        schema:'branespace.chocolatey_package_observation.v1',qualified:false,verified:true,version,revision:1,package_version:'0.1.0.1',
+        schema:'branespace.chocolatey_package_observation.v1',qualified:false,verified:true,version,revision:build,package_version:version+'.'+build,
         package_sha256:sha(recipe),package_bytes:recipe.length,allowed_signer_sha256:[winPin],compatibility_sha256:sha(compatibility),
         manifest_sha256:sha(manifest),bootstrap_sha256:sha(script),bootstrap_bytes:Buffer.byteLength(script)}));
     } else {
@@ -424,6 +419,17 @@ test('production Windows direct and Chocolatey use their own sealed archives, re
     }
     rows.push(row);
   }
+  return { rows, manifests, shared, compatibility, lock, windowsPrefix };
+}
+
+test('production Windows direct and Chocolatey use their own sealed archives, reviewed recipe and complete stored offers', async t => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'brane-windows-owner-'));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  async function write(path, bytes) {
+    await writeFile(path,bytes,{mode:0o600});
+    return path;
+  }
+  const { rows, manifests, shared, compatibility, lock, windowsPrefix } = await windowsOwnerFixture(root, write, 'x86_64', 1, ['direct','chocolatey']);
   const sources = await write(join(root,'sources'),json({schemaVersion:1,platforms:rows}));
   const options = {sources,base:await write(join(root,'base'),'{"schemaVersion":1,"files":[]}'),'install-release':'0.1.0/1'};
   const payloads = join(root,'payloads');
@@ -485,6 +491,85 @@ test('production Windows direct and Chocolatey use their own sealed archives, re
     const badSelection=join(badPreview,'selection.json');
     await assert.rejects(storeQualifiedFiles({...split,base:badBase,selection:badSelection,'selection-sha256':sha(await readFile(badSelection)),workspace:badStore},store.client),/production_upload_stopped/);
     await assert.rejects(readFile(join(badStore,'result.json')), {code:'ENOENT'});
+  });
+  await t.test('adds only an explicitly selected native Windows Arm64 direct release and verifies its retained companions', async () => {
+    const revisions = { macos: 2, windows: 1, windowsArm64: 4 };
+    const base = join(root, 'split-store', 'APPLICATION_DOWNLOADS.json');
+    const armRoot = join(root, 'arm');
+    await mkdir(armRoot, { mode: 0o700 });
+    const arm = await windowsOwnerFixture(armRoot, write, 'arm64', 4, ['direct']);
+    const [direct] = arm.rows;
+    const doc = { schemaVersion: 1, desktopRevisions: revisions, platforms: [direct] };
+    const sources = await write(join(armRoot, 'source'), json(doc));
+    const armOptions = { ...options, base, sources };
+    const payloads = join(armRoot, 'payloads');
+    await previewQualifiedFiles({ ...armOptions, 'preview-payloads': true, workspace: payloads });
+    const payloadMap = await readFile(join(payloads, 'APPLICATION_DOWNLOADS.json'), 'utf8');
+    const built = prepareIndex(arm.compatibility, arm.lock, payloadMap, {track:'stable', revision:'4', 'windows-owner':'direct'},
+      undefined, arm.manifests[0], await readFile(direct.advisory.distribution, 'utf8'));
+    assert.equal(built.path, '/downloads/updates/v1/stable/windows/arm64.json');
+    await write(arm.shared.index, built.text);
+    async function previewAndStore(name, options) {
+      const workspace = join(armRoot, name + '-preview');
+      await previewQualifiedFiles({ ...options, workspace });
+      const selection = join(workspace, 'selection.json');
+      return storeQualifiedFiles({ ...options, selection, 'selection-sha256': sha(await readFile(selection)),
+        workspace:join(armRoot, name + '-store') }, store.client);
+    }
+    const completed = await previewAndStore('arm', armOptions);
+    assert.deepEqual(completed.desktopRevisions, revisions);
+    const mapPath = join(armRoot, 'arm-store', 'APPLICATION_DOWNLOADS.json');
+    const map = JSON.parse(await readFile(mapPath));
+    const prior = JSON.parse(await readFile(base));
+    assert.deepEqual(map.files.filter(row => prior.files.some(held => held.path === row.path)), prior.files);
+    assert.deepEqual(map.files.filter(row => !prior.files.some(held => held.path === row.path)).map(row => row.path).sort(),
+      [built.path, ...['install.ps1','application.zip','BranespaceInstaller.exe','payload.cat','payload.json'].map(name => arm.windowsPrefix + name)].sort());
+    const selection = JSON.parse(await readFile(join(armRoot, 'arm-store', 'selection.json')));
+    const pair = { macos:revisions.macos, windows:revisions.windows };
+    for (const changed of [pair, { ...revisions, windowsArm64: 5 }]) {
+      const wrong = await write(join(armRoot, 'wrong-selection'), json({ ...selection, desktopRevisions: changed }));
+      await assert.rejects(storeQualifiedFiles({ ...armOptions, selection:wrong, 'selection-sha256':sha(await readFile(wrong)),
+        workspace:join(armRoot, 'wrong-store') }, store.client), /qualification_desktop_selection_differs/);
+    }
+    const payloadPlan = async (input) => nativeReleaseInputs(json(input), options['install-release'], await readFile(base,'utf8'), {payloadsOnly:true});
+    const legacyRow = ({owner, advisory, ...row}) => row;
+    for (const input of [{ ...doc, desktopRevisions:pair }, { schemaVersion:1, platforms:[direct] },
+      { ...doc, platforms:[legacyRow(direct)] }, { ...doc, platforms:[{ ...rows[1], verification:direct.verification }] }]) {
+      await assert.rejects(payloadPlan(input), /explicit_windows_arm64_direct_selection_required/);
+    }
+    await assert.rejects(payloadPlan({ ...doc, platforms:[{ ...direct, verification:rows[0].verification }] }), /windows_verification_observation_differs/);
+    await assert.rejects(payloadPlan({ ...doc, desktopRevisions:{ ...revisions, windowsArm64:3 } }), /windows_installer_pins_differ/);
+    await assert.rejects(payloadPlan({ ...doc, platforms:[{ ...direct, advisory:{...direct.advisory,distribution:rows[0].advisory.distribution} }] }),
+      /windows_protected_distribution_differs/);
+    for (const [name, properties] of [['wrong-host', {observedArchitecture:'x86_64'}], ['wrong-profile', {supportArchitecture:'x86_64'}],
+      ['generic-lock', {lockSchema:'branespace.release_compatibility_lock.v1'}]]) {
+      const path = join(armRoot, name);
+      await mkdir(path, {mode:0o700});
+      const invalid = await windowsOwnerFixture(path, write, 'arm64', 4, ['direct'], properties);
+      await assert.rejects(payloadPlan({ ...doc, platforms:invalid.rows }), /windows_arm64_native_inputs_differ/);
+    }
+    const heldSources = await write(join(armRoot, 'held-source'), json({...doc, platforms:[legacyRow(rows[0])]}));
+    const held = { ...options, base:mapPath, sources:heldSources };
+    assert.deepEqual((await previewAndStore('held', held)).desktopRevisions, revisions);
+    for (const path of [built.path, ...['install.ps1','application.zip','BranespaceInstaller.exe','payload.cat','payload.json'].map(n => arm.windowsPrefix+n)]) {
+      const without = await write(join(armRoot,'incomplete'), json({...map, files:map.files.filter(row => row.path !== path)}));
+      await assert.rejects(previewQualifiedFiles({...held, base:without, workspace:join(armRoot,'incomplete-preview')}),
+        /selected_desktop_advisory_missing|selected_windows_arm64_direct_files_missing/);
+    }
+    const wrongIndex = JSON.parse(built.text);
+    wrongIndex.releases[0].compatibility_sha256 = 'sha256:' + sha('another Windows build');
+    for (const [name, path, bytes] of [
+      ['empty-index', built.path, json({...wrongIndex, releases:[]})],
+      ['wrong-index', built.path, json(wrongIndex)],
+      ['wrong-archive', arm.windowsPrefix+'application.zip', 'unrelated archive'],
+      ['wrong-exe', arm.windowsPrefix+'BranespaceInstaller.exe', 'unrelated installer'],
+    ]) {
+      const body = Buffer.from(bytes);
+      store.data.set(sha(body), body);
+      const changed = await write(join(armRoot,name), json({...map, files:map.files.map(row => row.path === path ? {path,...fact(body)} : row)}));
+      await assert.rejects(previewAndStore(name, {...held,base:changed}), /production_upload_stopped/);
+      await assert.rejects(readFile(join(armRoot,name+'-store','result.json')), {code:'ENOENT'});
+    }
   });
   const mapText=await readFile(join(root,'store','APPLICATION_DOWNLOADS.json'),'utf8');
   const map=parseDownloadManifest(mapText,'production'), prefix=windowsPrefix+'chocolatey/';

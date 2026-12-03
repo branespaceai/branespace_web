@@ -9,10 +9,12 @@ import { chocolateyPackageVersion, isUpdateIndexPath, MAX_UPDATE_BYTES, parseDow
 import { createProductionClient, inspectProductionReceipt, PRODUCTION_BUCKET, readPrivateControl,
   storeProductionObject } from '../../apps/site/scripts/stage-application-object.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
+import { windowsManifest } from '../../apps/site/scripts/prepare-windows-release.mjs';
 import { nativeReleaseInputs } from './native-plans.mjs';
 import { aptCatalogScope, validateAptCatalog } from './apt-indexes.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const windowsArmIndex = '/downloads/updates/v1/stable/windows/arm64.json';
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const stable = /^(?:0|[1-9][0-9]{0,3})\.(?:0|[1-9][0-9]{0,3})\.(?:0|[1-9][0-9]{0,3})\/[1-9][0-9]{0,3}$/;
 function requireFact(value, code) { if (!value) throw new Error(code); }
@@ -92,6 +94,13 @@ function selectedDesktopOffers(map, installRelease, revisions) {
   const managedWin = winRoot + 'chocolatey/branespace.' + chocolateyPackageVersion(version, revisions.windows) + '.nupkg';
   offers.set(macIndex, [{ owner: 'direct', path: directMac }, ...(map.has(managedMac) ? [{ owner: 'homebrew', path: managedMac }] : [])]);
   offers.set(winIndex, [{ owner: 'direct', path: directWin }, ...(map.has(managedWin) ? [{ owner: 'chocolatey', path: managedWin }] : [])]);
+  if (revisions.windowsArm64 !== undefined) {
+    const root = `/downloads/windows/production/${version}/arm64/${revisions.windowsArm64}/`;
+    requireFact(map.has(windowsArmIndex), 'selected_desktop_advisory_missing');
+    requireFact(['application.zip', 'BranespaceInstaller.exe', 'payload.cat', 'payload.json', 'install.ps1'].every(
+      name => map.has(root + name)) && map.get(root + 'install.ps1').size <= 65536, 'selected_windows_arm64_direct_files_missing');
+    offers.set(windowsArmIndex, [{ owner: 'direct', path: root + 'payload.json' }]);
+  }
   return offers;
 }
 
@@ -99,6 +108,7 @@ async function verifiedReadbacks(prepared, client, scopedOffers, selectedDesktop
   const map = parseDownloadManifest(prepared.candidateText, 'production');
   const digestRows = new Map();
   const aptExpiries = [];
+  const armManifests = new Map(), armOffers = new Map();
   digestRows.set(prepared.candidateSha256, [{ size: Buffer.byteLength(prepared.candidateText), path: '' }]);
   for (const item of map.values()) {
     const entries = digestRows.get(item.sha256) ?? [];
@@ -109,7 +119,8 @@ async function verifiedReadbacks(prepared, client, scopedOffers, selectedDesktop
     const size = entries[0].size;
     const indexes = entries.filter(item => isUpdateIndexPath(item.path));
     const aptCatalogs = entries.map(item => aptCatalogScope(item.path)).filter(Boolean);
-    const keep = indexes.length > 0 || aptCatalogs.length > 0;
+    const armPayloads = entries.filter(item => /^\/downloads\/windows\/production\/[^/]+\/arm64\/\d+\/payload\.json$/.test(item.path));
+    const keep = indexes.length > 0 || aptCatalogs.length > 0 || armPayloads.length > 0;
     const response = await client.send(new GetObjectCommand({ Bucket: PRODUCTION_BUCKET,
       Key: 'sha256/' + checksum, ChecksumMode: 'ENABLED' }), { abortSignal: AbortSignal.timeout(480000) });
     try {
@@ -126,9 +137,22 @@ async function verifiedReadbacks(prepared, client, scopedOffers, selectedDesktop
       requireFact(length === size && hash.digest('hex') === checksum, 'stored_object_bytes_differ');
       if (keep) {
         const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+        for (const { path } of armPayloads) {
+          const manifest = windowsManifest(raw), root = path.slice(0, -'payload.json'.length);
+          requireFact(manifest.architecture === 'arm64' && path.split('/')[4] === manifest.version, 'held_windows_arm64_manifest_differs');
+          for (const [file, hash, bytes] of [['application.zip', manifest.archive_sha256, manifest.archive_bytes],
+            ['BranespaceInstaller.exe', manifest.installer_sha256, manifest.installer_bytes]]) {
+            const actual = map.get(root + file);
+            requireFact(actual?.sha256 === hash && actual.size === bytes, 'held_windows_arm64_payload_differs');
+          }
+          armManifests.set(path, 'sha256:' + manifest.compatibility_sha256);
+        }
         for (const index of indexes) {
           parseUpdateIndex(raw, index.path, 'production', map);
           const releases = JSON.parse(raw).releases;
+          if (index.path === windowsArmIndex) {
+            for (const entry of releases) armOffers.set(entry.delivery.path, entry.compatibility_sha256);
+          }
           for (const offer of selectedDesktop.get(index.path) ?? []) {
             requireFact(releases.some(entry => entry.installation_owner === offer.owner && entry.delivery.path === offer.path),
               'selected_desktop_delivery_not_in_advisory');
@@ -143,6 +167,9 @@ async function verifiedReadbacks(prepared, client, scopedOffers, selectedDesktop
       }
     } finally { response.Body?.destroy(); }
   }
+  for (const [path, compatibility] of armOffers) {
+    requireFact(armManifests.get(path) === compatibility, 'held_windows_arm64_advisory_differs');
+  }
   return aptExpiries.length ? Math.min(...aptExpiries) : null;
 }
 
@@ -152,7 +179,7 @@ export async function storeQualifiedFiles(options, suppliedClient) {
   const selection = selectedRelease(raw, options['selection-sha256']);
   requireFact(selection.baseSha256 === sha(base), 'qualification_base_differs');
   const { plan, prepared, selectedDesktop, scopedOffers, selection: derived } = await candidate(rawSources, base, selection.installRelease);
-  requireFact(derived.schemaVersion === selection.schemaVersion && ['macos','windows'].every(
+  requireFact(derived.schemaVersion === selection.schemaVersion && ['macos','windows','windowsArm64'].every(
     platform => derived.desktopRevisions?.[platform] === selection.desktopRevisions?.[platform]), 'qualification_desktop_selection_differs');
   requireFact(selection.mapSha256 === prepared.candidateSha256, 'qualification_map_differs');
   const map = parseDownloadManifest(prepared.candidateText, 'production');
