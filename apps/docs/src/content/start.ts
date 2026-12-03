@@ -1,9 +1,9 @@
 import { INSTALLATION } from '@branespace/brand';
 import type { DocPage } from './types';
 
-const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.2/';
+const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.3/';
 const coreHotfixWheel = coreHotfixRoot + 'branespace-0.1.0-py3-none-any.whl';
-const verifiedHotfixWheel = coreHotfixWheel + '#sha256=5ec011cb2162dfc05d478edbf6b4158d6174290091ce2b411ef397708b397dcc';
+const verifiedHotfixWheel = coreHotfixWheel + '#sha256=f7478b91f04c6d639df0bc44f11e47672c35e8e2e66e32ddd9162c5f9c63714d';
 
 export const overview: DocPage = {
   slug: 'overview',
@@ -202,10 +202,10 @@ export const sourceInstallation: DocPage = {
     { type: 'heading', level: 3, text: 'Where does the Chocolatey package come from?' },
     { type: 'paragraph', text: 'The signed .nupkg on Get Started comes from Branespace. The local-source command below installs that downloaded package. To use the shorter “choco install branespace” command with the default Chocolatey Community source, that source must be enabled and the version must have passed Community moderation.' },
     { type: 'heading', level: 3, text: 'Windows Core CLI', id: 'windows-core-cli' },
-    { type: 'paragraph', text: 'For a new command-line workspace, install 64-bit CPython 3.14 and download the Core 0.1.0 hotfix 2 wheel into an empty folder. Open PowerShell there as your normal user. These commands create an isolated Python environment and a local SQLite workspace, then check its health.' },
+    { type: 'paragraph', text: 'For a new command-line workspace, install 64-bit CPython 3.14 and download the Core 0.1.0 hotfix 3 wheel into an empty folder. Open PowerShell there as your normal user. These commands create an isolated Python environment and a local SQLite workspace, then check its health.' },
     { type: 'links', items: [
-      { label: 'Download the Core 0.1.0 hotfix 2 wheel', href: coreHotfixWheel, description: 'Python package for the CLI.', external: true },
-      { label: 'Download the hotfix 2 source archive', href: coreHotfixRoot + 'branespace-0.1.0.tar.gz', description: 'Source distribution for the same build.', external: true },
+      { label: 'Download the Core 0.1.0 hotfix 3 wheel', href: coreHotfixWheel, description: 'Python package for the CLI.', external: true },
+      { label: 'Download the hotfix 3 source archive', href: coreHotfixRoot + 'branespace-0.1.0.tar.gz', description: 'Source distribution for the same build.', external: true },
     ] },
     { type: 'code', language: 'powershell', code: 'python -m venv .venv\n.\\.venv\\Scripts\\python.exe -m pip install --no-compile ".\\branespace-0.1.0-py3-none-any.whl[server]"\n.\\.venv\\Scripts\\python.exe -m branespace init --home .\\branespace-data\n.\\.venv\\Scripts\\python.exe -m branespace doctor --home .\\branespace-data' },
     { type: 'paragraph', text: 'To use the local Core API, start the server in the same PowerShell window. Leave it running and open http://127.0.0.1:8765/api/v1/status in your browser to see the workspace health checks.' },

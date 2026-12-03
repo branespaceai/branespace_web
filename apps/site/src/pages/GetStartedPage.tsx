@@ -199,7 +199,7 @@ export function GetStartedPage() {
               <h3>Core CLI for developers</h3>
               <p>Use 64-bit Python 3.14 to create a local SQLite workspace and check its health from the command line. The graphical workspace is part of the desktop app.</p>
               <div class="bs-start-core__links">
-                <a class="button button-primary" href={CORE_RELEASE_PATH + CORE_FILES.wheel.name} download={CORE_FILES.wheel.name}><Icon name="download" />Download Core 0.1.0 hotfix 2 for Python</a>
+                <a class="button button-primary" href={CORE_RELEASE_PATH + CORE_FILES.wheel.name} download={CORE_FILES.wheel.name}><Icon name="download" />Download Core 0.1.0 hotfix 3 for Python</a>
                 <a class="bs-start-link" href={CORE_RELEASE_PATH + CORE_FILES.source.name} download={CORE_FILES.source.name}>Source archive</a>
               </div>
               <p>For a new installation, download the wheel into an empty folder and open PowerShell there as your ordinary user.</p>
