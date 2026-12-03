@@ -7,7 +7,7 @@ const { INSTALLATION } = load('../../packages/brand/src/index.ts');
 const { installerAvailability, publishedHomebrew } = load('src/lib/installerAvailability.ts', {
   AbortSignal, require: () => ({ INSTALLATION }),
 });
-const managedHash = 'sha256:d7d4712913e0dfca20eb378ee8e1fc800cfa0eb0f16ff24e6ba2067b54af5bd6';
+const managedHash = 'sha256:859776d337f73c70b846fd9d76ea52fdb819dbc160be468cba143fc99ca2fbcb';
 
 function linuxFetcher(offers) {
   return async (path, options) => {
@@ -51,7 +51,7 @@ test('Linux lists only each signed distribution, architecture and current revisi
   assert.equal((await installerAvailability('linux', linuxFetcher({}))).linuxPackages.length, 0);
 });
 
-function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'production', release = '0.1.0/4' } = {}) {
+function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'production', release = '0.1.0/5' } = {}) {
   const { homebrewAvailability } = load('src/worker/installers.ts', {
     Request, Response, require: () => ({
       parseInstallRelease: load('src/worker/downloads.ts').parseInstallRelease,
@@ -64,7 +64,7 @@ function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'produc
   return homebrewAvailability(new Request('https://branespace.ai/install/homebrew', { method }),
     { APPLICATION_INSTALL_RELEASE: release, APPLICATION_RELEASE_CHANNEL: channel });
 }
-const managed = { installation_owner: 'homebrew', version: '0.1.0', revision: 4, delivery: { sha256: managedHash } };
+const managed = { installation_owner: 'homebrew', version: '0.1.0', revision: 5, delivery: { sha256: managedHash } };
 
 test('Homebrew exposes the published immutable recipe only for its available managed image, without external fetch', async () => {
   for (const index of [[], [{ ...managed, installation_owner: 'direct' }], [{ ...managed, revision: 1 }],
@@ -79,7 +79,7 @@ test('Homebrew exposes the published immutable recipe only for its available man
   const result = await homebrewRoute([managed]);
   assert.equal(result.status, 204);
   assert.equal(result.headers.get('Cache-Control'), 'no-store');
-  assert.equal(result.headers.get('Link'), '<https://raw.githubusercontent.com/branespaceai/homebrew-tap/99c0c2a8b4e07989197a25ef43596cc93fffc771/Casks/branespace.rb>; rel="describedby"');
+  assert.equal(result.headers.get('Link'), '<https://raw.githubusercontent.com/branespaceai/homebrew-tap/fd122c0501a84b4f147ef8626999648fac249d2d/Casks/branespace.rb>; rel="describedby"');
   assert.equal(await publishedHomebrew(async (path, options) => {
     assert.equal(path, '/install/homebrew'); assert.equal(options.method, 'HEAD'); return result;
   }), true);
@@ -89,7 +89,8 @@ test('Homebrew exposes the published immutable recipe only for its available man
 test('independent desktop updates preserve the public Homebrew tap only while its exact managed image remains offered', async () => {
   assert.equal((await homebrewRoute([managed],{release:'0.1.0/1;macos=1;windows=2'})).status,404);
   assert.equal((await homebrewRoute([managed],{release:'0.1.0/1;macos=2;windows=1'})).status,404);
-  for (const release of ['0.1.0/1;macos=4;windows=1','0.1.0/1;macos=4;windows=2','0.1.0/1;macos=5;windows=2']) {
+  assert.equal((await homebrewRoute([managed],{release:'0.1.0/1;macos=4;windows=2'})).status,404);
+  for (const release of ['0.1.0/1;macos=5;windows=1','0.1.0/1;macos=5;windows=2','0.1.0/1;macos=6;windows=2']) {
     assert.equal((await homebrewRoute([managed],{release})).status,204);
     assert.equal((await homebrewRoute([{...managed,revision:1}],{release})).status,404);
     assert.equal((await homebrewRoute([{...managed,delivery:{sha256:'sha256:'+'1'.repeat(64)}}],{release})).status,404);
