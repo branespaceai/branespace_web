@@ -433,7 +433,7 @@ test('Windows channel mismatch and unsupported coordinates fail before storage a
   for (const [route, channel] of [
     [`${windowsRoot}/install.ps1`, undefined], [`${windowsRoot}/install.ps1`, 'production'],
     [`${windowsRoot.replace('/staging/', '/production/')}/install.ps1`, 'staging'],
-    [`${windowsRoot.replace('/x86_64/', '/arm64/')}/install.ps1`, 'staging'],
+    [`${windowsRoot.replace('/x86_64/', '/ia32/')}/install.ps1`, 'staging'],
     [`${windowsRoot.replace('/7', '/0')}/install.ps1`, 'staging'],
     [`${windowsRoot.replace('/7', '/07')}/install.ps1`, 'staging'],
     [`${windowsRoot.replace('0.1.0rc1', 'latest')}/install.ps1`, 'staging'],
@@ -472,6 +472,26 @@ function publicRelease(paths) {
     path, sha256: digest, size: payload.length,
   })) });
   return env;
+}
+
+function distinguishPowerShellScripts(env) {
+  const map = JSON.parse(env.APPLICATION_DOWNLOADS);
+  const scripts = new Map();
+  for (const file of map.files.filter(row => row.path.endsWith('/install.ps1'))) {
+    const bytes = Buffer.from('checked immutable script at ' + file.path);
+    file.sha256 = createHash('sha256').update(bytes).digest('hex');
+    file.size = bytes.length;
+    scripts.set('sha256/' + file.sha256, { size:file.size, checksums:{ sha256:Uint8Array.from(Buffer.from(file.sha256,'hex')).buffer }, bytes });
+  }
+  const bucket = env.APPLICATION_RELEASES;
+  env.APPLICATION_RELEASES = {
+    head: key => scripts.get(key) ?? bucket.head(key),
+    get(key) {
+      const script = scripts.get(key);
+      return script ? { ...script, body:new Response(script.bytes).body } : bucket.get(key);
+    },
+  };
+  env.APPLICATION_DOWNLOADS = JSON.stringify(map);
 }
 
 test('public shell bootstrap names only the selected immutable installers and verifies them before execution', async () => {
@@ -731,6 +751,52 @@ test('Windows direct and Chocolatey read their own checked production bytes and 
   assert.equal(result.direct, 'unavailable'); assert.equal(result.chocolatey, 'unavailable');
 });
 
+test('Windows on Arm is offered only for its selected complete native revision', async () => {
+  const armAlias = '/install/windows/arm64.ps1';
+  const amdPrefix = publicWindowsPrefix;
+  const armPrefix = amdPrefix.replace('/x86_64/1/', '/arm64/2/');
+  const names = ['install.ps1', 'payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe'];
+  const paths = [amdPrefix, armPrefix].flatMap(prefix => names.map(name => prefix + name));
+  const env = publicRelease(paths);
+  distinguishPowerShellScripts(env);
+  for (const binding of ['0.1.0/1', '0.1.0/1;macos=1;windows=1']) {
+    env.APPLICATION_INSTALL_RELEASE = binding;
+    assert.equal((await worker.fetch(page(armAlias, 'HEAD'), env)).status, 404);
+    assert.deepEqual([...(await probeRelease('windows', env)).architectures], ['x86_64']);
+  }
+  const pair = { macos: 1, windows: 1, windowsArm64: 2 };
+  const binding = downloads.installReleaseBinding('0.1.0/1', pair);
+  assert.equal(binding, '0.1.0/1;macos=1;windows=1;windows-arm64=2');
+  env.APPLICATION_INSTALL_RELEASE = binding;
+  for (const [alias, arch, prefix] of [['/install.ps1', 'x86_64', amdPrefix], [armAlias, 'arm64', armPrefix]]) {
+    const reply = await worker.fetch(page(alias), env);
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers.get('Branespace-Installer-Targets'), 'windows/' + arch);
+    assert.equal(await reply.text(), 'checked immutable script at ' + prefix + 'install.ps1');
+  }
+  assert.deepEqual([...(await probeRelease('windows', env)).architectures], ['x86_64', 'arm64']);
+  for (const name of names) {
+    const partial = publicRelease(paths.filter(path => path !== armPrefix + name));
+    partial.APPLICATION_INSTALL_RELEASE = binding;
+    assert.deepEqual([...(await probeRelease('windows', partial)).architectures], ['x86_64']);
+  }
+  const armOnly = publicRelease(names.map(name => armPrefix + name));
+  armOnly.APPLICATION_INSTALL_RELEASE = binding;
+  assert.deepEqual([...(await probeRelease('windows', armOnly)).architectures], ['arm64']);
+  assert.equal((await worker.fetch(page('/install.ps1', 'HEAD'), armOnly)).status, 404);
+  assert.equal((await probeRelease('windows', armOnly)).chocolatey, 'pending');
+  const wrongHeader = async (path, options) => {
+    const reply = await worker.fetch(new Request('https://branespace.ai' + path, options), env);
+    if (path === armAlias) reply.headers.set('Branespace-Installer-Targets', 'windows/x86_64');
+    return reply;
+  };
+  assert.deepEqual([...(await installerAvailability('windows', wrongHeader)).architectures], ['x86_64']);
+  for (const invalid of ['0', '01', '10000', '2;windows-arm64=1', '2\n']) {
+    assert.equal(downloads.parseInstallRelease(binding.slice(0, -1) + invalid), undefined);
+  }
+  assert.throws(() => downloads.installReleaseBinding('0.1.0/1', { ...pair, windowsArm64: undefined }));
+});
+
 test('a presentation fallback, network failure or invalid release metadata never offers a command', async () => {
   for (const get of [() => new Response('<html>App</html>'), () => { throw Error('offline'); },
     () => new Response(null, { headers: { 'Branespace-Installer-Version': INSTALLATION.version, 'Branespace-Installer-Targets': 'other' } })]) {
@@ -829,18 +895,7 @@ test('Mac-first and Windows-first promotions select the exact independent aliase
       for (const name of owners) { paths.add(direct + name); paths.add(direct + 'chocolatey/' + name); }
       paths.add(direct + 'install.ps1'); paths.add(recipe);
       const env = publicRelease([...paths]);
-      const files = JSON.parse(env.APPLICATION_DOWNLOADS);
-      const scripts = new Map();
-      for (const file of files.files.filter(file => file.path.endsWith('/install.ps1'))) {
-        const bytes = Buffer.from('checked immutable script at ' + file.path);
-        file.sha256 = createHash('sha256').update(bytes).digest('hex'); file.size = bytes.length;
-        scripts.set('sha256/' + file.sha256, { size:file.size, checksums:{ sha256:Uint8Array.from(Buffer.from(file.sha256,'hex')).buffer }, bytes });
-      }
-      const { head, get } = env.APPLICATION_RELEASES;
-      env.APPLICATION_RELEASES = { head:key=>scripts.get(key) ?? head(key), get:key=>{
-        const script=scripts.get(key); return script ? {...script,body:new Response(script.bytes).body} : get(key);
-      } };
-      env.APPLICATION_DOWNLOADS=JSON.stringify(files);
+      distinguishPowerShellScripts(env);
       env.APPLICATION_INSTALL_RELEASE = downloads.installReleaseBinding('0.1.0/1', { macos, windows });
       assert.equal((await probeRelease('macos',env)).macImage,macImage);
       const powershell = await worker.fetch(page('/install.ps1'),env);

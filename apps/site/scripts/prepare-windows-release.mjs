@@ -38,7 +38,7 @@ export function windowsManifest(raw) {
   if (JSON.stringify(record) + '\n' !== raw || record.schema !== 'branespace.windows_download.v1' ||
       typeof record.version !== 'string' ||
       !/^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})(?:(a|b|rc)[1-9][0-9]{0,3})?$/.test(record.version) ||
-      record.architecture !== 'x86_64' || !hex(record.compatibility_sha256) ||
+      !['x86_64', 'arm64'].includes(record.architecture) || !hex(record.compatibility_sha256) ||
       !hex(record.archive_sha256) || !size(record.archive_bytes, 2 * 1024 ** 3) ||
       !hex(record.installer_sha256) || !size(record.installer_bytes, 64 * 1024 ** 2)) {
     throw stop('invalid_windows_payload_manifest');
@@ -65,7 +65,7 @@ export function windowsPlan(report, manifestText, script, catalog, options, pack
   const url = new URL(options['base-url']);
   const chocolatey = options.package !== undefined;
   const revision = url.pathname.split('/').at(chocolatey ? -2 : -1);
-  const prefix = `/downloads/windows/${channel}/${manifest.version}/x86_64/${revision}` + (chocolatey ? '/chocolatey' : '');
+  const prefix = `/downloads/windows/${channel}/${manifest.version}/${manifest.architecture}/${revision}` + (chocolatey ? '/chocolatey' : '');
   if (!/^[1-9][0-9]{0,3}$/.test(revision) || url.href !== options['base-url'] ||
       url.href !== (production ? 'https://branespace.ai' : ORIGIN) + prefix) throw stop('explicit_windows_' + channel + '_directory_required');
   const literals = { Channel: channel, BaseUrl: url.href, ExpectedVersion: manifest.version,

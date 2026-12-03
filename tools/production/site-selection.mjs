@@ -26,7 +26,7 @@ export function siteSelection(approvedSha256, selectionText, receiptText) {
   if (split) receiptKeys.push('desktopRevisions');
   assert.ok(result && Object.keys(result).sort().join() === receiptKeys.sort().join() &&
     result.schemaVersion === selected.schemaVersion && (!split || (validDesktopRevisions(result.desktopRevisions) &&
-      ['macos','windows'].every(platform => result.desktopRevisions[platform] === selected.desktopRevisions[platform]))) &&
+      ['macos','windows','windowsArm64'].every(platform => result.desktopRevisions[platform] === selected.desktopRevisions[platform]))) &&
     result.bucket === 'branespace-app-releases' && result.deployed === false &&
     result.selectionSha256 === approvedSha256 && result.baseSha256 === selected.baseSha256 &&
     result.mapSha256 === selected.mapSha256 && result.installRelease === selected.installRelease &&

@@ -48,24 +48,27 @@ export function isProductionLinuxDistribution(owner: string, value: unknown, arc
 }
 export const MAX_UPDATE_BYTES = 65536;
 const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
-const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/x86_64/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`);
+const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64|arm64)/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`);
 
-const CHOCOLATEY_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/x86_64/([1-9][0-9]{0,3})/chocolatey/([^/]+)$`);
+const CHOCOLATEY_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64)/([1-9][0-9]{0,3})/chocolatey/([^/]+)$`);
 
-export interface DesktopRevisions { macos: number; windows: number }
+export interface DesktopRevisions { macos: number; windows: number; windowsArm64?: number }
 
 export function validDesktopRevisions(value: unknown): value is DesktopRevisions {
-  if (!value || typeof value !== 'object' || Object.keys(value).sort().join() !== 'macos,windows') return false;
+  if (!value || typeof value !== 'object') return false;
+  const keys = Object.keys(value).sort().join();
+  if (keys !== 'macos,windows' && keys !== 'macos,windows,windowsArm64') return false;
   return Object.values(value).every(n => Number.isInteger(n) && n >= 1 && n <= 9999);
 }
 
-const INSTALL_RELEASE = /^((?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3}))\/([1-9]\d{0,3})(?:;macos=([1-9]\d{0,3});windows=([1-9]\d{0,3}))?$/;
+const INSTALL_RELEASE = /^((?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3}))\/([1-9]\d{0,3})(?:;macos=([1-9]\d{0,3});windows=([1-9]\d{0,3})(?:;windows-arm64=([1-9]\d{0,3}))?)?$/;
 
 export function parseInstallRelease(binding: string | undefined) {
   const match = typeof binding === 'string' && INSTALL_RELEASE.exec(binding);
   if (!match || match[0] !== binding) return undefined;
   return { version: match[1]!, revision: Number(match[2]), independent: match[3] !== undefined,
-    macos: Number(match[3] ?? match[2]), windows: Number(match[4] ?? match[2]) };
+    macos: Number(match[3] ?? match[2]), windows: Number(match[4] ?? match[2]),
+    ...(match[5] ? { windowsArm64: Number(match[5]) } : {}) };
 }
 
 export function installReleaseBinding(release: string, revisions?: DesktopRevisions) {
@@ -73,7 +76,9 @@ export function installReleaseBinding(release: string, revisions?: DesktopRevisi
   if (!base || base.independent || (revisions !== undefined && !validDesktopRevisions(revisions))) {
     throw new Error('Invalid public install release selection.');
   }
-  return revisions ? release + ';macos=' + revisions.macos + ';windows=' + revisions.windows : release;
+  if (!revisions) return release;
+  return release + ';macos=' + revisions.macos + ';windows=' + revisions.windows +
+    (revisions.windowsArm64 === undefined ? '' : ';windows-arm64=' + revisions.windowsArm64);
 }
 
 /** Match the native Chocolatey renderer's ordered version/revision spelling. */
@@ -89,13 +94,14 @@ export function chocolateyPackageVersion(version: string, revision: number): str
 function windowsRoute(path: string) {
   const direct = WINDOWS_PATH.exec(path), match = direct ?? CHOCOLATEY_PATH.exec(path);
   if (!match) return null;
+  const [, channel, version, architecture, revision, filename] = match;
   if (!direct) {
     let packageName;
-    try { packageName = `branespace.${chocolateyPackageVersion(match[2]!, Number(match[3]))}.nupkg`; }
+    try { packageName = `branespace.${chocolateyPackageVersion(version!, Number(revision))}.nupkg`; }
     catch { return null; }
-    if (!['payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe', packageName].includes(match[4]!)) return null;
+    if (!['payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe', packageName].includes(filename!)) return null;
   }
-  return { channel: match[1], version: match[2], revision: match[3], filename: match[4]!,
+  return { channel, version, architecture, revision, filename: filename!,
     owner: direct ? 'direct' : 'chocolatey' };
 }
 
@@ -109,7 +115,7 @@ interface UpdateRoute {
 
 function updateRoute(path: string, channel = 'production'): UpdateRoute | null {
   const match = UPDATE_PATH.exec(path);
-  if (match && (match[2] !== 'windows' || match[3] === 'x86_64')) {
+  if (match) {
     return { track: match[1]!, platform: match[2]!, arch: match[3]! };
   }
   const scoped = /^\/downloads\/updates\/v1\/(stable)\/linux\/(apt|dnf)\/([^/]+\/[^/]+)\/(arm64|x86_64)\.json$/.exec(path);
@@ -356,7 +362,7 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
     } else {
       const parts = windowsRoute(delivery.path), chocolatey = entry.installation_owner === 'chocolatey';
       const name = chocolatey ? `branespace.${entry.package_version}.nupkg` : 'payload.json';
-      if (!parts || parts.channel !== channel || parts.version !== entry.version ||
+      if (!parts || parts.channel !== channel || parts.architecture !== route.arch || parts.version !== entry.version ||
           parts.revision !== String(entry.revision) || parts.owner !== entry.installation_owner ||
           parts.filename !== name) throw new Error('Wrong Windows payload coordinate.');
       // Native admission authenticates the manifest (embedded in the signed recipe

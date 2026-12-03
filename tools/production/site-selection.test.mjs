@@ -108,6 +108,14 @@ test('independent revisions require one original protected selection and a match
   }
   assert.throws(()=>siteSelection(approved,document,JSON.stringify({...completed,schemaVersion:1})));
   assert.throws(()=>siteSelection(sha(text),text,JSON.stringify({...storeReceipt,desktopRevisions:revisions})));
+  const withArm = { ...revisions, windowsArm64: 4 };
+  const armSource = { ...source, desktopRevisions:withArm }, armText = JSON.stringify(armSource);
+  const armReceipt = { ...completed, selectionSha256:sha(armText), desktopRevisions:withArm };
+  assert.deepEqual(siteSelection(sha(armText),armText,JSON.stringify(armReceipt)),armSource);
+  for (const changed of [revisions, {...withArm,windowsArm64:3}, {...withArm,windowsArm64:'4'}]) {
+    assert.throws(()=>siteSelection(sha(armText),armText,JSON.stringify({...armReceipt,desktopRevisions:changed})));
+  }
+  assert.throws(()=>siteSelection(approved,document,JSON.stringify({...completed,desktopRevisions:withArm})));
 });
 
 test('activation binds both selected revisions, carries them through a legacy Linux update, and refuses candidate drift', async t=>{
@@ -115,11 +123,20 @@ test('activation binds both selected revisions, carries them through a legacy Li
   const config=join(dir,'site.json');await writeFile(config,JSON.stringify(await productionConfig('site',{CLOUDFLARE_ACCOUNT_ID:account})));
   const binding='0.1.0/1;macos=2;windows=1';
   const storedSource={...selected,schemaVersion:2,desktopRevisions:{macos:2,windows:1}};
-  for (const [name,source,prior,actual,success] of [
+  const armSource={...storedSource,desktopRevisions:{macos:2,windows:1,windowsArm64:4}};
+  const withArm=binding+';windows-arm64=4', priorArm='0.1.0/1;macos=1;windows=1;windows-arm64=4';
+  for (const [name,source,prior,actual,success,expected=binding] of [
     ['mac',storedSource,'0.1.0/1',binding,true],
     ['linux',selected,binding,binding,true],
     ['change',storedSource,'0.1.0/1','0.1.0/1;macos=1;windows=2',false],
     ['legacy-base',{...selected,installRelease:'0.1.0/2'},binding,'0.1.0/2',false],
+    ['new-arm',armSource,binding,withArm,true,withArm],
+    ['carry-legacy-arm',selected,withArm,withArm,true,withArm],
+    ['carry-held-arm',storedSource,priorArm,withArm,true,withArm],
+    ['explicit-arm-advance',armSource,binding+';windows-arm64=3',withArm,true,withArm],
+    ['arm-version',{...storedSource,installRelease:'0.1.1/1'},withArm,binding,false],
+    ['lost-arm',armSource,binding,binding,false,withArm],
+    ['changed-held-arm',storedSource,priorArm,binding+';windows-arm64=3',false,withArm],
   ]) {
     const selectedText=JSON.stringify(source)+'\n',selectionSha=sha(selectedText), receipt=join(dir,name);
     const store={...storeReceipt,...source,selectionSha256:selectionSha};let active=false,issued=false,uploaded=false;
@@ -129,11 +146,11 @@ test('activation binds both selected revisions, carries them through a legacy Li
         {deployment:oldDeployment,versionId:old,mapSha256:source.baseSha256,version:workerWith(prior)},
       readVersion:async()=>workerWith(actual),
       run:async(args,output)=>{ if(args[1]==='upload'){
-        uploaded=true; assert.ok(args.includes('APPLICATION_INSTALL_RELEASE:'+binding));await writeFile(output,JSON.stringify({type:'version-upload',version:1,worker_name:'branespace-site',version_id:versionId})+'\n');
+        uploaded=true; assert.ok(args.includes('APPLICATION_INSTALL_RELEASE:'+expected));await writeFile(output,JSON.stringify({type:'version-upload',version:1,worker_name:'branespace-site',version_id:versionId})+'\n');
       }else{issued=true;active=true;} },
     });
     if(success)assert.equal((await result).state,'active_version_verified');else await assert.rejects(result);
     assert.equal(issued,success);
-    if(name==='legacy-base') assert.equal(uploaded,false);
+    if(name==='legacy-base' || name==='arm-version') assert.equal(uploaded,false);
   }
 });
