@@ -1,4 +1,4 @@
-import { A, useLocation, useParams } from '@solidjs/router';
+import { A, Navigate, useLocation, useParams } from '@solidjs/router';
 import { For, Match, Show, Switch } from 'solid-js';
 import { AvailabilityBadge, AvailabilityGlyph } from './components/AvailabilityBadge';
 import { DocBlockView } from './components/DocBlockView';
@@ -16,10 +16,20 @@ import { usePageMeta } from './lib/meta';
 import { useMainContentRouteFocus } from './lib/focus';
 import { groupOf } from './lib/navigation';
 
+// Keep bookmarks to sections that moved out of the installation walkthrough.
+const movedInstallSections = new Map([
+  ['#anthropic-setup', '/agent-profiles#agent-provider-examples'],
+  ...['windows-x64', 'windows-arm64', 'run-a-verified-download', 'open-the-installed-windows-app',
+    'windows-update-recovery', 'windows-core-cli', 'upgrade-core-cli']
+    .map((id): [string, string] => [`#${id}`, `/windows-installation#${id}`]),
+  ['#where-does-the-chocolatey-package-come-from', '/windows-installation#local-chocolatey'],
+]);
+
 export function DocsPage() {
   const params = useParams<{ slug?: string }>();
   const location = useLocation();
   const page = () => findDoc(params.slug);
+  const movedSection = () => params.slug === 'source-installation' && movedInstallSections.get(location.hash);
   const isIndex = () => !params.slug;
 
   usePageMeta(() => ({
@@ -38,6 +48,7 @@ export function DocsPage() {
         <DocsSidebar />
         <main class="docs-main" id="main-content" tabindex="-1">
           <Switch>
+            <Match when={movedSection()} keyed>{href => <Navigate href={href} />}</Match>
             <Match when={page()} keyed>{(doc) => <DocArticle doc={doc} />}</Match>
             <Match when={isIndex()}><DocsIndex /></Match>
             <Match when={true}><DocsNotFound slug={params.slug ?? ''} /></Match>

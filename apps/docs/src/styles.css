@@ -1146,6 +1146,14 @@ kbd {
 
 /* Code ------------------------------------------------------------------- */
 
+.doc-command summary {
+  width: fit-content;
+  padding-block: 0.4em;
+  color: var(--text);
+  cursor: pointer;
+}
+
+
 .code-block {
   margin: 24px 0 30px;
   overflow: hidden;

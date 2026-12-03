@@ -177,6 +177,7 @@ export const agentProfilesAndTools: DocPage = {
       columns: ['Provider', 'Current source roles and boundary'],
       rows: [
         ['OpenAI', 'Inference, embeddings, image generation, and Web search through separately bound contracts. Credentials are connection secret references.'],
+        ['Anthropic', 'Chat inference. Use a workspace API key from the Claude Console, leave Base URL at its default and choose Fetch models. For an embedding model, select a provider that offers embeddings.'],
         ['Ollama', 'Local inference and embeddings. Use an existing daemon and model, or review runtime installation and model downloads in personal onboarding on a supported host. Setup starts after your approval.'],
         ['Brave Search', 'Exact web.search.v1 service role through one configured API-key connection. It is independent of the selected inference provider.'],
       ],

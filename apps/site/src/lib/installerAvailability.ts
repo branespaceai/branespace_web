@@ -11,7 +11,7 @@ const LINUX_DISTRIBUTIONS = [
 ] as const;
 type LinuxPackage = { label: string; manager: string; architectures: string[] };
 type InstallerAvailability = {
-  direct: Availability; architectures: string[]; chocolatey?: Availability; chocolateyPackage?: string; macImage?: string;
+  direct: Availability; architectures: string[]; chocolatey?: Availability; chocolateyPackage?: string; chocolateyCommunity?: boolean; macImage?: string;
   linuxPackages?: LinuxPackage[];
 };
 
@@ -30,7 +30,7 @@ function checkedObject(reply: Response | undefined): boolean {
   return reply?.status === 200 && /^"sha256:[a-f0-9]{64}"$/.test(reply.headers.get('ETag') ?? '');
 }
 
-async function chocolateyAvailability(fetcher: typeof fetch): Promise<Pick<InstallerAvailability, 'chocolatey' | 'chocolateyPackage'>> {
+async function chocolateyAvailability(fetcher: typeof fetch): Promise<Pick<InstallerAvailability, 'chocolatey' | 'chocolateyPackage' | 'chocolateyCommunity'>> {
   const reply = await head('/install/chocolatey', fetcher);
   if (reply?.status === 404) return { chocolatey: 'pending' };
   const link = /^<([^<>]+)>; rel="download"$/.exec(reply?.headers.get('Link') ?? '');
@@ -39,7 +39,11 @@ async function chocolateyAvailability(fetcher: typeof fetch): Promise<Pick<Insta
   if (reply?.status === 204 && revision && /^[1-9]\d{0,3}$/.test(revision) &&
       path === '/downloads/windows/production/' + INSTALLATION.version + '/x86_64/' + revision +
         '/chocolatey/branespace.' + INSTALLATION.version + '.' + revision + '.nupkg') {
-    return { chocolatey: 'available', chocolateyPackage: path };
+    return {
+      chocolatey: 'available',
+      chocolateyPackage: path,
+      chocolateyCommunity: INSTALLATION.version + '.' + revision === INSTALLATION.chocolateyCommunityVersion,
+    };
   }
   return { chocolatey: 'unavailable' };
 }

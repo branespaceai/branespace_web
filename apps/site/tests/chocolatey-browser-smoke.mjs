@@ -14,7 +14,11 @@ try {
   const page = await browser.newPage({ acceptDownloads: true });
   const start = new URL('/get-started?platform=windows', base).href;
   await page.goto(start);
-  const link = page.getByRole('link', { name: 'Download the signed Windows x64 Chocolatey package', exact: true });
+  const link = page.locator('#bs-start-panel a[download][href$=".nupkg"]');
+  await link.waitFor({ state: 'attached' });
+  if (!await link.isVisible()) {
+    await page.getByText('Other Windows downloads', { exact: true }).click();
+  }
   await link.waitFor();
   const url = new URL(await link.getAttribute('href'), base);
   assert.equal(url.origin, base.origin);

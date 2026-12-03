@@ -1,3 +1,4 @@
+import { windowsInstallation } from './windows-installation';
 import { agentProfilesAndTools } from './agent-use';
 import { agentInApps } from './agent-in-apps';
 import { workspaceAgentSdk } from './workspace-agent-sdk';
@@ -35,7 +36,7 @@ export const DOC_GROUPS: readonly DocGroup[] = [
   {
     title: 'Start here',
     description: 'Install branespace, use it on your own or with a team, and choose a database.',
-    items: [overview, statusAndSupport, sourceInstallation, managedHosts, coreStorage, pluginArchitecture],
+    items: [overview, statusAndSupport, sourceInstallation, windowsInstallation, managedHosts, coreStorage, pluginArchitecture],
   },
   {
     title: 'Use branespace',

@@ -4,8 +4,8 @@ import { INSTALLATION } from '@branespace/brand';
 import { Icon, type IconName } from '../components/Icon';
 import { SITE } from '../config/site';
 import { copyText } from '../lib/clipboard';
-import { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } from '../lib/coreRelease';
-import { detectPlatform, installerAvailability, publishedHomebrew, WINDOWS_ARM64_INSTALLER, type Platform } from '../lib/installerAvailability';
+import { publishedCoreRelease } from '../lib/coreRelease';
+import { detectPlatform, installerAvailability, publishedHomebrew, type Platform } from '../lib/installerAvailability';
 import { usePageMeta } from '../meta';
 import './GetStartedPage.css';
 
@@ -178,60 +178,57 @@ export function GetStartedPage() {
             <Show when={offer()?.linuxPackages?.some(row => row.manager === 'APT')}><Command command="sudo apt install branespace" prompt="$" /></Show>
             <Show when={offer()?.linuxPackages?.some(row => row.manager === 'DNF')}><Command command="sudo dnf install branespace" prompt="$" /></Show>
           </Show>
-          <Show when={platform() === 'windows' && direct() === 'available'}>
-            <div class="bs-start-download">
+          <Show when={platform() === 'windows'}>
+            <Show when={offer()?.chocolatey === 'available'}>
+              <div class="bs-start-download">
+                <h3>Install with Chocolatey</h3>
+                <p>On an Intel or AMD PC with Windows 11 (23H2 or later) and Chocolatey, open PowerShell as administrator.</p>
+                <Show when={offer()?.chocolateyCommunity} fallback={
+                  <>
+                    <p>Save the signed package in an empty folder and run this command there.</p>
+                    <a class="bs-start-link" href={offer()?.chocolateyPackage} download="">Download the signed Windows x64 Chocolatey package</a>
+                    <Command command={INSTALLATION.chocolateyLocal} prompt="PS>" large />
+                  </>
+                }>
+                  <Command command={INSTALLATION.chocolateyCommunity} prompt="PS>" large />
+                </Show>
+              </div>
+            </Show>
+            <div class="bs-start-panel__meta">
               <Show when={offer()?.architectures.includes('x86_64')}>
-                <a class="button button-primary" href="/install.ps1" download="install.ps1"><Icon name="download" />Download for Windows x64 (Intel or AMD)</a>
+                <a class="bs-start-link" href={`${SITE.docsOrigin}/windows-installation#windows-x64`}>Install without Chocolatey <Icon name="arrow" /></a>
               </Show>
               <Show when={offer()?.architectures.includes('arm64')}>
-                <a class="button button-primary" href={WINDOWS_ARM64_INSTALLER} download="install.ps1"><Icon name="download" />Download for Windows on Arm</a>
+                <a class="bs-start-link" href={`${SITE.docsOrigin}/windows-installation#windows-arm64`}>Install on Windows 11 Arm <Icon name="arrow" /></a>
               </Show>
-              <p>Find your processor under <strong>Settings → System → About → System type</strong>. The <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#windows`}>PowerShell guide</a> has a copyable command for each installer.</p>
-              <p>If you already verified the signed file and your policy allows it, run this command from its administrator-protected folder in 64-bit administrator Windows PowerShell.</p>
-              <Command command={INSTALLATION.windowsVerifiedFile} prompt=">" />
             </div>
           </Show>
-          <Show when={platform() === 'windows' && offer()?.chocolatey === 'available'}>
-            <div class="bs-start-managers">
-              <h3>Chocolatey</h3>
-              <a class="bs-start-link" href={offer()?.chocolateyPackage} download="">Download the signed Windows x64 Chocolatey package</a>
-              <p>With Chocolatey installed, save the package from Branespace in an empty folder. Open 64-bit administrator Windows PowerShell there and install from that folder.</p>
-              <Command command={INSTALLATION.chocolateyLocal} prompt=">" />
+          <Show when={platform() !== 'windows' || hasDesktop()}>
+            <div class="bs-start-launch">
+              <h3>Launch the desktop app</h3>
+              <Show when={platform() === 'macos'}><p>In Finder, open <strong>Applications → Branespace</strong>.</p></Show>
+              <Show when={platform() === 'linux'}><p>Open <strong>Applications → Branespace</strong>. On Ubuntu, you can press the Super key and search for Branespace. From a terminal, run <code>/opt/branespace/bin/branespace-desktop</code>.</p></Show>
+              <Show when={platform() === 'windows'}>
+                <p>Close administrator PowerShell. Paste <code>%ProgramFiles%\Branespace\bin\Branespace.exe</code> into the File Explorer address bar and press Enter.</p>
+              </Show>
+              <Show when={platform() !== 'windows'}>
+                <p>Choose <strong>Set up Branespace</strong> the first time. To return to the same workspace, choose <strong>Open Branespace</strong>.</p>
+                <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#personal-desktop-updates`}>How desktop updates keep your Personal workspace <Icon name="arrow" /></a>
+              </Show>
             </div>
           </Show>
-          <Show when={hasCore()}>
-            <div class="bs-start-download bs-start-core">
-              <h3>Core CLI for developers</h3>
-              <p>Use 64-bit Python 3.14 to create a local SQLite workspace and check its health from the command line. The graphical workspace is part of the desktop app.</p>
-              <div class="bs-start-core__links">
-                <a class="button button-primary" href={CORE_RELEASE_PATH + CORE_FILES.wheel.name} download={CORE_FILES.wheel.name}><Icon name="download" />Download Core 0.1.0 hotfix 3 for Python</a>
-                <a class="bs-start-link" href={CORE_RELEASE_PATH + CORE_FILES.source.name} download={CORE_FILES.source.name}>Source archive</a>
-              </div>
-              <p>For a new installation, download the wheel into an empty folder and open PowerShell there as your ordinary user.</p>
-              <Command prompt="PS>" command={String.raw`python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-compile ".\branespace-0.1.0-py3-none-any.whl[server]"
-.\.venv\Scripts\python.exe -m branespace --version`} />
-              <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#windows-core-cli`}>Initialize and run local Core <Icon name="arrow" /></a>
-              <details>
-                <summary>Upgrade an existing Core CLI workspace</summary>
-                <p>Stop Core and use the Python environment that already runs your workspace. These wheels all report version 0.1.0, so reinstall the hotfix explicitly.</p>
-                <Command prompt="PS>" command={String.raw`.\.venv\Scripts\python.exe -m pip install --no-compile --force-reinstall --no-deps "${SITE.origin}${CORE_RELEASE_PATH}${CORE_FILES.wheel.name}#sha256=${CORE_FILES.wheel.sha256}"`} />
-                <p>For an existing Personal SQLite workspace, run <code>storage-maintain</code> on the same home while Core is stopped. The guide includes the command.</p>
-                <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#upgrade-core-cli`}>Reopen your existing Core home <Icon name="arrow" /></a>
-              </details>
-            </div>
+          <Show when={platform() === 'windows' && (offer()?.chocolateyCommunity || hasCore())}>
+            <details class="bs-start-other">
+              <summary>Other Windows downloads</summary>
+              <Show when={offer()?.chocolateyCommunity}>
+                <p><a class="bs-start-link" href={offer()?.chocolateyPackage} download="">Download the signed Windows x64 Chocolatey package</a></p>
+                <a class="bs-start-link" href={`${SITE.docsOrigin}/windows-installation#local-chocolatey`}>Install a downloaded package <Icon name="arrow" /></a>
+              </Show>
+              <Show when={hasCore()}>
+                <p><a class="bs-start-link" href={`${SITE.docsOrigin}/windows-installation#windows-core-cli`}>Core CLI for developers <Icon name="arrow" /></a></p>
+              </Show>
+            </details>
           </Show>
-          <div class="bs-start-launch">
-            <h3>Launch the desktop app</h3>
-            <Show when={platform() === 'macos'}><p>In Finder, open <strong>Applications → Branespace</strong>.</p></Show>
-            <Show when={platform() === 'linux'}><p>Open <strong>Applications → Branespace</strong>. On Ubuntu, you can press the Super key and search for Branespace. From a terminal, run <code>/opt/branespace/bin/branespace-desktop</code>.</p></Show>
-            <Show when={platform() === 'windows'}>
-              <p>After installation, close administrator PowerShell. From your normal desktop, open <code>C:\Program Files\Branespace\bin\Branespace.exe</code> in File Explorer. Intel and AMD PCs require Windows 11 23H2 (build 22631) or later.</p>
-              <p>If you use a standard account outside the Administrators group, select <strong>Use Windows PowerShell</strong> when setup offers it. You can review each proposed command before it runs. If you use an administrator account, choose <strong>Chat only</strong> when Personal setup offers it. Computer access stays off in Chat only.</p>
-            </Show>
-            <p>Choose <strong>Set up Branespace</strong> the first time. To return to the same workspace, choose <strong>Open Branespace</strong>.</p>
-            <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#personal-desktop-updates`}>How desktop updates keep your Personal workspace <Icon name="arrow" /></a>
-          </div>
           <Show when={!hasMethod()}>
             <p role="status">{checking() ? 'Checking downloads…' : direct() === 'unavailable' || offer()?.chocolatey === 'unavailable'
               ? 'Downloads could not be checked. Try again or use the installation guide.'

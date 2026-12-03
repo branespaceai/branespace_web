@@ -64,7 +64,8 @@
 .bs-start-launch { margin-block: 24px 12px; }
 .bs-start-launch p { margin: 8px 0; line-height: 1.6; }
 .bs-start-launch code { overflow-wrap: anywhere; }
-.bs-start-core__links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-block: 16px; }
+.bs-start-other { margin-block: 16px; }
+.bs-start-other summary { cursor: pointer; }
 .bs-start-linux-packages { padding-left: 1.25rem; line-height: 1.7; }
 .bs-start-panel__label { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--subtle); font-size: 13px; }
 .bs-start-panel__label .icon { width: 16px; height: 16px; color: rgb(var(--start-violet-rgb)); }

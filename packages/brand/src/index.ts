@@ -14,6 +14,7 @@ export const BRAND = {
 /** The application release shown by the public installation guide. */
 const desktopVersion = '0.1.0';
 const desktopRevision = 1;
+const chocolateyCommunityVersion = '0.1.0.3';
 const downloadShell = 'curl -fsSLo install.sh https://branespace.ai/install.sh';
 const windowsCommand = (path: '/install.ps1' | '/install/windows/arm64.ps1') => String.raw`& {
     $ErrorActionPreference = 'Stop'
@@ -44,6 +45,9 @@ export const INSTALLATION = {
   version: desktopVersion,
   revision: desktopRevision,
   chocolateyPackage: `https://branespace.ai/downloads/windows/production/${desktopVersion}/x86_64/${desktopRevision}/chocolatey/branespace.${desktopVersion}.${desktopRevision}.nupkg`,
+  chocolateyCommunityVersion,
+  chocolateyCommunity: `choco install branespace --version=${chocolateyCommunityVersion}`,
+  chocolateyCommunityPage: `https://community.chocolatey.org/packages/branespace/${chocolateyCommunityVersion}`,
   chocolateyLocal: 'choco install branespace --source .',
   windowsVerifiedFile: String.raw`.\install.ps1`,
   macos: `${downloadShell}\nbash install.sh --version ${desktopVersion}`,

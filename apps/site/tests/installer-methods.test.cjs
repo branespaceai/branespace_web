@@ -21,6 +21,22 @@ test('Windows installation commands verify the same publisher for each CPU-speci
   }
 });
 
+test('Windows recommends the submitted Community version only when the matching local package is offered', async () => {
+  for (const [revision, community] of [[3, true], [2, false], [4, false]]) {
+    const version = '0.1.0.' + revision;
+    const path = '/downloads/windows/production/0.1.0/x86_64/' + revision + '/chocolatey/branespace.' + version + '.nupkg';
+    const result = await installerAvailability('windows', async (url) => url === '/install/chocolatey'
+      ? new Response(null, { status: 204, headers: { Link: '<' + path + '>; rel="download"' } })
+      : new Response(null, { status: 404 }));
+    assert.equal(result.chocolateyCommunity, community);
+    assert.equal(result.chocolateyPackage, path);
+    if (community) assert.equal(INSTALLATION.chocolateyCommunity, 'choco install branespace --version=' + version);
+  }
+  const missing = await installerAvailability('windows', async () => new Response(null, { status: 404 }));
+  assert.equal(missing.chocolatey, 'pending');
+  assert.equal(missing.chocolateyCommunity, undefined);
+});
+
 function linuxFetcher(offers) {
   return async (path, options) => {
     assert.equal(options.cache, 'no-store');
