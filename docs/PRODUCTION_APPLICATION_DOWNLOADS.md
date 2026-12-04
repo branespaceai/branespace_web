@@ -106,6 +106,12 @@ node tools/production/application-files.mjs --inspect "$NEW_ATTEMPT/receipts/$DI
 
 The map's own receipt is named `download-map.jsonl`. Preserve the original attempt directory. An absent point-in-time read after an uncertain write cannot prove a pending request will never finish.
 
+### Use the protected GitHub publisher
+
+The **Store qualified native downloads** workflow can use the existing Cloudflare production token when it has R2 object access. Run **check** on the exact Web main revision to verify the current download map. The credential stays on the GitHub runner.
+
+For **store**, stage the reviewed input archive in the private application staging bucket under its SHA-256. Set the production environment variable `APPROVED_NATIVE_STORE` to the independently verified archive SHA-256 and length (`archive`, `bytes`), predecessor map (`base`), candidate map (`map`), selection SHA-256 (`selection`) and route count (`paths`). The job compares the predecessor with the active Site selection, reproduces the preview, and runs the same native publisher described above. Download its receipts and clear the approval variable after checking them. An interrupted write uses the original object receipts for reconciliation.
+
 ## Activate and read back
 
 Use the normal **Production Workers** Site workflow once to put the reviewed Worker and its custom apex domain in service. Set the protected GitHub production environment's two public variables to the exact approved selection bytes (base64) and successful store result. Check the final canonical Core, Plugins and Web revisions before dispatch.
