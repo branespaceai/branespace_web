@@ -41,7 +41,10 @@ try {
   console.log(staging ? 'Verified the staged native release inputs.' : 'Verified the active production R2 map.');
 } catch (error) {
   const status = error?.$metadata?.httpStatusCode;
-  throw new Error('R2 release input verification failed' + (Number.isInteger(status) ? ' (HTTP ' + status + ')' : ''));
+  const known = ['AccessDenied', 'InvalidAccessKeyId', 'SignatureDoesNotMatch', 'ExpiredRequest',
+    'RequestTimeTooSkewed', 'NotEntitled', 'NoSuchBucket', 'NoSuchKey', 'Unauthorized'];
+  const reason = known.includes(error?.name) ? ' ' + error.name : '';
+  throw new Error('R2 release input verification failed' + (Number.isInteger(status) ? ' (HTTP ' + status + reason + ')' : ''));
 } finally {
   client.destroy();
 }
