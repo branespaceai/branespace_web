@@ -1,5 +1,6 @@
 import { INSTALLATION } from '@branespace/brand';
 import type { DocPage } from './types';
+import { windowsSwitchToChocolatey } from '../lib/windowsSwitchToChocolatey';
 
 const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.4/';
 const coreHotfixWheel = coreHotfixRoot + 'branespace-0.1.0-py3-none-any.whl';
@@ -38,14 +39,18 @@ export const windowsInstallation: DocPage = {
     { type: 'paragraph', text: 'If your standard account is outside the Administrators group and setup offers Use Windows PowerShell, select it and choose Save PowerShell choice. Each proposed command needs your approval. Review the full script, arguments and working directory, then choose Approve once or Deny.' },
     { type: 'paragraph', text: 'If you use an administrator account, open Branespace normally from your local desktop. Choose Chat only when Personal setup offers it. Select a provider and chat model, then choose Save and review permissions. You can chat with that model while computer execution stays off.' },
     { type: 'paragraph', text: 'If Windows reports that MSVCP140.dll is missing, install Microsoft’s Visual C++ v14 Redistributable for your processor.' },
-    { type: 'heading', level: 2, text: 'Recover an interrupted Windows update', id: 'windows-update-recovery' },
-    { type: 'paragraph', text: 'If PowerShell reports “Native installer exit 75” at “phase=inventory”, an earlier operation may still own the installation. Keep its files in place. The error can show the ID of the newer attempt. The status report can read the original request ID from a retained reservation even if you closed its PowerShell window.' },
-    { type: 'paragraph', text: 'The read-only status check is included starting with revision 3 on Windows x64 and revision 1 on Windows on Arm. When Get Started offers the installer for your processor, download it and verify its checksum and timestamped publisher as above. From the download folder, run the following command in ordinary 64-bit Windows PowerShell. For a custom application folder, add the same -ApplicationDirectory you used to install.' },
-    { type: 'code', language: 'powershell', code: '.\\install.ps1 -Action Status' },
-    { type: 'links', items: [{ label: 'Read-only Windows installer status script', href: 'https://github.com/branespaceai/branespace/blob/b04ebcbf76b5090da4cf55ccf8afd5924724bbff/tools/web_shell/windows/delivery/inspect_pending.ps1', description: 'Open the script in the official Core repository and choose Download raw file.', external: true }] },
-    { type: 'paragraph', text: 'For an earlier x64 installation, the pinned status script above provides the same report. Run it from its download folder if your local PowerShell policy permits. Use the same -ApplicationDirectory for a custom installation.' },
-    { type: 'code', language: 'powershell', code: '.\\inspect_pending.ps1' },
-    { type: 'paragraph', text: 'If the report lists RecoveryInstaller and RepairArguments, download that exact signed installer. Check its timestamped Branespace publisher signature as on first installation. From administrator PowerShell, run the verified script with the displayed arguments and your original application folder. If either field is absent, follow Guidance and keep the retained files.' },
+    { type: 'heading', level: 2, text: 'Switch a direct install to Chocolatey', id: 'windows-update-recovery' },
+    { type: 'paragraph', text: 'On an Intel or AMD PC with Chocolatey installed, close Branespace and open Windows PowerShell as administrator. Copy the uninstall command below, paste it and press Enter. Choose Run once each time Windows asks about the verified publisher. The command finishes a recognized interrupted update if needed, then removes the directly installed app. Your workspaces are kept.' },
+    { type: 'code', language: 'Windows PowerShell', code: windowsSwitchToChocolatey, copyLabel: 'Copy uninstall command', disclosure: 'Inspect the command' },
+    { type: 'paragraph', text: 'After PowerShell confirms removal, copy the Chocolatey command it prints, paste it in the same window and press Enter. Open Branespace from your usual Windows account and choose your existing workspace.' },
+    { type: 'heading', level: 3, text: 'Check the status of another installation' },
+    { type: 'paragraph', text: 'For a custom folder, Windows on Arm or a different error, use the current signed status script for your processor, including when an older release is installed. Windows x64 revisions 1 and 2 do not include Status. Verify the current download as described above and run its read-only check from the download folder. For a custom folder, include the original -ApplicationDirectory.' },
+    { type: 'links', items: [
+      { label: 'Current signed script for Intel or AMD', href: 'https://branespace.ai/install.ps1', description: 'Download install.ps1 for Windows x64.', external: true, download: 'install.ps1' },
+      { label: 'Current signed script for Windows on Arm', href: 'https://branespace.ai/install/windows/arm64.ps1', description: 'Download install.ps1 for Windows Arm64.', external: true, download: 'install.ps1' },
+    ] },
+    { type: 'code', language: 'Windows PowerShell', code: '.\\install.ps1 -Action Status', disclosure: 'Show the status command' },
+    { type: 'paragraph', text: 'Follow the guidance in the report. If it identifies an original signed installer and repair arguments, verify that installer before using them. Keep the installation files for inspection if the report cannot identify the interrupted operation.' },
     { type: 'paragraph', text: 'After the package operation settles, open Branespace from your original Windows account and keep the same workspace folder. If database creation was interrupted, choose Check setup status. When Personal storage is ready, choose Open Branespace to continue.' },
     { type: 'paragraph', text: 'If you upgraded from Windows x64 revision 2 and a provider asks for its API key, re-enter it in Branespace from your original Windows account. Revision 3 uses Windows data protection to save the key for that account.' },
     { type: 'heading', level: 3, text: 'Reopen a workspace after upgrading' },

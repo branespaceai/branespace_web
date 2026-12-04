@@ -1216,6 +1216,16 @@ kbd {
   color: var(--status-source);
 }
 
+.code-block .copy-action {
+  min-height: 44px;
+  color: var(--text);
+  border-color: var(--code-border);
+}
+
+.command-inspection summary {
+  margin-inline: 16px;
+}
+
 .code-block pre {
   margin: 0;
   padding: 16px 18px 18px;

@@ -11,7 +11,7 @@ export interface DocLink {
 export type DocBlock =
   | { type: 'paragraph'; text: string }
   | { type: 'heading'; level: 2 | 3; text: string; id?: string }
-  | { type: 'code'; language: string; code: string; copyable?: boolean; disclosure?: string }
+  | { type: 'code'; language: string; code: string; copyable?: boolean; copyLabel?: string; disclosure?: string }
   | { type: 'list'; items: readonly string[]; ordered?: boolean }
   | {
       type: 'note';

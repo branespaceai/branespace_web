@@ -124,3 +124,35 @@ test('independent desktop updates preserve the public Homebrew tap only while it
     assert.equal((await homebrewRoute([{...managed,delivery:{sha256:'sha256:'+'1'.repeat(64)}}],{release})).status,404);
   }
 });
+
+test('the Windows switch guide shares the verified signer and policy with both first-party installers', () => {
+  const security = load('../../packages/brand/src/index.ts');
+  const { windowsSwitchToChocolatey: block } = load('../docs/src/lib/windowsSwitchToChocolatey.ts', { require: () => security });
+  for (const fragment of [security.windowsInstallerFileVerification, security.windowsPowerShellPolicy]) {
+    for (const command of [block, INSTALLATION.windows, INSTALLATION.windowsArm64]) assert.ok(command.includes(fragment));
+  }
+  assert.doesNotMatch(block, /Invoke-Expression|\biex\b|\bBypass\b|\bUnblock-File\b|\.\s*inspect_pending\.ps1/i);
+  assert.match(block, /MaximumRedirection=0/);
+  assert.match(block, /\$status\.RecoveryInstaller -cne "\$base\/\$revision\/install\.ps1"/);
+  assert.match(block, /\$repair\.request_id -cne \$request/);
+  assert.match(block, /\$receipt\.completed -isnot \[bool\]/);
+});
+
+test('the Windows switch command stages the exact local package before repair and prints the next command only after confirmed removal', () => {
+  const shared = load('../../packages/brand/src/index.ts');
+  const { windowsSwitchToChocolatey: block, chocolateyAfterRemoval } = load('../docs/src/lib/windowsSwitchToChocolatey.ts', { require: () => shared });
+  assert.equal(chocolateyAfterRemoval, 'choco install branespace --source . --yes');
+  assert.equal(block.split(chocolateyAfterRemoval).length, 2);
+  const steps = ["'MSVCP140.dll'", 'Save-OfficialFile "$base/3/chocolatey/branespace.0.1.0.3.nupkg"',
+    'Length -ne 27574', "Invoke-SignedAction $installer 'Repair' $request", "Confirm-Receipt $repair 'repair'",
+    "Invoke-SignedAction $installer 'Uninstall' ''", "Confirm-Receipt $removed 'remove'", 'Set-Location -LiteralPath $stage',
+    "Write-Output '" + chocolateyAfterRemoval + "'"];
+  let previous = -1;
+  for (const step of steps) {
+    const index = block.indexOf(step);
+    assert.ok(index > previous, step);
+    previous = index;
+  }
+  assert.match(block, /cdceb2f0e34f29d7590abf35ad421f7ac89f3b7ae703d554372a85463d567821/);
+  assert.doesNotMatch(block, /Remove-Item|-Recurse|\[IO\.Directory\]::Delete\([^)]*\$true\)/i);
+});

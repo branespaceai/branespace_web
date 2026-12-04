@@ -19,15 +19,9 @@ export function DocBlockView(props: DocBlockViewProps) {
       return <p>{block.text}</p>;
     case 'heading':
       return <DocHeading block={block} />;
-    case 'code': {
-      const snippet = <CodeBlock code={block.code} label={block.language} copyable={block.copyable} />;
-      return block.disclosure ? (
-        <details class="doc-command">
-          <summary>{block.disclosure}</summary>
-          {snippet}
-        </details>
-      ) : snippet;
-    }
+    case 'code':
+      return <CodeBlock code={block.code} label={block.language} copyable={block.copyable}
+        copyLabel={block.copyLabel} disclosure={block.disclosure} />;
     case 'list':
       return block.ordered ? (
         <ol class="doc-steps"><For each={block.items}>{(item) => <li>{item}</li>}</For></ol>
