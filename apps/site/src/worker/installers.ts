@@ -6,12 +6,12 @@ export interface InstallerEnvironment extends DownloadEnvironment {
 }
 
 const OFFICIAL_ORIGIN = 'https://branespace.ai';
-// The published tap recipe (SHA-256 d07d8d6aab2c825e129c859bff440f45814b6af2490b23f42a421a65d87a3cee)
+// The published tap recipe (SHA-256 b3e34b2d9830f2dc18a4a63104762aa85dbf031c981abefc3d64a10d7a188432)
 // and its managed image advance together after the public Homebrew readback.
 const PUBLIC_CASK = {
-  release: '0.1.0/6',
-  url: 'https://raw.githubusercontent.com/branespaceai/homebrew-tap/5de62bcf89914104453f12cd8e9229b840a5e9de/Casks/branespace.rb',
-  image: 'sha256:fcd9d823a68bd366ee19835512c5c122c7a66e8a2d73c50bbd4e0b1fd23b3253',
+  release: '0.1.0/7',
+  url: 'https://raw.githubusercontent.com/branespaceai/homebrew-tap/117d6b29c07f63028cc65daf0a5ddfdc565100fe/Casks/branespace.rb',
+  image: 'sha256:1c19b8d426bf77793d46e2ebba28174683e2cbc0edd84deb355dc694c7a8940f',
 };
 
 /** Serve the previously published recipe only while its managed image is available in the active release. */
