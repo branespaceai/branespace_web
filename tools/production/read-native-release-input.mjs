@@ -3,6 +3,7 @@ import { createWriteStream } from 'node:fs';
 import { Transform, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
+import { MAX_DOWNLOAD_MANIFEST_BYTES } from '../../apps/site/src/worker/downloads.ts';
 import { createProductionClient, PRODUCTION_BUCKET, STAGING_BUCKET } from '../../apps/site/scripts/stage-application-object.mjs';
 
 const [profile, expected, size, destination] = process.argv.slice(2);
@@ -19,7 +20,7 @@ try {
     Bucket: bucket, Key: 'sha256/' + expected, ChecksumMode: 'ENABLED',
   }), { abortSignal: AbortSignal.timeout(staging ? 480000 : 30000) });
   const length = response.ContentLength;
-  if (!Number.isSafeInteger(length) || length < 1 || (staging ? length !== Number(size) : length > 65536)) {
+  if (!Number.isSafeInteger(length) || length < 1 || (staging ? length !== Number(size) : length > MAX_DOWNLOAD_MANIFEST_BYTES)) {
     throw new Error('Release input length differs.');
   }
   let received = 0;

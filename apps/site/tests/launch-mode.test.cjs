@@ -595,21 +595,26 @@ test('aliases reject missing, ambiguous, unavailable and staging inputs without 
 });
 
 
-test('production R2 map above 5 KB is verified once for the bootstrap and accepts the native Linux architecture aliases', async () => {
+test('production R2 map above 64 KiB is verified once for the bootstrap and accepts the native Linux architecture aliases', async () => {
   const armLinux = publicLinuxInstaller.replace('x86_64', 'arm64');
   const files = [armLinux, publicLinuxInstaller, '/downloads/linux/production/application-key.asc', publicMacInstaller,
     publicMacInstaller.replace('install.sh','Branespace.dmg')];
-  for (let version = 1; version <= 40; version++) files.push('/downloads/0.0.' + version + '/macos-27.0.1/arm64/1/Branespace.dmg');
   const env = publicRelease(files);
-  const full = env.APPLICATION_DOWNLOADS, body = Buffer.from(full), mapDigest = createHash('sha256').update(body).digest('hex');
-  assert.ok(body.length > 5120);
+  const map = JSON.parse(env.APPLICATION_DOWNLOADS);
+  const indexPrefix = '/downloads/linux/production/apt/ubuntu/24.04/x86_64/dists/production/main/binary-amd64/by-hash/SHA256/';
+  for (let index = 0; index < 280; index++) {
+    const sha256 = createHash('sha256').update(String(index)).digest('hex');
+    map.files.push({ path: indexPrefix + sha256, sha256, size: 123 });
+  }
+  const body = Buffer.from(JSON.stringify(map)), mapDigest = createHash('sha256').update(body).digest('hex');
+  assert.ok(body.length > 64 * 1024);
   env.APPLICATION_DOWNLOADS = 'sha256:' + mapDigest;
   const get = env.APPLICATION_RELEASES.get;
-  let mapReads = 0, observedBody = body;
+  let mapReads = 0, observedBody = body, declaredSize = body.length;
   env.APPLICATION_RELEASES.get = async key => {
     if (key !== 'sha256/' + mapDigest) return get(key);
     mapReads++;
-    return { size: body.length, checksums: { sha256: Uint8Array.from(Buffer.from(mapDigest,'hex')).buffer },
+    return { size: declaredSize, checksums: { sha256: Uint8Array.from(Buffer.from(mapDigest,'hex')).buffer },
       body: new Response(observedBody).body };
   };
   const reply = await worker.fetch(page('/install.sh'), env);
@@ -626,6 +631,11 @@ test('production R2 map above 5 KB is verified once for the bootstrap and accept
     assert.equal(selected.stdout,'https://branespace.ai'+installer);
   }
   assert.equal((await worker.fetch(page(publicMacInstaller), env)).status,200);
+  declaredSize = 96 * 1024 + 1;
+  assert.equal((await worker.fetch(page('/install.sh'), env)).status,503);
+  declaredSize = body.length;
+  observedBody = Buffer.concat([body, Buffer.alloc(1)]);
+  assert.equal((await worker.fetch(page('/install.sh'), env)).status,503);
   observedBody = Buffer.alloc(body.length);
   assert.equal((await worker.fetch(page('/install.sh'),env)).status,503);
   assert.equal((await worker.fetch(page(publicMacInstaller),env)).status,503);

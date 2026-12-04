@@ -14,7 +14,7 @@ import { previewQualifiedFiles, storeQualifiedFiles } from './application-files.
 import { nativeFilePlan, nativeReleaseInputs } from './native-plans.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
 import { prepareIndex, prepareUpdateIndex } from '../../apps/site/scripts/prepare-update-index.mjs';
-import { applicationDownload, parseDownloadManifest, parseUpdateIndex } from '../../apps/site/src/worker/downloads.ts';
+import { applicationDownload, MAX_DOWNLOAD_MANIFEST_BYTES, parseDownloadManifest, parseUpdateIndex } from '../../apps/site/src/worker/downloads.ts';
 import { compareAptRevisions, linuxApplicationPackage, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
 import { verifyDnf4Catalog } from './dnf4-catalog.mjs';
 
@@ -37,7 +37,8 @@ test('the combined download map retains earlier native releases within its size 
     assert.ok(parsed.has(files[0].path) && parsed.has(files[count - 1].path));
   }
   assert.throws(() => parseDownloadManifest(map(321), 'production'), /Invalid download manifest/);
-  assert.throws(() => parseDownloadManifest(map(257).padEnd(65537), 'production'), /exceeds its bound/);
+  assert.equal(parseDownloadManifest(map(257).padEnd(MAX_DOWNLOAD_MANIFEST_BYTES), 'production').size, 257);
+  assert.throws(() => parseDownloadManifest(map(257).padEnd(MAX_DOWNLOAD_MANIFEST_BYTES + 1), 'production'), /exceeds its bound/);
 });
 
 // Inert POSIX publisher input. Only Windows can produce the real Authenticode observation.
