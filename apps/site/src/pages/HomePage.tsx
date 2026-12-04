@@ -2,7 +2,7 @@ import { A } from '@solidjs/router';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { SITE } from '../config/site';
 import { detectPlatform, publishedMacImage } from '../lib/installerAvailability';
-import { usePageMeta } from '../meta';
+import { homePageMeta, usePageMeta } from '../meta';
 import { HERO_COPY, PLUGIN_CATEGORIES } from '../content/landing';
 import { Icon, type IconName } from '../components/Icon';
 import { ProductFilm } from '../components/ProductFilm';
@@ -26,7 +26,7 @@ const SERVICES: { icon: IconName; title: string; copy: string; hash: string }[] 
 ];
 
 export function HomePage(props: HomePageProps) {
-  usePageMeta(() => ({ title: 'branespace: modular intelligence, unified experience.', description: HERO_COPY, path: '/' }));
+  usePageMeta(() => homePageMeta);
   let home!: HTMLDivElement;
   let hero!: HTMLElement;
   let contentColumn!: HTMLDivElement;
