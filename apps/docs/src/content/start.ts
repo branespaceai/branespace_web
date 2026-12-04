@@ -166,6 +166,7 @@ export const sourceInstallation: DocPage = {
     { type: 'links', items: [
       { label: 'Choose a desktop download', href: 'https://branespace.ai/get-started', description: 'See the current installers and package managers for each platform.', external: true },
       { label: 'Already installed? Open Branespace', href: '/source-installation#first-launch', description: 'Find the app on your computer and send your first message.' },
+      { label: 'Update an existing installation', href: '/source-installation#personal-desktop-updates', description: 'Reopen your workspace and continue setup or a conversation.' },
     ] },
     { type: 'heading', level: 2, text: 'macOS' },
     { type: 'paragraph', text: 'On Apple silicon, choose Download for macOS. Open the disk image in Finder, double-click Branespace and choose Install in Applications. For a Terminal installation, run the following command as your ordinary user.' },
@@ -176,7 +177,6 @@ export const sourceInstallation: DocPage = {
     { type: 'paragraph', text: 'On Get Started, match your Linux distribution, release and CPU. Before installing, run uname -r to check the running kernel. Branespace desktop packages require a stable 7.0.x kernel on Ubuntu 24.04 and 26.04, or 6.12.x on CentOS Stream 10 and Red Hat Enterprise Linux 10.3.' },
     { type: 'paragraph', text: 'On a matching system, the following command configures the signed repository and installs Branespace using APT on Ubuntu or DNF 4 on CentOS Stream and Red Hat Enterprise Linux.' },
     { type: 'code', language: 'shell', code: INSTALLATION.linux },
-    { type: 'links', items: [{ label: 'Update an existing Ubuntu installation', href: '/source-installation#ubuntu-arm64-onboarding', description: 'Upgrade with APT and reopen your workspace.' }] },
     { type: 'heading', level: 2, text: 'Windows' },
     { type: 'paragraph', text: 'On an Intel or AMD PC running Windows 11 23H2 or later, open 64-bit PowerShell as administrator. With Chocolatey and its default Community source enabled, run this command.' },
     { type: 'code', language: 'powershell', code: INSTALLATION.chocolateyCommunity },
@@ -203,21 +203,15 @@ export const sourceInstallation: DocPage = {
       { label: 'Choose a provider', href: '/agent-profiles#agent-provider-examples', description: 'Choose services for your profile and find provider plugins in the official Registry.' },
       { label: 'Choose a different database', href: '/storage', description: 'Requirements and setup for the supported database engines.' },
     ] },
-    { type: 'heading', level: 3, text: 'Update a Personal desktop workspace', id: 'personal-desktop-updates' },
-    { type: 'paragraph', text: 'The current desktop app remembers a Personal workspace when you finish setup or reopen it with Open Branespace. Future package updates can prepare that workspace even with background startup off. A workspace you stopped stays stopped during updates.' },
-    {
-      type: 'table',
-      columns: ['How you installed Branespace', 'Updating an older Personal workspace'],
-      rows: [
-        ['Mac disk image, default workspace', 'If you previously paired your SQLite workspace at ~/.branespace, close the installed app window. Open Branespace on the new disk image and choose “Update installed Branespace…”. If “Remember this workspace for updates?” appears, check the folder shown, choose Remember workspace, then confirm Update. Background startup stays off.'],
-        ['Homebrew or a Linux package', 'If the package has already updated and your closed workspace was never remembered, choose Review storage… in the desktop app. In the browser, choose Review storage maintenance…, check that it names your workspace, then choose Apply storage update. Choose Open Branespace once to reopen your history and remember the workspace for future updates.'],
-        ['Mac disk image, custom workspace folder', 'If an older app has no update registration for your workspace, select that workspace in the installed app. Choose Enable background startup, then Stop Branespace… and confirm. Close the installed window. On the new disk image, choose Update installed Branespace… and confirm Update. In the updated app, choose Disable background startup… and confirm to turn startup at login back off.'],
-      ],
-    },
-    { type: 'heading', level: 3, text: 'Update an existing Ubuntu installation', id: 'ubuntu-arm64-onboarding' },
-    { type: 'paragraph', text: 'If you installed Branespace from Get Started, its APT repository is already configured. Run these commands to upgrade your installation and check the installed package revision.' },
-    { type: 'code', language: 'shell', code: 'sudo apt update\nsudo apt install --only-upgrade branespace\ndpkg-query -W branespace' },
-    { type: 'paragraph', text: 'After the upgrade, open Branespace from Applications as your usual desktop user. Return to the browser profile you used for setup and continue in the same workspace. Your saved provider connections carry over.' },
+    { type: 'heading', level: 2, text: 'Update Branespace and reopen your workspace', id: 'personal-desktop-updates' },
+    { type: 'list', ordered: true, items: [
+      'On macOS, Linux or Windows, open the desktop app and choose Check for updates. Follow the instructions for the installer or package manager you originally used.',
+      'After the update, open the app as your usual user. Select your existing workspace and choose Open Branespace. Use the same browser profile you used for setup.',
+      'If you were partway through setup, open System → Settings → Onboarding Wizard to continue. If you already finished setup, open your conversation and send a message.',
+    ] },
+    { type: 'links', items: [
+      { label: 'Review workspace storage', href: '/storage#maintenance', description: 'Use this if the desktop app asks you to review storage before opening an older workspace.' },
+    ] },
     { type: 'heading', level: 2, text: 'Package managers' },
     {
       type: 'table',
@@ -482,7 +476,12 @@ export const coreStorage: DocPage = {
       type: 'paragraph',
       text: 'Settings → Managed Hosts → Database shows which database this Core uses. For a standalone Core installed with pip, stop Core and its supervisor for that home, run storage-maintain, then restart Core and check the database.',
     },
-    { type: 'links', items: [{ label: 'Update a Personal desktop workspace', href: '/source-installation#personal-desktop-updates', description: 'Find the steps for a Mac disk image, Homebrew or a Linux package.' }] },
+    { type: 'links', items: [{ label: 'Update a Personal desktop workspace', href: '/source-installation#personal-desktop-updates', description: 'Update the app and reopen your workspace on macOS, Linux or Windows.' }] },
+    { type: 'paragraph', text: 'If the desktop app asks for a storage review, choose Review storage…, then Review storage maintenance… in the browser. Check the workspace folder, choose Apply storage update and reopen Branespace.' },
+    { type: 'table', columns: ['Older Mac disk image installations', 'How to prepare the workspace for updates'], rows: [
+      ['Default workspace', 'Close the installed app window. On the new disk image, open Branespace and choose Update installed Branespace… to start the update. If it asks to remember the workspace, check the folder and choose Remember workspace, then confirm.'],
+      ['Custom workspace folder', 'If the older app has no update registration, select the workspace in the installed app, enable background startup, then choose Stop Branespace… and confirm. Close the window and update from the new disk image. You can turn background startup off again in the updated app.'],
+    ] },
     {
       type: 'paragraph',
       text: 'A team deployment is maintained only by its operator. The operator drains the service, and the database blocks other transactions and schema changes while maintenance runs. Runtime accounts and members’ apps can’t migrate the shared database, and neither can an administrator who is simply signed in. If a migration fails or is interrupted, its recovery steps stay visible. Reinstalling an older version doesn’t roll the schema back.',

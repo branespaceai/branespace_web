@@ -16,8 +16,9 @@ import { usePageMeta } from './lib/meta';
 import { useMainContentRouteFocus } from './lib/focus';
 import { groupOf } from './lib/navigation';
 
-// Keep bookmarks to sections that moved out of the installation walkthrough.
+// Keep bookmarks to renamed or relocated installation sections.
 const movedInstallSections = new Map([
+  ['#ubuntu-arm64-onboarding', '/source-installation#personal-desktop-updates'],
   ['#anthropic-setup', '/agent-profiles#agent-provider-examples'],
   ...['windows-x64', 'windows-arm64', 'run-a-verified-download', 'open-the-installed-windows-app',
     'windows-update-recovery', 'windows-core-cli', 'upgrade-core-cli']
