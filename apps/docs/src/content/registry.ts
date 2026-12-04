@@ -15,8 +15,9 @@ export const registryStatus: DocPage = {
       type: 'table',
       columns: ['What you want to do', 'What it requires'],
       rows: [
-        ['Browse a catalog inside Branespace', 'In Registries settings, choose an enabled source and select Browse catalog. For a new source, probe it and review its identity before adding it.'],
-        ['Install a particular version', 'Use an HTTPS registry with signed packages and confirm its package-signing root separately. Core checks the signed metadata, package contents and compatibility. You then decide whether to enable and activate the installed release and which permissions to grant.'],
+        ['Find and install a plugin', 'In Hotfix 4 and later, open System → Settings → Plugins Manager and choose Available. Search for the plugin and choose Review install. If several sources offer it, choose a source first.'],
+        ['Confirm the installation', 'Review the release and choose Install. If asked, check the package-signing fingerprint against a trusted reference before confirming the signing root. Once installed, the plugin appears under Installed, where you can manage activation and permissions.'],
+        ['Add a registry', 'Open System → Settings → Registries, choose Add registry, then Check registry. Review its identity and choose Confirm and add. Plugins Manager includes releases from your enabled sources.'],
         ['Submit your own release', 'Use the contributor portal on a registry that offers it. Sign in to its configured braneID issuer, then create a publisher profile. The current contributor workflow admits a limited declarative record profile.'],
       ],
     },
