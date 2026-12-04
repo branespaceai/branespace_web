@@ -48,6 +48,7 @@ export function isProductionLinuxDistribution(owner: string, value: unknown, arc
 }
 export const MAX_UPDATE_BYTES = 65536;
 export const MAX_DOWNLOAD_PATHS = 320;
+export const MAX_DOWNLOAD_MANIFEST_BYTES = 96 * 1024;
 const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
 const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64|arm64)/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`);
 
@@ -186,7 +187,10 @@ export function isDownloadPath(path: string): boolean {
 
 export function parseDownloadManifest(raw: string | undefined, channel: string | undefined): Map<string, DeliveryFile> {
   if (raw === undefined) return new Map();
-  if (raw.length > 65536) throw new Error('Download manifest exceeds its bound.');
+  if (raw.length > MAX_DOWNLOAD_MANIFEST_BYTES ||
+      new TextEncoder().encode(raw).byteLength > MAX_DOWNLOAD_MANIFEST_BYTES) {
+    throw new Error('Download manifest exceeds its bound.');
+  }
   const value = JSON.parse(raw);
   if (!value || value.schemaVersion !== 1 || !Array.isArray(value.files) ||
       value.files.length > MAX_DOWNLOAD_PATHS || Object.keys(value).sort().join() !== 'files,schemaVersion') {
@@ -389,7 +393,8 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
   return [...references.values()];
 }
 
-export async function verifiedMetadataBytes(object: { body?: ReadableStream<Uint8Array> | null }, file: Pick<DownloadFile, 'size' | 'sha256'>): Promise<Uint8Array> {
+export async function verifiedMetadataBytes(object: { body?: ReadableStream<Uint8Array> | null },
+    file: Pick<DownloadFile, 'size' | 'sha256'>, maxBytes = MAX_UPDATE_BYTES): Promise<Uint8Array> {
   const reader = object.body!.getReader(), chunks: Uint8Array[] = [];
   let size = 0;
   try {
@@ -397,16 +402,16 @@ export async function verifiedMetadataBytes(object: { body?: ReadableStream<Uint
       const next = await reader.read();
       if (next.done) break;
       size += next.value.byteLength;
-      if (size > file.size || size > MAX_UPDATE_BYTES) throw new Error('Oversized update index.');
+      if (size > file.size || size > maxBytes) throw new Error('Oversized metadata.');
       chunks.push(next.value);
     }
   } catch (error) { await reader.cancel(); throw error; }
   finally { reader.releaseLock(); }
-  if (size !== file.size) throw new Error('Truncated update index.');
+  if (size !== file.size) throw new Error('Truncated metadata.');
   const bytes = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== file.sha256) throw new Error('Changed update index.');
+  if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== file.sha256) throw new Error('Changed metadata.');
   return bytes;
 }
 
@@ -423,12 +428,12 @@ export async function loadDownloadMap<E extends DownloadEnvironment>(env: E): Pr
   }
   const digest = reference.slice(7);
   const object = await env.APPLICATION_RELEASES?.get('sha256/' + digest);
-  if (!object?.body || !Number.isSafeInteger(object.size) || object.size < 1 || object.size > 65536 ||
+  if (!object?.body || !Number.isSafeInteger(object.size) || object.size < 1 || object.size > MAX_DOWNLOAD_MANIFEST_BYTES ||
       hex(object.checksums.sha256) !== digest) {
     await object?.body?.cancel();
     throw new Error('Production download map unavailable.');
   }
-  const bytes = await verifiedMetadataBytes(object, { size: object.size, sha256: digest });
+  const bytes = await verifiedMetadataBytes(object, { size: object.size, sha256: digest }, MAX_DOWNLOAD_MANIFEST_BYTES);
   return { ...env, APPLICATION_DOWNLOADS: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
 }
 
