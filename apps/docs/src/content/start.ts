@@ -178,9 +178,9 @@ export const sourceInstallation: DocPage = {
     { type: 'paragraph', text: 'On a matching system, the following command configures the signed repository and installs Branespace using APT on Ubuntu or DNF 4 on CentOS Stream and Red Hat Enterprise Linux.' },
     { type: 'code', language: 'shell', code: INSTALLATION.linux },
     { type: 'heading', level: 2, text: 'Windows' },
-    { type: 'paragraph', text: 'On an Intel or AMD PC running Windows 11 23H2 or later, open 64-bit PowerShell as administrator. With Chocolatey and its default Community source enabled, run this command.' },
-    { type: 'code', language: 'powershell', code: INSTALLATION.chocolateyCommunity },
+    { type: 'paragraph', text: 'On an Intel or AMD PC running Windows 11 23H2 or later, open 64-bit PowerShell as administrator. Get Started shows the Chocolatey command for the current Windows release.' },
     { type: 'links', items: [
+      { label: 'Get the Windows Chocolatey command', href: 'https://branespace.ai/get-started?platform=windows', description: 'Copy the command under Install with Chocolatey.', external: true },
       { label: 'Install without Chocolatey', href: '/windows-installation#windows-x64', description: 'Use the signed installer for Intel or AMD.' },
       { label: 'Install on Windows 11 Arm', href: '/windows-installation#windows-arm64', description: 'Use the native Arm64 installer, including in Parallels on Apple silicon.' },
     ] },
@@ -218,7 +218,7 @@ export const sourceInstallation: DocPage = {
       columns: ['Manager', 'Command', 'Source'],
       rows: [
         ['Homebrew on macOS', 'brew install --cask branespaceai/tap/branespace', 'Choose Homebrew on Get Started for the current project tap. Use Homebrew 7.0.10 or later.'],
-        ['Chocolatey on Windows x64', INSTALLATION.chocolateyCommunity, 'Use the Chocolatey Community source in 64-bit administrator PowerShell.'],
+        ['Chocolatey on Windows x64', INSTALLATION.chocolateyLocal, 'Save the signed .nupkg from Get Started in an empty folder and run this command there in administrator PowerShell.'],
         ['APT on Ubuntu', 'sudo apt install branespace', 'On a fresh system, run the Linux installer above once. It configures the signed APT repository for your Ubuntu release and CPU and installs Branespace.'],
         ['DNF on Red Hat Enterprise Linux or CentOS Stream', 'sudo dnf install branespace', 'On a fresh system, run the Linux installer above once. It configures the signed DNF repository for your distribution and CPU and installs Branespace.'],
       ],

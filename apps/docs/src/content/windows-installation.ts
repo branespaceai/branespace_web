@@ -25,7 +25,7 @@ export const windowsInstallation: DocPage = {
     { type: 'paragraph', text: 'If you already verified the downloaded install.ps1 against the checksum from the official download and the publisher certificate fingerprint above, open 64-bit administrator Windows PowerShell in its administrator-protected folder. When your policy permits the signed script, you can run it directly.' },
     { type: 'code', language: 'powershell', code: INSTALLATION.windowsVerifiedFile },
     { type: 'heading', level: 2, text: 'Install a downloaded Chocolatey package', id: 'local-chocolatey' },
-    { type: 'paragraph', text: 'On Windows x64 with Chocolatey installed, open Other Windows downloads on Get Started and save the signed .nupkg in an empty folder. Open 64-bit PowerShell as administrator in that folder and run the following command.' },
+    { type: 'paragraph', text: 'On Windows x64 with Chocolatey installed, choose Download the signed Windows x64 Chocolatey package on Get Started. Save the .nupkg in an empty folder, open 64-bit PowerShell as administrator in that folder and run the following command.' },
     { type: 'code', language: 'powershell', code: INSTALLATION.chocolateyLocal },
     { type: 'links', items: [
       { label: 'Windows downloads', href: 'https://branespace.ai/get-started?platform=windows', description: 'Download the signed package from Branespace.', external: true },
