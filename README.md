@@ -2,7 +2,7 @@
 
 [![Web regression](https://github.com/branespaceai/branespace_web/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/branespaceai/branespace_web/actions/workflows/ci.yml)
 
-Branespace is a local-first workspace where conversations can use models, tools and interactive apps. You choose which plugins to activate and which permissions to grant. This repository hosts the website, documentation, plugin registry and optional identity service. [Branespace website](https://branespace.ai/)
+Branespace is fully modular intelligence and an agentic AI system for personal and enterprise use: a local-first operating space where conversations can use models, tools and interactive apps. You choose which plugins to activate and which permissions to grant. This repository hosts the website, documentation, plugin registry and optional identity service. [Branespace website](https://branespace.ai/)
 
 [![Production Workers](https://github.com/branespaceai/branespace_web/actions/workflows/production-workers.yml/badge.svg?branch=main)](https://github.com/branespaceai/branespace_web/actions/workflows/production-workers.yml)
 

@@ -4,12 +4,12 @@ import type { DocPage } from './types';
 export const overview: DocPage = {
   slug: 'overview',
   title: 'What is branespace?',
-  summary: 'A personal, local-first AI operating space where everything is a plugin.',
+  summary: 'A local-first AI operating space, for personal and enterprise use, where everything is a plugin.',
   availability: 'source',
   blocks: [
     {
       type: 'paragraph',
-      text: 'branespace is a personal, local-first AI operating space. Plugins provide everything, from new AI capabilities to complete applications, while a small kernel underneath keeps them connected. Models, agents, Memory, computer resources, apps and interfaces all plug in through defined contracts, so you can swap any of them without losing your conversations, artifacts or data.',
+      text: 'branespace is a personal, local-first AI operating space. Plugins provide everything, from new AI capabilities to complete applications, while a small kernel underneath keeps them connected. Models, agents, Memory, computer resources, apps and interfaces all plug in through defined contracts, so you can swap any of them without losing your conversations, artifacts or data. Any part of your software can be delivered as a plugin. Once it is installed and activated, it is part of the same system and works with the AI stack you chose.',
     },
     {
       type: 'paragraph',
