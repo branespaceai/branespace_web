@@ -356,8 +356,8 @@ export function EnterprisePage() {
       <section class="bs-enterprise-vision" aria-labelledby="enterprise-vision-title">
         <h2 id="enterprise-vision-title">The model matters. <span>The product around it matters too.</span></h2>
         <div class="bs-enterprise-vision__copy">
-          <p>Intelligence only pays off when it reaches the work people actually do, with the right context, data, and permissions. Branespace is built to be that product: independent of any single model provider and running on infrastructure you control, so your organization keeps the value.</p>
-          <p>Everything is a plugin, and branespace itself is an invisible, abstract kernel. Even the database backend is replaceable. The benefits are clear: install as many plugins as you want, and switch between them at any time without losing data. A plugin can add a new feature to your branespace or integrate your existing software stack. If you miss anything, you can add it to your branespace by creating a new plugin.</p>
+          <p>Coding agents can write the software. Running it across a team or in production is a different problem. Intelligence only pays off when it reaches the work people actually do, with the right context, data, and permissions. Branespace is built to be that product: independent of any single model provider and running on infrastructure you control, so your organization keeps the value.</p>
+          <p>Everything is a plugin, and branespace itself is an invisible, abstract kernel. Even the database backend is replaceable. The benefits are clear: install as many plugins as you want, and switch between them at any time without losing data. A plugin can add a new feature to your branespace or integrate your existing software stack, and once installed it is part of the larger system and connected to the AI stack. If you miss anything, you can add it to your branespace by creating a new plugin.</p>
         </div>
       </section>
 
