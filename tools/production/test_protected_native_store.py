@@ -23,10 +23,11 @@ publish = load_tool("protected-native-store")
 
 
 class NativePublicationTests(unittest.TestCase):
-    def transport(self, root, extra=None):
+    def transport(self, root, extra=None, retained=False):
         data = b"public payload"
         checksum = hashlib.sha256(data).hexdigest()
-        base = b'{"schemaVersion":1,"files":[]}'
+        previous = [{"path": "/downloads/fixture", "sha256": checksum, "size": len(data)}] if retained else []
+        base = json.dumps({"schemaVersion": 1, "files": previous}).encode()
         base_digest = hashlib.sha256(base).hexdigest()
         selection = json.dumps({"baseSha256": base_digest}).encode()
         layout = {
@@ -40,8 +41,9 @@ class NativePublicationTests(unittest.TestCase):
             "layout.json": json.dumps(layout).encode(),
             "base.json": base,
             "selection.json": selection,
-            checksum: data,
         }
+        if not retained:
+            values[checksum] = data
         with tarfile.open(root / "input.tar", "x") as archive:
             for name, value in values.items():
                 member = tarfile.TarInfo(name)
@@ -69,6 +71,17 @@ class NativePublicationTests(unittest.TestCase):
             installed = Path(item["public"]) / "production/pkg.deb"
             self.assertEqual(installed.read_bytes(), b"public payload")
             self.assertEqual(installed.stat().st_nlink, 1)
+
+    def test_retained_bytes_use_the_public_release_client_and_match_the_pin(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(restore.urllib.request, "build_opener") as client:
+            root = Path(work)
+            pins = self.transport(root, retained=True)
+            origin = client.return_value
+            origin.open.return_value = io.BytesIO(b"public payload")
+            restore.restore(root / "input.tar", root / "release", *pins)
+            origin.open.assert_called_once_with("https://branespace.ai/downloads/fixture", timeout=120)
+            self.assertEqual(dict(origin.addheaders), {"User-Agent": "Branespace release verification", "Accept-Encoding": "identity"})
+            self.assertEqual((root / "release/repository-0/production/pkg.deb").read_bytes(), b"public payload")
 
     def test_rejects_archive_links_and_foreign_paths(self):
         with tempfile.TemporaryDirectory() as work:

@@ -113,6 +113,7 @@ def restore(archive, directory, archive_digest, selection_digest, active_base):
         )
         prior = {row["sha256"]: row for row in json.loads(base.read_bytes())["files"]}
         origin = urllib.request.build_opener(SameOrigin())
+        origin.addheaders = [("User-Agent", "Branespace release verification"), ("Accept-Encoding", "identity")]
         for digest, size in layout["sizes"].items():
             require(
                 DIGEST.fullmatch(digest)
