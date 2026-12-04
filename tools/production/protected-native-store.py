@@ -59,6 +59,21 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def check_rest(token, active):
+    """Report only the outcome for the same immutable object through Cloudflare's REST API."""
+    url = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/branespace-app-releases/objects/sha256/{active}"
+    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as result:
+            data = result.read(131073)
+    except urllib.error.HTTPError as error:
+        print(f"Cloudflare REST object read returned HTTP {error.code}.", flush=True)
+        return
+    require(len(data) <= 131072 and hashlib.sha256(data).hexdigest() == active,
+            "Cloudflare REST object did not match the active map")
+    print("Cloudflare REST verified the active release map.", flush=True)
+
+
 def authorization(active):
     items = json.loads(os.environ["APPROVED_NATIVE_STORE"])
     require(
@@ -132,6 +147,8 @@ def issue(root, active, operation):
     # The stock publisher only needs its R2 profile. Write it outside every artifact directory.
     token = os.environ.pop("CLOUDFLARE_API_TOKEN")
     identifier = token_id(token)
+    if operation == "check":
+        check_rest(token, active)
     secret = hashlib.sha256(token.encode("ascii")).hexdigest()
     del token
     with tempfile.TemporaryDirectory(

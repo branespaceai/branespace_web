@@ -130,11 +130,25 @@ class NativePublicationTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as work,
             patch.dict(os.environ, CLOUDFLARE_API_TOKEN=token, RUNNER_TEMP=work),
             patch.object(publish, "token_id", return_value="1" * 32),
+            patch.object(publish, "check_rest") as rest_check,
             patch.object(publish.subprocess, "run", side_effect=verify),
         ):
             publish.issue(Path(work) / "native", "2" * 64, "check")
+            rest_check.assert_called_once_with(token, "2" * 64)
             self.assertEqual(len(profiles), 1)
             self.assertFalse(profiles[0].exists())
+
+    def test_rest_read_requires_the_pinned_object_bytes(self):
+        blob = b"active test map"
+        with patch.object(publish.urllib.request, "build_opener") as client:
+            client.return_value.open.return_value = io.BytesIO(blob)
+            publish.check_rest("unit-test", hashlib.sha256(blob).hexdigest())
+            request = client.return_value.open.call_args.args[0]
+            self.assertTrue(request.full_url.startswith("https://api.cloudflare.com/client/v4/accounts/"))
+            self.assertNotIn("unit-test", request.full_url)
+            client.return_value.open.return_value = io.BytesIO(b"wrong map")
+            with self.assertRaisesRegex(ValueError, "did not match"):
+                publish.check_rest("unit-test", hashlib.sha256(blob).hexdigest())
 
     def test_release_permission_is_bound_to_the_predecessor_and_archive(self):
         approved = dict(
