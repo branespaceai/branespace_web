@@ -25,6 +25,16 @@ const candidate = { id:versionId, annotations:{'workers/tag':revision}, resource
   ...Object.entries(values).map(([name,text])=>({type:'plain_text',name,text})),
   {type:'r2_bucket',name:'APPLICATION_RELEASES',bucket_name:'branespace-app-releases'}]} };
 
+test('release receipts accept a full combined download map within its published path limit', () => {
+  const receipt = count => JSON.stringify({ ...storeReceipt, verifiedPaths: count, verifiedObjects: count + 1 });
+  for (const count of [1, 256, 268, 320]) {
+    assert.deepEqual(siteSelection(approved, text, receipt(count)), selected);
+  }
+  for (const count of [0, 1.5, 321]) {
+    assert.throws(() => siteSelection(approved, text, receipt(count)), /store receipt/);
+  }
+});
+
 test('approval and store receipt bind the same prior map, immutable bytes, pointer and production bucket', () => {
   assert.deepEqual(siteSelection(approved,text,JSON.stringify(storeReceipt)),selected);
   for(const [key,value] of Object.entries({mapSha256:'3'.repeat(64),verifiedObjects:95,bucket:'branespace-app-releases-staging',

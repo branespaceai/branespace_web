@@ -47,6 +47,7 @@ export function isProductionLinuxDistribution(owner: string, value: unknown, arc
     owner === 'dnf' && (value === 'centos/10' || (value === 'rhel/10.3' && architecture === 'x86_64'));
 }
 export const MAX_UPDATE_BYTES = 65536;
+export const MAX_DOWNLOAD_PATHS = 320;
 const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
 const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64|arm64)/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`);
 
@@ -188,7 +189,7 @@ export function parseDownloadManifest(raw: string | undefined, channel: string |
   if (raw.length > 65536) throw new Error('Download manifest exceeds its bound.');
   const value = JSON.parse(raw);
   if (!value || value.schemaVersion !== 1 || !Array.isArray(value.files) ||
-      value.files.length > 320 || Object.keys(value).sort().join() !== 'files,schemaVersion') {
+      value.files.length > MAX_DOWNLOAD_PATHS || Object.keys(value).sort().join() !== 'files,schemaVersion') {
     throw new Error('Invalid download manifest.');
   }
   const files = new Map<string, DeliveryFile>();
