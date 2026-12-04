@@ -188,7 +188,7 @@ export function parseDownloadManifest(raw: string | undefined, channel: string |
   if (raw.length > 65536) throw new Error('Download manifest exceeds its bound.');
   const value = JSON.parse(raw);
   if (!value || value.schemaVersion !== 1 || !Array.isArray(value.files) ||
-      value.files.length > 256 || Object.keys(value).sort().join() !== 'files,schemaVersion') {
+      value.files.length > 320 || Object.keys(value).sort().join() !== 'files,schemaVersion') {
     throw new Error('Invalid download manifest.');
   }
   const files = new Map<string, DeliveryFile>();

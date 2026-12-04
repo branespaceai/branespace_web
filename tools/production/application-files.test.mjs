@@ -24,6 +24,22 @@ const json = value => JSON.stringify(value) + '\n';
 const version = '0.1.0', revision = '1', origin = 'https://branespace.ai';
 const team = 'EXAMPLE123', winPin = 'a'.repeat(64), pgp = 'B'.repeat(40);
 
+test('the combined download map retains earlier native releases within its size and path limits', () => {
+  const files = Array.from({ length: 321 }, (_, i) => ({
+    path: `/downloads/0.1.0/macos-27.0/arm64/${i + 1}/Branespace.dmg`,
+    ...fact('fixture'),
+  }));
+  const map = (count) => json({ schemaVersion: 1, files: files.slice(0, count) });
+  assert.ok(Buffer.byteLength(map(321)) < 65536);
+  for (const count of [256, 257, 320]) {
+    const parsed = parseDownloadManifest(map(count), 'production');
+    assert.equal(parsed.size, count);
+    assert.ok(parsed.has(files[0].path) && parsed.has(files[count - 1].path));
+  }
+  assert.throws(() => parseDownloadManifest(map(321), 'production'), /Invalid download manifest/);
+  assert.throws(() => parseDownloadManifest(map(257).padEnd(65537), 'production'), /exceeds its bound/);
+});
+
 // Inert POSIX publisher input. Only Windows can produce the real Authenticode observation.
 function bootstrapFixture(source) {
   const signed = source + '\r\n# SIG # Begin signature block\r\n# aW5lcnQ=\r\n# SIG # End signature block\r\n';
