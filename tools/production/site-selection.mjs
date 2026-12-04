@@ -1,7 +1,7 @@
 /** Verify an independently accepted native-file receipt and the exact Site deployment being advanced. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { parseDownloadManifest, validDesktopRevisions } from '../../apps/site/src/worker/downloads.ts';
+import { MAX_DOWNLOAD_PATHS, parseDownloadManifest, validDesktopRevisions } from '../../apps/site/src/worker/downloads.ts';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const hash = /^[a-f0-9]{64}$/;
@@ -31,7 +31,7 @@ export function siteSelection(approvedSha256, selectionText, receiptText) {
     result.selectionSha256 === approvedSha256 && result.baseSha256 === selected.baseSha256 &&
     result.mapSha256 === selected.mapSha256 && result.installRelease === selected.installRelease &&
     result.downloadMapBinding === 'sha256:' + selected.mapSha256 &&
-    Number.isSafeInteger(result.verifiedPaths) && result.verifiedPaths > 0 && result.verifiedPaths <= 256 &&
+    Number.isSafeInteger(result.verifiedPaths) && result.verifiedPaths > 0 && result.verifiedPaths <= MAX_DOWNLOAD_PATHS &&
     Number.isSafeInteger(result.verifiedObjects) && result.verifiedObjects > 0 && result.verifiedObjects <= result.verifiedPaths + 1,
     'The completed production store receipt differs from the selected release.');
   assertAptCurrent(result.aptValidUntil);
