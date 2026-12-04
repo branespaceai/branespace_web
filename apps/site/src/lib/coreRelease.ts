@@ -26,18 +26,26 @@ const hotfix2Files = {
     sha256: '135f68b56b24f6984426e9682d0ee0c52f8ef33eb0d9217a0025120771866916' },
 } as const;
 
-export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.3/';
-export const CORE_FILES = {
+const hotfix3Files = {
   wheel: { ...originalFiles.wheel, size: 10537064,
     sha256: 'f7478b91f04c6d639df0bc44f11e47672c35e8e2e66e32ddd9162c5f9c63714d' },
   source: { ...originalFiles.source, size: 7826107,
     sha256: 'eaba34d38e85ded021f79972385ea65f123beeedb2258f7927753a2b398c1ff4' },
 } as const;
 
+export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.4/';
+export const CORE_FILES = {
+  wheel: { ...originalFiles.wheel, size: 10537215,
+    sha256: 'cd75b0688d50ad03e11d6b12a530b847d3540567cbcb5b6223b1189b04ee9532' },
+  source: { ...originalFiles.source, size: 7826205,
+    sha256: '9d5eb04c559dc5d3ffdfaece5d1b25fbca2bb3e2e0e66cde980c30a7b1dc2921' },
+} as const;
+
 const releases = [
   { path: '/releases/core/0.1.0/', files: originalFiles },
   { path: '/releases/core/0.1.0-hotfix.1/', files: hotfix1Files },
   { path: '/releases/core/0.1.0-hotfix.2/', files: hotfix2Files },
+  { path: '/releases/core/0.1.0-hotfix.3/', files: hotfix3Files },
   { path: CORE_RELEASE_PATH, files: CORE_FILES },
 ] as const;
 

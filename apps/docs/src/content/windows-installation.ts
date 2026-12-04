@@ -1,9 +1,9 @@
 import { INSTALLATION } from '@branespace/brand';
 import type { DocPage } from './types';
 
-const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.3/';
+const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.4/';
 const coreHotfixWheel = coreHotfixRoot + 'branespace-0.1.0-py3-none-any.whl';
-const verifiedHotfixWheel = coreHotfixWheel + '#sha256=f7478b91f04c6d639df0bc44f11e47672c35e8e2e66e32ddd9162c5f9c63714d';
+const verifiedHotfixWheel = coreHotfixWheel + '#sha256=cd75b0688d50ad03e11d6b12a530b847d3540567cbcb5b6223b1189b04ee9532';
 
 export const windowsInstallation: DocPage = {
   slug: 'windows-installation',
