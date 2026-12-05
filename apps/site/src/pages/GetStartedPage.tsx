@@ -179,6 +179,12 @@ export function GetStartedPage() {
             <Show when={offer()?.linuxPackages?.some(row => row.manager === 'DNF')}><Command command="sudo dnf install branespace" prompt="$" /></Show>
           </Show>
           <Show when={platform() === 'windows'}>
+            <Show when={offer()?.windowsSetup} keyed>{setup =>
+              <div class="bs-start-download">
+                <a class="button button-primary" href={setup} download="BranespaceSetup.exe"><Icon name="download" />Download for Windows</a>
+                <p>For Intel and AMD PCs. Close the Branespace desktop window if it’s open, then double-click <strong>BranespaceSetup.exe</strong> and approve the Windows prompt.</p>
+              </div>
+            }</Show>
             <Show when={offer()?.chocolatey === 'available'}>
               <div class="bs-start-download">
                 <h3>Install with Chocolatey</h3>
@@ -209,7 +215,7 @@ export function GetStartedPage() {
               <Show when={platform() === 'macos'}><p>Press <strong>Command–Space</strong>, type <strong>Branespace</strong> in Spotlight and press Return.</p></Show>
               <Show when={platform() === 'linux'}><p>Search your Applications menu for <strong>Branespace</strong>. On Ubuntu, press Super, type Branespace and press Enter. From a terminal in your desktop session, run <code>/opt/branespace/bin/branespace-desktop</code>.</p></Show>
               <Show when={platform() === 'windows'}>
-                <p>Close administrator PowerShell. Press <strong>Windows+E</strong> to open File Explorer. Paste <code>%ProgramFiles%\Branespace\bin\Branespace.exe</code> into its address bar and press Enter.</p>
+                <p>Press <strong>Windows+E</strong> to open File Explorer. Paste <code>%ProgramFiles%\Branespace\bin\Branespace.exe</code> into its address bar and press Enter.</p>
               </Show>
               <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#first-launch`}>First launch walkthrough <Icon name="arrow" /></a>
             </div>

@@ -53,7 +53,7 @@ export const MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES = MAX_WINDOWS_BOOTSTRAP_SOURCE_B
 export const MAX_DOWNLOAD_PATHS = 512;
 export const MAX_DOWNLOAD_MANIFEST_BYTES = 96 * 1024;
 const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
-const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64|arm64)/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe)$`);
+const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64|arm64)/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe|BranespaceSetup\\.exe)$`);
 
 const CHOCOLATEY_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64)/([1-9][0-9]{0,3})/chocolatey/([^/]+)$`);
 
@@ -100,6 +100,7 @@ function windowsRoute(path: string) {
   const direct = WINDOWS_PATH.exec(path), match = direct ?? CHOCOLATEY_PATH.exec(path);
   if (!match) return null;
   const [, channel, version, architecture, revision, filename] = match;
+  if (filename === 'BranespaceSetup.exe' && architecture !== 'x86_64') return null;
   if (!direct) {
     let packageName;
     try { packageName = `branespace.${chocolateyPackageVersion(version!, Number(revision))}.nupkg`; }
@@ -211,6 +212,7 @@ export function parseDownloadManifest(raw: string | undefined, channel: string |
     const delivery = coordinate(file.path, channel);
     if (!delivery || (delivery.digest && delivery.digest !== file.sha256) ||
         (isUpdateIndexPath(file.path) && file.size > MAX_UPDATE_BYTES) ||
+        (delivery.filename === 'BranespaceSetup.exe' && file.size > 2 * 1024 ** 2) ||
         (file.path.endsWith('.nupkg') && file.size > 16 * 1024 ** 2)) {
       throw new Error('Download channel or content-addressed coordinate differs.');
     }

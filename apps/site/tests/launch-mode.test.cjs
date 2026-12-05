@@ -768,6 +768,25 @@ test('Windows direct and Chocolatey read their own checked production bytes and 
   assert.equal(result.direct, 'unavailable'); assert.equal(result.chocolatey, 'unavailable');
 });
 
+test('graphical x64 Setup is offered only with both complete deliveries for the selected release', async () => {
+  const names = ['payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe'];
+  const direct = ['install.ps1', ...names].map(name => publicWindowsPrefix + name);
+  const managed = [...names, 'branespace.0.1.0.1.nupkg'].map(name => publicWindowsPrefix + 'chocolatey/' + name);
+  const setup = publicWindowsPrefix + 'BranespaceSetup.exe';
+  const env = publicRelease([...direct, ...managed, setup]);
+  const available = await probeRelease('windows', env);
+  assert.equal(available.windowsSetup, setup);
+  const binary = await worker.fetch(page(setup), env);
+  assert.equal(binary.status, 200);
+  assert.equal(binary.headers.get('Content-Disposition'), 'attachment; filename="BranespaceSetup.exe"');
+  for (const omitted of [setup, direct[2], managed[2], managed.at(-1)]) {
+    const partial = publicRelease([...direct, ...managed, setup].filter(path => path !== omitted));
+    assert.equal((await probeRelease('windows', partial)).windowsSetup, undefined);
+  }
+  const otherBuild = publicRelease([...direct, ...managed, setup.replace('/x86_64/1/', '/x86_64/2/')]);
+  assert.equal((await probeRelease('windows', otherBuild)).windowsSetup, undefined);
+});
+
 test('Windows on Arm is offered only for its selected complete native revision', async () => {
   const armAlias = '/install/windows/arm64.ps1';
   const amdPrefix = publicWindowsPrefix;

@@ -11,7 +11,7 @@ const LINUX_DISTRIBUTIONS = [
 ] as const;
 type LinuxPackage = { label: string; manager: string; architectures: string[] };
 type InstallerAvailability = {
-  direct: Availability; architectures: string[]; chocolatey?: Availability; chocolateyPackage?: string; chocolateyCommunity?: boolean; macImage?: string;
+  direct: Availability; architectures: string[]; chocolatey?: Availability; chocolateyPackage?: string; chocolateyCommunity?: boolean; macImage?: string; windowsSetup?: string;
   linuxPackages?: LinuxPackage[];
 };
 
@@ -84,14 +84,20 @@ async function linuxPackages(architectures: string[], revision: number, fetcher:
 async function directInstaller(platform: Platform, fetcher: typeof fetch): Promise<InstallerAvailability> {
   if (platform === 'windows') {
     const sources = [['x86_64', '/install.ps1'], ['arm64', WINDOWS_ARM64_INSTALLER]] as const;
-    const results = await Promise.all(sources.map(async ([arch, path]) => {
-      const reply = await head(path, fetcher);
+    const replies = await Promise.all(sources.map(([, path]) => head(path, fetcher)));
+    const results = sources.map(([arch], i) => {
+      const reply = replies[i];
       if (reply?.status === 404) return 'pending';
       return checkedObject(reply) && reply?.headers.get('Branespace-Installer-Version') === INSTALLATION.version &&
         reply.headers.get('Branespace-Installer-Targets') === 'windows/' + arch ? 'available' : 'unavailable';
-    }));
+    });
     const architectures = sources.filter((_, index) => results[index] === 'available').map(([arch]) => arch);
-    return { direct: architectures.length ? 'available' : results.includes('unavailable') ? 'unavailable' : 'pending', architectures };
+    const setup = replies[0]?.headers.get('Branespace-Windows-Setup');
+    const prefix = '/downloads/windows/production/' + INSTALLATION.version + '/x86_64/';
+    const windowsSetup = results[0] === 'available' && setup?.startsWith(prefix) &&
+      /^[1-9]\d{0,3}\/BranespaceSetup\.exe$/.test(setup.slice(prefix.length)) ? setup : undefined;
+    return { direct: architectures.length ? 'available' : results.includes('unavailable') ? 'unavailable' : 'pending',
+      architectures, windowsSetup };
   }
   const reply = await head('/install.sh', fetcher);
   if (reply?.status === 404) return { direct: 'pending', architectures: [] };
