@@ -14,7 +14,7 @@ import { previewQualifiedFiles, storeQualifiedFiles } from './application-files.
 import { nativeFilePlan, nativeReleaseInputs } from './native-plans.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
 import { prepareIndex, prepareUpdateIndex } from '../../apps/site/scripts/prepare-update-index.mjs';
-import { applicationDownload, MAX_DOWNLOAD_MANIFEST_BYTES, parseDownloadManifest, parseUpdateIndex } from '../../apps/site/src/worker/downloads.ts';
+import { applicationDownload, MAX_DOWNLOAD_MANIFEST_BYTES, MAX_DOWNLOAD_PATHS, parseDownloadManifest, parseUpdateIndex } from '../../apps/site/src/worker/downloads.ts';
 import { compareAptRevisions, linuxApplicationPackage, linuxPlan } from '../../apps/site/scripts/prepare-linux-release.mjs';
 import { verifyDnf4Catalog } from './dnf4-catalog.mjs';
 
@@ -25,18 +25,18 @@ const version = '0.1.0', revision = '1', origin = 'https://branespace.ai';
 const team = 'EXAMPLE123', winPin = 'a'.repeat(64), pgp = 'B'.repeat(40);
 
 test('the combined download map retains earlier native releases within its size and path limits', async t => {
-  const files = Array.from({ length: 321 }, (_, i) => ({
+  const files = Array.from({ length: MAX_DOWNLOAD_PATHS + 1 }, (_, i) => ({
     path: `/downloads/0.1.0/macos-27.0/arm64/${i + 1}/Branespace.dmg`,
     ...fact('fixture'),
   }));
   const map = (count) => json({ schemaVersion: 1, files: files.slice(0, count) });
-  assert.ok(Buffer.byteLength(map(321)) < 65536);
-  for (const count of [256, 257, 320]) {
+  assert.ok(Buffer.byteLength(map(files.length)) < MAX_DOWNLOAD_MANIFEST_BYTES);
+  for (const count of [256, 320, 321, MAX_DOWNLOAD_PATHS]) {
     const parsed = parseDownloadManifest(map(count), 'production');
     assert.equal(parsed.size, count);
     assert.ok(parsed.has(files[0].path) && parsed.has(files[count - 1].path));
   }
-  assert.throws(() => parseDownloadManifest(map(321), 'production'), /Invalid download manifest/);
+  assert.throws(() => parseDownloadManifest(map(MAX_DOWNLOAD_PATHS + 1), 'production'), /Invalid download manifest/);
   assert.equal(parseDownloadManifest(map(257).padEnd(MAX_DOWNLOAD_MANIFEST_BYTES), 'production').size, 257);
   assert.throws(() => parseDownloadManifest(map(257).padEnd(MAX_DOWNLOAD_MANIFEST_BYTES + 1), 'production'), /exceeds its bound/);
   const folder = await mkdtemp(join(await realpath(tmpdir()), 'brane-map-size-'));

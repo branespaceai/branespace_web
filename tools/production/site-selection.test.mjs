@@ -9,6 +9,7 @@ import { activateSiteDownloads } from './activate-site-downloads.mjs';
 import { activeSiteMap, readActiveSite, siteSelection } from './site-selection.mjs';
 import { productionConfig } from './config.mjs';
 import { APPLICATION_ACCOUNT } from '../../apps/site/scripts/stage-application-object.mjs';
+import { MAX_DOWNLOAD_PATHS } from '../../apps/site/src/worker/downloads.ts';
 
 const sha = str => createHash('sha256').update(str).digest('hex');
 const base = '{"schemaVersion":1,"files":[]}';
@@ -27,10 +28,10 @@ const candidate = { id:versionId, annotations:{'workers/tag':revision}, resource
 
 test('release receipts accept a full combined download map within its published path limit', () => {
   const receipt = count => JSON.stringify({ ...storeReceipt, verifiedPaths: count, verifiedObjects: count + 1 });
-  for (const count of [1, 256, 268, 320]) {
+  for (const count of [1, 256, 320, 321, MAX_DOWNLOAD_PATHS]) {
     assert.deepEqual(siteSelection(approved, text, receipt(count)), selected);
   }
-  for (const count of [0, 1.5, 321]) {
+  for (const count of [0, 1.5, MAX_DOWNLOAD_PATHS + 1]) {
     assert.throws(() => siteSelection(approved, text, receipt(count)), /store receipt/);
   }
 });
