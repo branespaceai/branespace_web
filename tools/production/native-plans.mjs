@@ -11,7 +11,7 @@ import { productionPublicationPlan } from '../../apps/site/scripts/stage-applica
 import { readPrivateControl, readSignedWindowsBootstrap, sourceFacts, verifySource } from '../../apps/site/scripts/stage-application-object.mjs';
 import { verifyAptIndexes } from './apt-indexes.mjs';
 import { verifyDnf4Catalog } from './dnf4-catalog.mjs';
-import { isProductionLinuxDistribution, parseDownloadManifest, selectedLinuxInstaller, validDesktopRevisions } from '../../apps/site/src/worker/downloads.ts';
+import { chocolateyPackageVersion, isProductionLinuxDistribution, parseDownloadManifest, selectedLinuxInstaller, validDesktopRevisions } from '../../apps/site/src/worker/downloads.ts';
 
 function fields(row, expected) {
   if (!row || Object.keys(row).sort().join() !== expected) throw Error('unexpected_native_input_fields');
@@ -21,6 +21,31 @@ function source(path) {
   return path;
 }
 async function record(path) { return JSON.parse(await readPrivateControl(source(path))); }
+
+// Setup upgrades either installation owner. Attach it only to the same released
+// direct payload and managed package that were exercised on Windows.
+async function graphicalSetup(inputs, version, revision, report, active) {
+  fields(inputs, 'file,unsigned,verification');
+  const file = source(inputs.file);
+  const [signed, unsigned, observation] = await Promise.all([
+    sourceFacts(file, 2 * 1024 ** 2), sourceFacts(source(inputs.unsigned), 2 * 1024 ** 2), record(inputs.verification),
+  ]);
+  const root = `/downloads/windows/production/${version}/x86_64/${revision}/`;
+  const direct = active.get(root + 'payload.json');
+  const managed = active.get(root + 'chocolatey/branespace.' + chocolateyPackageVersion(version, Number(revision)) + '.nupkg');
+  fields(observation, 'architecture,direct_manifest_sha256,package_sha256,revision,schema,signed_bytes,signed_sha256,signer_sha256,timestamped,unsigned_bytes,unsigned_sha256,verified,version');
+  if (!direct || !managed || direct.sha256 !== report.manifest_sha256 || report.architecture !== 'x86_64' ||
+      observation.schema !== 'branespace.windows_setup_signature.v1' || observation.version !== version ||
+      observation.architecture !== 'x86_64' || observation.revision !== Number(revision) ||
+      observation.verified !== true || observation.timestamped !== true ||
+      observation.signer_sha256 !== report.installer_signer_sha256 || observation.direct_manifest_sha256 !== direct.sha256 ||
+      observation.package_sha256 !== managed.sha256 || signed.size <= unsigned.size ||
+      observation.signed_sha256 !== signed.sha256 || observation.signed_bytes !== signed.size ||
+      observation.unsigned_sha256 !== unsigned.sha256 || observation.unsigned_bytes !== unsigned.size) {
+    throw Error('windows_graphical_setup_differs');
+  }
+  return { file, path: root + 'BranespaceSetup.exe', ...signed };
+}
 
 function installerDistributions(script, owner, architecture) {
   const name = owner === 'apt' ? 'APT_DISTRIBUTIONS' : 'DNF_DISTRIBUTIONS';
@@ -140,6 +165,7 @@ async function platformPlan(row, version, revision, linuxInstallers, active, pay
     const owner = row.owner ?? 'direct', managed = owner === 'chocolatey';
     if (!['direct', 'chocolatey'].includes(owner)) throw Error('invalid_windows_installation_owner');
     const expectedFields = ['installer','payload','platform','signerSha256','verification',
+      ...(!managed && row.setup !== undefined ? ['setup'] : []),
       ...(row.owner === undefined ? [] : ['advisory','owner']),
       ...(managed ? ['package','packageVerification'] : ['bootstrapVerification','unsignedInstaller'])];
     fields(row, expectedFields.sort().join());
@@ -160,6 +186,7 @@ async function platformPlan(row, version, revision, linuxInstallers, active, pay
     const packageReport = managed ? await record(row.packageVerification) : undefined;
     const packageFacts = managed ? await sourceFacts(options.package, 16 * 1024 ** 2) : undefined;
     const result = windowsPlan(report, manifest, script, catalog, options, packageReport, packageFacts, 'production');
+    if (row.setup !== undefined) result.files.push(await graphicalSetup(row.setup, version, build, report, active));
     if (row.owner === undefined) return result;
     const records = {};
     let compatibility, lock;

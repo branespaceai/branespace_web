@@ -493,6 +493,37 @@ test('production Windows direct and Chocolatey use their own sealed archives, re
   const selection=join(preview,'selection.json'), store=await s3(t);
   const outcome=await storeQualifiedFiles({...options,selection,'selection-sha256':sha(await readFile(selection)),workspace:join(root,'store')},store.client);
   assert.equal(outcome.verifiedPaths,11);
+  await t.test('adds a verified graphical Setup only for its two published Windows deliveries', async () => {
+    const [direct, managed] = rows;
+    const delivery = { ...direct };
+    delete delivery.owner;
+    delete delivery.advisory;
+    const unsigned = await write(join(root, 'unsigned-setup'), 'inert prepared x64 setup');
+    const file = await write(join(root, 'signed-setup'), 'longer inert timestamped x64 setup');
+    const observation = {
+      architecture:'x86_64', schema:'branespace.windows_setup_signature.v1', verified:true, timestamped:true,
+      version, revision:1, signer_sha256:winPin,
+      direct_manifest_sha256:sha(await readFile(join(direct.payload, 'payload.json'))),
+      package_sha256:sha(await readFile(managed.package)),
+      unsigned_sha256:sha(await readFile(unsigned)), unsigned_bytes:(await readFile(unsigned)).length,
+      signed_sha256:sha(await readFile(file)), signed_bytes:(await readFile(file)).length,
+    };
+    const verification = await write(join(root, 'setup-readback'), json(observation));
+    const setup = { file, unsigned, verification };
+    const input = row => json({ schemaVersion:1, platforms:[{...row, setup}] });
+    const plan = await nativeFilePlan(input(delivery), '0.1.0/1', mapped);
+    const result = productionPublicationPlan(json(plan), mapped);
+    const active = parseDownloadManifest(mapped, 'production');
+    const additions = result.candidate.files.filter(entry => !active.has(entry.path));
+    assert.deepEqual(additions, [{ path:windowsPrefix + 'BranespaceSetup.exe', ...fact(await readFile(file)) }]);
+    await assert.rejects(nativeFilePlan(input(delivery), '0.1.0/1'), /windows_graphical_setup_differs/);
+    await assert.rejects(nativeFilePlan(input(managed), '0.1.0/1', mapped), /unexpected_native_input_fields/);
+    for (const change of [{revision:2}, {signer_sha256:'d'.repeat(64)}, {timestamped:false},
+      {direct_manifest_sha256:sha('unrelated')}, {package_sha256:sha('other')}, {unsigned_sha256:sha('other')}, {signed_bytes:100}]) {
+      await write(verification, json({...observation, ...change}));
+      await assert.rejects(nativeFilePlan(input(delivery), '0.1.0/1', mapped), /windows_graphical_setup_differs/);
+    }
+  });
   await t.test('verifies a newly qualified Windows offer with a previously published Mac revision before approving the two aliases', async () => {
     const pair = { macos: 2, windows: 1 };
     const macRoot = '/downloads/0.1.0/macos-27.0.1/arm64/2/';
