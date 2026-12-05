@@ -7,7 +7,7 @@ const { INSTALLATION } = load('../../packages/brand/src/index.ts');
 const { installerAvailability, publishedHomebrew } = load('src/lib/installerAvailability.ts', {
   AbortSignal, require: () => ({ INSTALLATION }),
 });
-const managedHash = 'sha256:1c19b8d426bf77793d46e2ebba28174683e2cbc0edd84deb355dc694c7a8940f';
+const managedHash = 'sha256:7105765ca5ccb05f51c5cb307b736751b8302d9b89cfca8776672740879c5d39';
 
 test('Windows installation commands verify the same publisher for each CPU-specific download', () => {
   const x64 = 'https://branespace.ai/install.ps1';
@@ -79,7 +79,7 @@ test('Linux lists only each signed distribution, architecture and current revisi
   assert.equal((await installerAvailability('linux', linuxFetcher({}))).linuxPackages.length, 0);
 });
 
-function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'production', release = '0.1.0/7' } = {}) {
+function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'production', release = '0.1.0/8' } = {}) {
   const { homebrewAvailability } = load('src/worker/installers.ts', {
     Request, Response, require: () => ({
       parseInstallRelease: load('src/worker/downloads.ts').parseInstallRelease,
@@ -92,7 +92,7 @@ function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'produc
   return homebrewAvailability(new Request('https://branespace.ai/install/homebrew', { method }),
     { APPLICATION_INSTALL_RELEASE: release, APPLICATION_RELEASE_CHANNEL: channel });
 }
-const managed = { installation_owner: 'homebrew', version: '0.1.0', revision: 7, delivery: { sha256: managedHash } };
+const managed = { installation_owner: 'homebrew', version: '0.1.0', revision: 8, delivery: { sha256: managedHash } };
 
 test('Homebrew exposes the published immutable recipe only for its available managed image, without external fetch', async () => {
   for (const index of [[], [{ ...managed, installation_owner: 'direct' }], [{ ...managed, revision: 1 }],
@@ -107,7 +107,7 @@ test('Homebrew exposes the published immutable recipe only for its available man
   const result = await homebrewRoute([managed]);
   assert.equal(result.status, 204);
   assert.equal(result.headers.get('Cache-Control'), 'no-store');
-  assert.equal(result.headers.get('Link'), '<https://raw.githubusercontent.com/branespaceai/homebrew-tap/117d6b29c07f63028cc65daf0a5ddfdc565100fe/Casks/branespace.rb>; rel="describedby"');
+  assert.equal(result.headers.get('Link'), '<https://raw.githubusercontent.com/branespaceai/homebrew-tap/def8b09dedaf6976e1046c48757bd9243474a6ae/Casks/branespace.rb>; rel="describedby"');
   assert.equal(await publishedHomebrew(async (path, options) => {
     assert.equal(path, '/install/homebrew'); assert.equal(options.method, 'HEAD'); return result;
   }), true);
@@ -119,7 +119,8 @@ test('independent desktop updates preserve the public Homebrew tap only while it
   assert.equal((await homebrewRoute([managed],{release:'0.1.0/1;macos=2;windows=1'})).status,404);
   assert.equal((await homebrewRoute([managed],{release:'0.1.0/1;macos=5;windows=2'})).status,404);
   assert.equal((await homebrewRoute([managed],{release:'0.1.0/1;macos=6;windows=3'})).status,404);
-  for (const release of ['0.1.0/1;macos=7;windows=2','0.1.0/1;macos=7;windows=3','0.1.0/1;macos=8;windows=3']) {
+  assert.equal((await homebrewRoute([managed],{release:'0.1.0/1;macos=7;windows=3'})).status,404);
+  for (const release of ['0.1.0/1;macos=8;windows=3','0.1.0/1;macos=8;windows=8']) {
     assert.equal((await homebrewRoute([managed],{release})).status,204);
     assert.equal((await homebrewRoute([{...managed,revision:1}],{release})).status,404);
     assert.equal((await homebrewRoute([{...managed,delivery:{sha256:'sha256:'+'1'.repeat(64)}}],{release})).status,404);
@@ -144,8 +145,8 @@ test('the Windows switch command stages the exact local package before repair an
   const { windowsSwitchToChocolatey: block, chocolateyAfterRemoval } = load('../docs/src/lib/windowsSwitchToChocolatey.ts', { require: () => shared });
   assert.equal(chocolateyAfterRemoval, 'choco install branespace --source . --yes');
   assert.equal(block.split(chocolateyAfterRemoval).length, 2);
-  const steps = ["'MSVCP140.dll'", 'Save-OfficialFile "$base/3/chocolatey/branespace.0.1.0.3.nupkg"',
-    'Length -ne 27574', "Invoke-SignedAction $installer 'Repair' $request", "Confirm-Receipt $repair 'repair'",
+  const steps = ["'MSVCP140.dll'", 'Save-OfficialFile "$base/8/chocolatey/branespace.0.1.0.8.nupkg"',
+    'Length -ne 30164', "Invoke-SignedAction $installer 'Repair' $request", "Confirm-Receipt $repair 'repair'",
     "Invoke-SignedAction $installer 'Uninstall' ''", "Confirm-Receipt $removed 'remove'", 'Set-Location -LiteralPath $stage',
     "Write-Output '" + chocolateyAfterRemoval + "'"];
   let previous = -1;
@@ -154,6 +155,6 @@ test('the Windows switch command stages the exact local package before repair an
     assert.ok(index > previous, step);
     previous = index;
   }
-  assert.match(block, /cdceb2f0e34f29d7590abf35ad421f7ac89f3b7ae703d554372a85463d567821/);
+  assert.match(block, /bd92c8d9f02b3f7ab7a93dad41427d6ff979244bd9ab30d9d906710a6cdc13af/);
   assert.doesNotMatch(block, /Remove-Item|-Recurse|\[IO\.Directory\]::Delete\([^)]*\$true\)/i);
 });

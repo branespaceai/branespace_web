@@ -30,7 +30,7 @@ export const windowsInstallation: DocPage = {
     { type: 'code', language: 'powershell', code: INSTALLATION.chocolateyLocal },
     { type: 'links', items: [
       { label: 'Windows downloads', href: 'https://branespace.ai/get-started?platform=windows', description: 'Download the signed package from Branespace.', external: true },
-      { label: 'Chocolatey Community package', href: INSTALLATION.chocolateyCommunityPage, description: 'View the package and its current review status.', external: true },
+      { label: 'Chocolatey Community review', href: INSTALLATION.chocolateyCommunityPage, description: 'Check the review status of the version submitted to the Community repository.', external: true },
     ] },
     { type: 'heading', level: 2, text: 'Open the installed Windows app' },
     { type: 'paragraph', text: 'Close administrator PowerShell. Press Windows+E, paste the following path into the File Explorer address bar and press Enter. Choose Set up Branespace for a new workspace or Open Branespace to return to an existing one.' },
@@ -40,7 +40,7 @@ export const windowsInstallation: DocPage = {
     { type: 'paragraph', text: 'If you use an administrator account, open Branespace normally from your local desktop. Choose Chat only when Personal setup offers it. Select a provider and chat model, then choose Save and review permissions. You can chat with that model while computer execution stays off.' },
     { type: 'paragraph', text: 'If Windows reports that MSVCP140.dll is missing, install Microsoft’s Visual C++ v14 Redistributable for your processor.' },
     { type: 'heading', level: 2, text: 'Switch a direct install to Chocolatey', id: 'windows-update-recovery' },
-    { type: 'paragraph', text: 'On an Intel or AMD PC with Chocolatey installed, close Branespace and open Windows PowerShell as administrator. Copy the uninstall command below, paste it and press Enter. Choose Run once each time Windows asks about the verified publisher. The command finishes a recognized interrupted update if needed, then removes the directly installed app. Your workspaces are kept.' },
+    { type: 'paragraph', text: 'For a direct installation of build 1, 2 or 3 on an Intel or AMD PC, close Branespace and open Windows PowerShell as administrator. With Chocolatey installed, copy the uninstall command below, paste it and press Enter. Choose Run once if Windows asks about the verified publisher. The command downloads the current signed Chocolatey package, finishes a recognized interrupted update if needed, and removes the old app. It keeps your workspaces.' },
     { type: 'code', language: 'Windows PowerShell', code: windowsSwitchToChocolatey, copyLabel: 'Copy uninstall command', disclosure: 'Inspect the command' },
     { type: 'paragraph', text: 'After PowerShell confirms removal, copy the Chocolatey command it prints, paste it in the same window and press Enter. Open Branespace from your usual Windows account and choose your existing workspace.' },
     { type: 'heading', level: 3, text: 'Check the status of another installation' },
