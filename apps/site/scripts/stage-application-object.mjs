@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { MAX_DOWNLOAD_MANIFEST_BYTES, MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES } from '../src/worker/downloads.ts';
 
 export const STAGING_BUCKET = 'branespace-app-releases-staging';
 export const PRODUCTION_BUCKET = 'branespace-app-releases';
@@ -48,8 +49,8 @@ async function ownedFile(path, privateFile = false) {
   } catch (error) { await handle.close(); throw error; }
 }
 
-async function readControlBytes(handle, before) {
-  if (before.size < 1n || before.size > 65536n) throw fail('control_file_size_invalid');
+async function readControlBytes(handle, before, maximum = 65536n) {
+  if (before.size < 1n || before.size > maximum) throw fail('control_file_size_invalid');
   const buffer = Buffer.alloc(Number(before.size) + 1);
   let offset = 0;
   while (offset < buffer.length) {
@@ -80,6 +81,15 @@ export async function readPrivateControl(path) {
   try { return await readControl(input.handle, input.info); }
   finally { await input.handle.close(); }
 }
+
+async function readPrivateText(path, maximum) {
+  const input = await ownedFile(path, true);
+  try { return (await readControlBytes(input.handle, input.info, BigInt(maximum))).toString('utf8'); }
+  finally { await input.handle.close(); }
+}
+
+export const readSignedWindowsBootstrap = path => readPrivateText(path, MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES);
+export const readDownloadManifest = path => readPrivateText(path, MAX_DOWNLOAD_MANIFEST_BYTES);
 
 async function inputDigest(handle, before) {
   const hash = createHash('sha256');

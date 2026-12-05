@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import test from 'node:test';
 import { S3Client } from '@aws-sdk/client-s3';
-import { inspectProductionReceipt, PRODUCTION_BUCKET } from '../../apps/site/scripts/stage-application-object.mjs';
+import { inspectProductionReceipt, PRODUCTION_BUCKET, readDownloadManifest, readPrivateControl } from '../../apps/site/scripts/stage-application-object.mjs';
 import { previewQualifiedFiles, storeQualifiedFiles } from './application-files.mjs';
 import { nativeFilePlan, nativeReleaseInputs } from './native-plans.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
@@ -24,7 +24,7 @@ const json = value => JSON.stringify(value) + '\n';
 const version = '0.1.0', revision = '1', origin = 'https://branespace.ai';
 const team = 'EXAMPLE123', winPin = 'a'.repeat(64), pgp = 'B'.repeat(40);
 
-test('the combined download map retains earlier native releases within its size and path limits', () => {
+test('the combined download map retains earlier native releases within its size and path limits', async t => {
   const files = Array.from({ length: 321 }, (_, i) => ({
     path: `/downloads/0.1.0/macos-27.0/arm64/${i + 1}/Branespace.dmg`,
     ...fact('fixture'),
@@ -39,6 +39,15 @@ test('the combined download map retains earlier native releases within its size 
   assert.throws(() => parseDownloadManifest(map(321), 'production'), /Invalid download manifest/);
   assert.equal(parseDownloadManifest(map(257).padEnd(MAX_DOWNLOAD_MANIFEST_BYTES), 'production').size, 257);
   assert.throws(() => parseDownloadManifest(map(257).padEnd(MAX_DOWNLOAD_MANIFEST_BYTES + 1), 'production'), /exceeds its bound/);
+  const folder = await mkdtemp(join(await realpath(tmpdir()), 'brane-map-size-'));
+  t.after(() => rm(folder, { recursive:true, force:true }));
+  const path = join(folder, 'map.json');
+  const full = map(257).padEnd(MAX_DOWNLOAD_MANIFEST_BYTES);
+  await writeFile(path, full, {mode:0o600});
+  assert.equal(await readDownloadManifest(path), full);
+  await assert.rejects(readPrivateControl(path), {code:'control_file_size_invalid'});
+  await writeFile(path, full + ' ');
+  await assert.rejects(readDownloadManifest(path), {code:'control_file_size_invalid'});
 });
 
 // Inert POSIX publisher input. Only Windows can produce the real Authenticode observation.
@@ -48,6 +57,27 @@ function bootstrapFixture(source) {
     verified:true, timestamped:true, signer_sha256:winPin, unsigned_sha256:sha(source),
     unsigned_bytes:Buffer.byteLength(source), signed_sha256:sha(signed), signed_bytes:Buffer.byteLength(signed) } };
 }
+
+test('production Windows bootstrap keeps separate source and Authenticode block limits', async t => {
+  const { platforms } = await fixture(t);
+  const win = platforms.find(row => row.platform === 'windows');
+  const original = await readFile(win.unsignedInstaller, 'utf8');
+  async function plan(sourceBytes, blockLines) {
+    const source = original + '#'.repeat(sourceBytes - Buffer.byteLength(original) - 1) + '\n';
+    const signature = '\r\n# SIG # Begin signature block\r\n' + ('# ' + 'A'.repeat(64) + '\r\n').repeat(blockLines) +
+      '# SIG # End signature block\r\n';
+    const signed = source + signature;
+    const verification = { ...bootstrapFixture(source).verification, signed_sha256:sha(signed), signed_bytes:Buffer.byteLength(signed) };
+    await writeFile(win.unsignedInstaller, source);
+    await writeFile(win.installer, signed);
+    await writeFile(win.bootstrapVerification, json(verification));
+    return nativeFilePlan(json({schemaVersion:1,platforms:[win]}),'0.1.0/1');
+  }
+  await plan(65536, 200);
+  await assert.rejects(plan(65537, 1));
+  await assert.rejects(plan(50000, 500));
+  await assert.rejects(plan(65536, 500));
+});
 
 async function inertDeb(root, arch, distribution, packageVersion = '0.1.0-1') {
   await mkdir(root, { recursive:true, mode:0o700 });

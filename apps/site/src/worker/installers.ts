@@ -1,4 +1,4 @@
-import { applicationDownload, chocolateyPackageVersion, loadDownloadMap, parseDownloadManifest, parseInstallRelease, selectedLinuxInstaller, type DownloadEnvironment, type DownloadFile } from './downloads';
+import { applicationDownload, chocolateyPackageVersion, loadDownloadMap, MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES, parseDownloadManifest, parseInstallRelease, selectedLinuxInstaller, type DownloadEnvironment, type DownloadFile } from './downloads';
 
 export interface InstallerEnvironment extends DownloadEnvironment {
   /** Stable release and base revision with optional explicit macOS and Windows revisions. */
@@ -133,7 +133,7 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
       const prefix = `/downloads/windows/production/${version}/${arch}/${revision}/`;
       const installer = files.get(prefix + 'install.ps1');
       if (!installer) return missing();
-      if (installer.size > 65536) return unavailable();
+      if (installer.size > MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES) return unavailable();
       for (const name of ['payload.json', 'payload.cat', 'application.zip', 'BranespaceInstaller.exe']) {
         const check = await applicationDownload(new Request(OFFICIAL_ORIGIN + prefix + name, { method: 'HEAD' }), env);
         if (!check.ok) return unavailable();

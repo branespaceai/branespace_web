@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chocolateyPackageVersion, parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
-import { readPrivateControl } from './stage-application-object.mjs';
+import { readDownloadManifest, readPrivateControl } from './stage-application-object.mjs';
 import { windowsManifest } from './prepare-windows-release.mjs';
 import { linuxApplicationPackage, linuxPlan } from './prepare-linux-release.mjs';
 
@@ -125,7 +125,7 @@ async function write(path, text) {
 
 export async function prepareUpdateIndex(options) {
   const [record, lock, map, previous, manifest, distributor] = await Promise.all([
-    readPrivateControl(options.compatibility), readPrivateControl(options.lock), readPrivateControl(options.map),
+    readPrivateControl(options.compatibility), readPrivateControl(options.lock), readDownloadManifest(options.map),
     options.previous ? readPrivateControl(options.previous) : undefined,
     options['windows-manifest'] ? readPrivateControl(options['windows-manifest']) :
       options['linux-repository'] ? readPrivateControl(options['linux-repository']) : undefined,

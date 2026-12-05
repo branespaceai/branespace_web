@@ -474,11 +474,11 @@ function publicRelease(paths) {
   return env;
 }
 
-function distinguishPowerShellScripts(env) {
+function distinguishPowerShellScripts(env, minimumBytes = 0) {
   const map = JSON.parse(env.APPLICATION_DOWNLOADS);
   const scripts = new Map();
   for (const file of map.files.filter(row => row.path.endsWith('/install.ps1'))) {
-    const bytes = Buffer.from('checked immutable script at ' + file.path);
+    const bytes = Buffer.from(('checked immutable script at ' + file.path).padEnd(minimumBytes));
     file.sha256 = createHash('sha256').update(bytes).digest('hex');
     file.size = bytes.length;
     scripts.set('sha256/' + file.sha256, { size:file.size, checksums:{ sha256:Uint8Array.from(Buffer.from(file.sha256,'hex')).buffer }, bytes });
@@ -528,6 +528,13 @@ test('public PowerShell bootstrap serves the exact versioned bytes with mutable-
   assert.equal(head.headers.get('ETag'), response.headers.get('ETag'));
   assert.equal(await head.text(), '');
   assert.equal((await worker.fetch(page('/install.ps1'), publicRelease(files.slice(1)))).status, 503);
+  for (const [bytes, status] of [[66248, 200], [96 * 1024, 200], [96 * 1024 + 1, 503]]) {
+    const padded = publicRelease(files);
+    distinguishPowerShellScripts(padded, bytes);
+    const reply = await worker.fetch(page('/install.ps1'), padded);
+    assert.equal(reply.status, status);
+    if (status === 200) assert.equal((await reply.arrayBuffer()).byteLength, bytes);
+  }
 });
 
 test('the public shell selects each explicit Linux revision and keeps historical URLs directly readable', async () => {

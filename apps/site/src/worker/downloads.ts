@@ -47,6 +47,9 @@ export function isProductionLinuxDistribution(owner: string, value: unknown, arc
     owner === 'dnf' && (value === 'centos/10' || (value === 'rhel/10.3' && architecture === 'x86_64'));
 }
 export const MAX_UPDATE_BYTES = 65536;
+export const MAX_WINDOWS_BOOTSTRAP_SOURCE_BYTES = 64 * 1024;
+export const MAX_AUTHENTICODE_BLOCK_BYTES = 32 * 1024;
+export const MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES = MAX_WINDOWS_BOOTSTRAP_SOURCE_BYTES + MAX_AUTHENTICODE_BLOCK_BYTES;
 export const MAX_DOWNLOAD_PATHS = 320;
 export const MAX_DOWNLOAD_MANIFEST_BYTES = 96 * 1024;
 const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
@@ -376,7 +379,7 @@ export function parseUpdateIndex(raw: string, path: string, channel: string | un
       const required: [string, number][] = [
         ['payload.json', 4096], ['payload.cat', 16 * 1024 ** 2],
         ['BranespaceInstaller.exe', 64 * 1024 ** 2], ['application.zip', 2 * 1024 ** 3],
-        chocolatey ? [name, 16 * 1024 ** 2] : ['install.ps1', 65536],
+        chocolatey ? [name, 16 * 1024 ** 2] : ['install.ps1', MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES],
       ];
       for (const [name, maximum] of required) {
         const input = downloads.get(prefix + name);

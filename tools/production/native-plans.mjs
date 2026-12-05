@@ -8,7 +8,7 @@ import { macosImage, macosPlan } from '../../apps/site/scripts/prepare-macos-rel
 import { windowsPlan } from '../../apps/site/scripts/prepare-windows-release.mjs';
 import { prepareIndex } from '../../apps/site/scripts/prepare-update-index.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
-import { readPrivateControl, sourceFacts, verifySource } from '../../apps/site/scripts/stage-application-object.mjs';
+import { readPrivateControl, readSignedWindowsBootstrap, sourceFacts, verifySource } from '../../apps/site/scripts/stage-application-object.mjs';
 import { verifyAptIndexes } from './apt-indexes.mjs';
 import { verifyDnf4Catalog } from './dnf4-catalog.mjs';
 import { isProductionLinuxDistribution, parseDownloadManifest, selectedLinuxInstaller, validDesktopRevisions } from '../../apps/site/src/worker/downloads.ts';
@@ -88,7 +88,8 @@ async function platformPlan(row, version, revision, linuxInstallers, active, pay
     return { ...result, scopedOffer, advisory: { inputs: row.advisory, mac: { owner, path: payload.path } } };
   }
   const installer = source(row.installer);
-  const script = await readPrivateControl(installer);
+  const script = row.platform === 'windows' && (row.owner ?? 'direct') === 'direct'
+    ? await readSignedWindowsBootstrap(installer) : await readPrivateControl(installer);
   if (row.platform === 'macos') {
     fields(row, 'image,imageUrl,installer,notarization,platform,teamId');
     const report = await record(row.notarization);

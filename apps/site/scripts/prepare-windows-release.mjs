@@ -4,7 +4,7 @@ import { open, realpath, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { chocolateyPackageVersion } from '../src/worker/downloads.ts';
+import { chocolateyPackageVersion, MAX_AUTHENTICODE_BLOCK_BYTES, MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES, MAX_WINDOWS_BOOTSTRAP_SOURCE_BYTES } from '../src/worker/downloads.ts';
 import { productionPublicationPlan, publicationPlan } from './stage-application-release.mjs';
 import { readPrivateControl, sourceFacts, verifySource } from './stage-application-object.mjs';
 
@@ -18,7 +18,9 @@ const size = (value, maximum) => Number.isSafeInteger(value) && value > 0 && val
 function verifyBootstrap(unsigned, signed, verification, pins) {
   const keys = 'qualified,schema,signed_bytes,signed_sha256,signer_sha256,timestamped,unsigned_bytes,unsigned_sha256,verified';
   const signatureBlock = /^(?:\r?\n)?# SIG # Begin signature block\r?\n(?:# [A-Za-z0-9+/=]{1,120}\r?\n)+# SIG # End signature block(?:\r?\n)?$(?![\s\S])/;
-  if (typeof unsigned !== 'string' || !unsigned.endsWith('\n') || /[^\x09\x0a\x0d\x20-\x7e]/.test(unsigned) ||
+  if (typeof unsigned !== 'string' || !size(Buffer.byteLength(unsigned), MAX_WINDOWS_BOOTSTRAP_SOURCE_BYTES) ||
+      Buffer.byteLength(signed) - Buffer.byteLength(unsigned) > MAX_AUTHENTICODE_BLOCK_BYTES ||
+      !unsigned.endsWith('\n') || /[^\x09\x0a\x0d\x20-\x7e]/.test(unsigned) ||
       unsigned.includes('# SIG #') || !signed.startsWith(unsigned) || !signatureBlock.test(signed.slice(unsigned.length)) ||
       !verification || Object.keys(verification).sort().join() !== keys || verification.schema !== 'branespace.windows_bootstrap_signature.v1' ||
       verification.qualified !== false || verification.verified !== true || verification.timestamped !== true ||
@@ -74,7 +76,8 @@ export function windowsPlan(report, manifestText, script, catalog, options, pack
   const expected = Object.entries(literals).map(([key, value]) => [`$${key}`, `'${value}'`]);
   expected.push(['[long]$ExpectedArchiveBytes', String(manifest.archive_bytes)],
     ['$AllowedSignerSha256', `@(${pins.map(pin => `'${pin}'`).join(',')})`]);
-  if (typeof script !== 'string' || Buffer.byteLength(script) > 65536) throw stop('invalid_windows_installer_script');
+  const maximum = production && !chocolatey ? MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES : MAX_WINDOWS_BOOTSTRAP_SOURCE_BYTES;
+  if (typeof script !== 'string' || !size(Buffer.byteLength(script), maximum)) throw stop('invalid_windows_installer_script');
   if (production && !chocolatey) verifyBootstrap(options.unsignedBootstrap, script, options.bootstrapVerification, pins);
   for (const [key, value] of expected) {
     const lines = script.split(/\r?\n/).filter(line => line.startsWith(key + '='));

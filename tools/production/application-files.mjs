@@ -5,8 +5,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
-import { chocolateyPackageVersion, isUpdateIndexPath, MAX_UPDATE_BYTES, parseDownloadManifest, parseUpdateIndex, validDesktopRevisions } from '../../apps/site/src/worker/downloads.ts';
-import { createProductionClient, inspectProductionReceipt, PRODUCTION_BUCKET, readPrivateControl,
+import { chocolateyPackageVersion, isUpdateIndexPath, MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES, MAX_UPDATE_BYTES, parseDownloadManifest, parseUpdateIndex, validDesktopRevisions } from '../../apps/site/src/worker/downloads.ts';
+import { createProductionClient, inspectProductionReceipt, PRODUCTION_BUCKET, readDownloadManifest, readPrivateControl,
   storeProductionObject } from '../../apps/site/scripts/stage-application-object.mjs';
 import { productionPublicationPlan } from '../../apps/site/scripts/stage-application-release.mjs';
 import { windowsManifest } from '../../apps/site/scripts/prepare-windows-release.mjs';
@@ -61,7 +61,7 @@ async function candidate(sources, base, installRelease, payloadsOnly = false) {
 }
 
 export async function previewQualifiedFiles(options) {
-  const [rawSources, base] = await Promise.all([options.sources, options.base].map(readPrivateControl));
+  const [rawSources, base] = await Promise.all([readPrivateControl(options.sources), readDownloadManifest(options.base)]);
   const payloadsOnly = options['preview-payloads'] === true;
   const item = await candidate(rawSources, base, options['install-release'], payloadsOnly);
   const workspace = resolve(options.workspace);
@@ -98,7 +98,7 @@ function selectedDesktopOffers(map, installRelease, revisions) {
     const root = `/downloads/windows/production/${version}/arm64/${revisions.windowsArm64}/`;
     requireFact(map.has(windowsArmIndex), 'selected_desktop_advisory_missing');
     requireFact(['application.zip', 'BranespaceInstaller.exe', 'payload.cat', 'payload.json', 'install.ps1'].every(
-      name => map.has(root + name)) && map.get(root + 'install.ps1').size <= 65536, 'selected_windows_arm64_direct_files_missing');
+      name => map.has(root + name)) && map.get(root + 'install.ps1').size <= MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES, 'selected_windows_arm64_direct_files_missing');
     offers.set(windowsArmIndex, [{ owner: 'direct', path: root + 'payload.json' }]);
   }
   return offers;
@@ -175,7 +175,9 @@ async function verifiedReadbacks(prepared, client, scopedOffers, selectedDesktop
 
 /** The supplied client is used by loopback tests. The production CLI has no endpoint override. */
 export async function storeQualifiedFiles(options, suppliedClient) {
-  const [rawSources, base, raw] = await Promise.all([options.sources, options.base, options.selection].map(readPrivateControl));
+  const [rawSources, base, raw] = await Promise.all([
+    readPrivateControl(options.sources), readDownloadManifest(options.base), readPrivateControl(options.selection),
+  ]);
   const selection = selectedRelease(raw, options['selection-sha256']);
   requireFact(selection.baseSha256 === sha(base), 'qualification_base_differs');
   const { plan, prepared, selectedDesktop, scopedOffers, selection: derived } = await candidate(rawSources, base, selection.installRelease);

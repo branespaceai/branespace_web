@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { isUpdateIndexPath, MAX_UPDATE_BYTES, parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
-import { createStagingClient, inspectObject, readPrivateControl, stageObject, STAGING_BUCKET } from './stage-application-object.mjs';
+import { createStagingClient, inspectObject, readDownloadManifest, readPrivateControl, stageObject, STAGING_BUCKET } from './stage-application-object.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const publicFields = ({ path, sha256, size }) => ({ path, sha256, size });
@@ -143,7 +143,7 @@ async function newWorkspace(path) {
 
 /** The supplied SDK client is a loopback-test seam; CLI destinations are fixed. */
 export async function stageRelease({ plan, base, workspace }, suppliedClient) {
-  const planText = await readPrivateControl(plan), baseText = await readPrivateControl(base);
+  const planText = await readPrivateControl(plan), baseText = await readDownloadManifest(base);
   const prepared = publicationPlan(planText, baseText);
   const output = await newWorkspace(workspace);
   let client = suppliedClient;
