@@ -56,6 +56,19 @@ const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows
 const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64|arm64)/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe|BranespaceSetup\\.exe)$`);
 
 const CHOCOLATEY_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64)/([1-9][0-9]{0,3})/chocolatey/([^/]+)$`);
+const WINDOWS_SETUP_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64)/([1-9][0-9]{0,3})/setup/([1-9][0-9]{0,3})/(BranespaceSetup\\.exe)$`);
+
+/** Keep earlier installers available when only the graphical wrapper changes. */
+export function selectedWindowsSetup(files: ReadonlyMap<string, DownloadFile>, prefix: string): string | undefined {
+  let latest = files.has(prefix + 'BranespaceSetup.exe') ? prefix + 'BranespaceSetup.exe' : undefined;
+  let highest = 1;
+  for (const path of files.keys()) {
+    if (!path.startsWith(prefix + 'setup/')) continue;
+    const revision = Number(WINDOWS_SETUP_PATH.exec(path)?.[5]);
+    if (revision > highest) { highest = revision; latest = path; }
+  }
+  return latest;
+}
 
 export interface DesktopRevisions { macos: number; windows: number; windowsArm64?: number }
 
@@ -97,6 +110,12 @@ export function chocolateyPackageVersion(version: string, revision: number): str
 }
 
 function windowsRoute(path: string) {
+  const setup = WINDOWS_SETUP_PATH.exec(path);
+  if (setup) {
+    if (Number(setup[5]) < 2) return null;
+    return { channel:setup[1], version:setup[2], architecture:setup[3], revision:setup[4],
+      filename:'BranespaceSetup.exe', owner:'direct' };
+  }
   const direct = WINDOWS_PATH.exec(path), match = direct ?? CHOCOLATEY_PATH.exec(path);
   if (!match) return null;
   const [, channel, version, architecture, revision, filename] = match;

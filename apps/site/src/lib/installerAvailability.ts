@@ -95,7 +95,7 @@ async function directInstaller(platform: Platform, fetcher: typeof fetch): Promi
     const setup = replies[0]?.headers.get('Branespace-Windows-Setup');
     const prefix = '/downloads/windows/production/' + INSTALLATION.version + '/x86_64/';
     const windowsSetup = results[0] === 'available' && setup?.startsWith(prefix) &&
-      /^[1-9]\d{0,3}\/BranespaceSetup\.exe$/.test(setup.slice(prefix.length)) ? setup : undefined;
+      /^[1-9]\d{0,3}\/(?:setup\/(?:[2-9]|[1-9]\d{1,3})\/)?BranespaceSetup\.exe$/.test(setup.slice(prefix.length)) ? setup : undefined;
     return { direct: architectures.length ? 'available' : results.includes('unavailable') ? 'unavailable' : 'pending',
       architectures, windowsSetup };
   }

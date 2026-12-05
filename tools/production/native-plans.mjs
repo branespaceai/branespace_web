@@ -25,7 +25,11 @@ async function record(path) { return JSON.parse(await readPrivateControl(source(
 // Setup upgrades either installation owner. Attach it only to the same released
 // direct payload and managed package that were exercised on Windows.
 async function graphicalSetup(inputs, version, revision, report, active) {
-  fields(inputs, 'file,unsigned,verification');
+  const revised = inputs?.setupRevision !== undefined;
+  fields(inputs, revised ? 'file,setupRevision,unsigned,verification' : 'file,unsigned,verification');
+  if (revised && (!Number.isInteger(inputs.setupRevision) || inputs.setupRevision < 2 || inputs.setupRevision > 9999)) {
+    throw Error('windows_graphical_setup_differs');
+  }
   const file = source(inputs.file);
   const [signed, unsigned, observation] = await Promise.all([
     sourceFacts(file, 2 * 1024 ** 2), sourceFacts(source(inputs.unsigned), 2 * 1024 ** 2), record(inputs.verification),
@@ -33,10 +37,12 @@ async function graphicalSetup(inputs, version, revision, report, active) {
   const root = `/downloads/windows/production/${version}/x86_64/${revision}/`;
   const direct = active.get(root + 'payload.json');
   const managed = active.get(root + 'chocolatey/branespace.' + chocolateyPackageVersion(version, Number(revision)) + '.nupkg');
-  fields(observation, 'architecture,direct_manifest_sha256,package_sha256,revision,schema,signed_bytes,signed_sha256,signer_sha256,timestamped,unsigned_bytes,unsigned_sha256,verified,version');
+  fields(observation, 'architecture,direct_manifest_sha256,package_sha256,revision,schema,' +
+    (revised ? 'setup_revision,' : '') + 'signed_bytes,signed_sha256,signer_sha256,timestamped,unsigned_bytes,unsigned_sha256,verified,version');
   if (!direct || !managed || direct.sha256 !== report.manifest_sha256 || report.architecture !== 'x86_64' ||
       observation.schema !== 'branespace.windows_setup_signature.v1' || observation.version !== version ||
       observation.architecture !== 'x86_64' || observation.revision !== Number(revision) ||
+      (revised && observation.setup_revision !== inputs.setupRevision) ||
       observation.verified !== true || observation.timestamped !== true ||
       observation.signer_sha256 !== report.installer_signer_sha256 || observation.direct_manifest_sha256 !== direct.sha256 ||
       observation.package_sha256 !== managed.sha256 || signed.size <= unsigned.size ||
@@ -44,7 +50,7 @@ async function graphicalSetup(inputs, version, revision, report, active) {
       observation.unsigned_sha256 !== unsigned.sha256 || observation.unsigned_bytes !== unsigned.size) {
     throw Error('windows_graphical_setup_differs');
   }
-  return { file, path: root + 'BranespaceSetup.exe', ...signed };
+  return { file, path: root + (revised ? `setup/${inputs.setupRevision}/` : '') + 'BranespaceSetup.exe', ...signed };
 }
 
 function installerDistributions(script, owner, architecture) {

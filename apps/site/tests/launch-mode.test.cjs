@@ -785,6 +785,19 @@ test('graphical x64 Setup is offered only with both complete deliveries for the 
   }
   const otherBuild = publicRelease([...direct, ...managed, setup.replace('/x86_64/1/', '/x86_64/2/')]);
   assert.equal((await probeRelease('windows', otherBuild)).windowsSetup, undefined);
+  const second = publicWindowsPrefix + 'setup/2/BranespaceSetup.exe';
+  const tenth = publicWindowsPrefix + 'setup/10/BranespaceSetup.exe';
+  const revised = publicRelease([...direct, ...managed, tenth, second, setup]);
+  assert.equal((await probeRelease('windows', revised)).windowsSetup, tenth);
+  for (const path of [setup, second, tenth]) {
+    const reply = await worker.fetch(page(path), revised);
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers.get('Content-Disposition'), 'attachment; filename="BranespaceSetup.exe"');
+  }
+  for (const bad of [second.replace('/2/', '/1/'), second.replace('/2/', '/02/'),
+    second.replace('/x86_64/', '/arm64/'), second.replace('Setup.exe', 'SetupXexe')]) {
+    assert.throws(() => downloads.parseDownloadManifest(publicRelease([bad]).APPLICATION_DOWNLOADS, 'production'));
+  }
 });
 
 test('Windows on Arm is offered only for its selected complete native revision', async () => {

@@ -1,4 +1,4 @@
-import { applicationDownload, chocolateyPackageVersion, loadDownloadMap, MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES, parseDownloadManifest, parseInstallRelease, selectedLinuxInstaller, type DownloadEnvironment, type DownloadFile } from './downloads';
+import { applicationDownload, chocolateyPackageVersion, loadDownloadMap, MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES, parseDownloadManifest, parseInstallRelease, selectedLinuxInstaller, selectedWindowsSetup, type DownloadEnvironment, type DownloadFile } from './downloads';
 
 export interface InstallerEnvironment extends DownloadEnvironment {
   /** Stable release and base revision with optional explicit macOS and Windows revisions. */
@@ -144,8 +144,8 @@ export async function publicInstaller(request: Request, env: InstallerEnvironmen
       result.headers.set('Cache-Control', 'no-store, no-transform');
       result.headers.set('Branespace-Installer-Version', version);
       result.headers.set('Branespace-Installer-Targets', 'windows/' + arch);
-      const setup = prefix + 'BranespaceSetup.exe';
-      if (arch === 'x86_64' && request.method === 'HEAD' && files.has(setup)) {
+      const setup = arch === 'x86_64' && request.method === 'HEAD' ? selectedWindowsSetup(files, prefix) : undefined;
+      if (setup) {
         const [binary, managed] = await Promise.all([
           applicationDownload(new Request(OFFICIAL_ORIGIN + setup, { method: 'HEAD' }), env),
           chocolateyAvailability(new Request(OFFICIAL_ORIGIN + '/install/chocolatey', { method: 'HEAD' }), env),

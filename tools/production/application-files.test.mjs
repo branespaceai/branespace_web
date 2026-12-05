@@ -516,6 +516,18 @@ test('production Windows direct and Chocolatey use their own sealed archives, re
     const active = parseDownloadManifest(mapped, 'production');
     const additions = result.candidate.files.filter(entry => !active.has(entry.path));
     assert.deepEqual(additions, [{ path:windowsPrefix + 'BranespaceSetup.exe', ...fact(await readFile(file)) }]);
+    const withFirst = json(result.candidate);
+    const revisedObservation = { ...observation, setup_revision:2 };
+    await write(verification, json(revisedObservation));
+    const secondInput = n => json({ schemaVersion:1, platforms:[{...delivery, setup:{...setup, setupRevision:n}}] });
+    const secondPlan = await nativeFilePlan(secondInput(2), '0.1.0/1', withFirst);
+    const secondFiles = productionPublicationPlan(json(secondPlan), withFirst).candidate.files;
+    assert.deepEqual(secondFiles.filter(row => row.path.endsWith('/BranespaceSetup.exe')),
+      [...additions, { path:windowsPrefix + 'setup/2/BranespaceSetup.exe', ...fact(await readFile(file)) }]);
+    for (const invalid of [0, 1, 3, 10000, '2']) {
+      await assert.rejects(nativeFilePlan(secondInput(invalid), '0.1.0/1', withFirst), /windows_graphical_setup_differs/);
+    }
+    await write(verification, json(observation));
     await assert.rejects(nativeFilePlan(input(delivery), '0.1.0/1'), /windows_graphical_setup_differs/);
     await assert.rejects(nativeFilePlan(input(managed), '0.1.0/1', mapped), /unexpected_native_input_fields/);
     for (const change of [{revision:2}, {signer_sha256:'d'.repeat(64)}, {timestamped:false},
