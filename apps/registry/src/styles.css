@@ -509,9 +509,18 @@ p.notice::before { position: absolute; top: 17px; left: 16px; margin: 0; }
   .numbered-flow li span { grid-column: 2; }
   .section-heading { flex-wrap: wrap; gap: 0; }
 }
+@media (max-width: 480px) {
+  /* Four sections share the row with the theme switch. */
+  .primary-nav { gap: 16px; }
+}
 @media (max-width: 380px) {
   .brand-label { display: none; }
-  .primary-nav { gap: 16px; }
+  .primary-nav a span { display: none; }
+}
+@media (max-width: 359px) {
+  /* Too narrow for both: the theme switch moves below the sections. */
+  .site-header-inner { grid-template-areas: "brand account" "nav nav" "theme theme" "search search"; }
+  .theme-toggle { margin: 0 0 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

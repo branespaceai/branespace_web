@@ -21,6 +21,7 @@ export function Header() {
           <BrandLogo /><span class="brand-label">Registry</span>
         </A>
         <nav class="primary-nav" aria-label="Primary navigation">
+          <a href={SITE.siteOrigin}>Home <span aria-hidden="true">↗</span></a>
           <A href="/plugins" classList={{ 'is-current': isCatalog() }} end>Plugins</A>
           <A href="/publish">Publish</A>
           <a href={SITE.docsHrefFor()}>Docs <span aria-hidden="true">↗</span></a>
