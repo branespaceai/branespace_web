@@ -33,7 +33,7 @@ export const windowsInstallation: DocPage = {
       { label: 'Chocolatey Community review', href: INSTALLATION.chocolateyCommunityPage, description: 'Check the review status of the version submitted to the Community repository.', external: true },
     ] },
     { type: 'heading', level: 2, text: 'Open the installed Windows app' },
-    { type: 'paragraph', text: 'Close administrator PowerShell. Press Windows+E, paste the following path into the File Explorer address bar and press Enter. Choose Set up Branespace for a new workspace or Open Branespace to return to an existing one.' },
+    { type: 'paragraph', text: 'Close administrator PowerShell if open. Press Start, type Branespace, open it, then click Open Branespace (or Set up Branespace for a new workspace). On older installs without a Start entry, press Windows+E, paste the path below into the File Explorer address bar and press Enter.' },
     { type: 'code', language: 'File Explorer', code: String.raw`%ProgramFiles%\Branespace\bin\Branespace.exe` },
     { type: 'links', items: [{ label: 'First launch walkthrough', href: '/source-installation#first-launch', description: 'Create a Personal workspace, choose your model and send your first message.' }] },
     { type: 'paragraph', text: 'Open Branespace normally from your Windows desktop, including when you use an administrator account. For local commands, choose Full setup if prompted, then choose Enable computer commands at the permissions step. Branespace shows you each proposed PowerShell command and its working directory. Choose Approve once or Deny.' },

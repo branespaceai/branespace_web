@@ -189,7 +189,7 @@ export const sourceInstallation: DocPage = {
     { type: 'table', columns: ['Your computer', 'How to open Branespace'], rows: [
       ['macOS', 'Press Command–Space to open Spotlight, type Branespace and press Return.'],
       ['Linux', 'Search for Branespace in Applications. On Ubuntu, press Super, type Branespace and press Enter. From a terminal in your desktop session, run /opt/branespace/bin/branespace-desktop.'],
-      ['Windows 11 (Intel, AMD or Arm)', 'Close administrator PowerShell. Press Windows+E to open File Explorer. Paste the path below into its address bar and press Enter.'],
+      ['Windows 11 (Intel, AMD or Arm)', 'Press Start, type Branespace, open it, then click Open Branespace (or Set up Branespace on your first workspace). On older installs without a Start shortcut, paste the path below into File Explorer’s address bar and press Enter.'],
     ] },
     { type: 'code', language: 'File Explorer', code: String.raw`%ProgramFiles%\Branespace\bin\Branespace.exe` },
     { type: 'list', ordered: true, items: [

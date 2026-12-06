@@ -215,7 +215,7 @@ export function GetStartedPage() {
               <Show when={platform() === 'macos'}><p>Press <strong>Command–Space</strong>, type <strong>Branespace</strong> in Spotlight and press Return.</p></Show>
               <Show when={platform() === 'linux'}><p>Search your Applications menu for <strong>Branespace</strong>. On Ubuntu, press Super, type Branespace and press Enter. From a terminal in your desktop session, run <code>/opt/branespace/bin/branespace-desktop</code>.</p></Show>
               <Show when={platform() === 'windows'}>
-                <p>Press <strong>Windows+E</strong> to open File Explorer. Paste <code>%ProgramFiles%\Branespace\bin\Branespace.exe</code> into its address bar and press Enter.</p>
+                <p>Press <strong>Start</strong>, type <strong>Branespace</strong>, open it, then click <strong>Open Branespace</strong> (or paste <code>%ProgramFiles%\Branespace\bin\Branespace.exe</code> into File Explorer on older installs).</p>
               </Show>
               <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#first-launch`}>First launch walkthrough <Icon name="arrow" /></a>
             </div>
