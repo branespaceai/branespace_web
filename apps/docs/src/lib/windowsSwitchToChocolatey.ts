@@ -7,8 +7,8 @@ const directReleases = [
   ['d461ba167f0600fa491902db634e06f446e71deb8c822530af3e44f7c6280c48', 'c6655fecbf906245235699b6783df4164bec22ecfba6d8e966efd95da6aadeb5'],
 ] as const;
 const releases = directReleases.map(([script, distribution], i) => `        ${i + 1} = @('${script}', '${distribution}')`).join('\n');
-const packageVersion = '0.1.0.9';
-const packageDigest = '8ebca6fe89892b05e593b87cb514d7fe7475dea5ebd3e548355b1470d9b02d19';
+const packageVersion = '0.1.0.10';
+const packageDigest = 'ba7b071fbf74455c9199fde0db9db325dc47020cdd134ad9cd1358b7cf2a476d';
 export const chocolateyAfterRemoval = 'choco install branespace --source . --yes';
 
 export const windowsSwitchToChocolatey = String.raw`& {
@@ -92,8 +92,8 @@ ${windowsInstallerFileVerification}
             if ($status.Revision -ne $revision -or $status.RecoveryInstaller -cne "$base/$revision/install.ps1" -or $status.RepairArguments -cne "-Action Repair -RepairRequestId $request") { throw 'The original signed repair could not be verified.' }
         }
         $installer = if ($revision -eq 3) { $statusInstaller } else { Get-VerifiedInstaller $revision }
-        $null = Save-OfficialFile "$base/9/chocolatey/branespace.${packageVersion}.nupkg" $package '${packageDigest}'
-        if ((Get-Item -LiteralPath $package).Length -ne 30168 -or (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ine '${packageDigest}') { throw 'The official Chocolatey package could not be verified. Keep the existing installation.' }
+        $null = Save-OfficialFile "$base/10/chocolatey/branespace.${packageVersion}.nupkg" $package '${packageDigest}'
+        if ((Get-Item -LiteralPath $package).Length -ne 30531 -or (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ine '${packageDigest}') { throw 'The official Chocolatey package could not be verified. Keep the existing installation.' }
         if ($request) {
             $repair = Invoke-SignedAction $installer 'Repair' $request
             Confirm-Receipt $repair 'repair'
