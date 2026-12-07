@@ -638,7 +638,7 @@ test('production R2 map above 64 KiB is verified once for the bootstrap and acce
     assert.equal(selected.stdout,'https://branespace.ai'+installer);
   }
   assert.equal((await worker.fetch(page(publicMacInstaller), env)).status,200);
-  declaredSize = 96 * 1024 + 1;
+  declaredSize = downloads.MAX_DOWNLOAD_MANIFEST_BYTES + 1;
   assert.equal((await worker.fetch(page('/install.sh'), env)).status,503);
   declaredSize = body.length;
   observedBody = Buffer.concat([body, Buffer.alloc(1)]);

@@ -50,8 +50,8 @@ export const MAX_UPDATE_BYTES = 65536;
 export const MAX_WINDOWS_BOOTSTRAP_SOURCE_BYTES = 64 * 1024;
 export const MAX_AUTHENTICODE_BLOCK_BYTES = 32 * 1024;
 export const MAX_SIGNED_WINDOWS_BOOTSTRAP_BYTES = MAX_WINDOWS_BOOTSTRAP_SOURCE_BYTES + MAX_AUTHENTICODE_BLOCK_BYTES;
-export const MAX_DOWNLOAD_PATHS = 512;
-export const MAX_DOWNLOAD_MANIFEST_BYTES = 96 * 1024;
+export const MAX_DOWNLOAD_PATHS = 768;
+export const MAX_DOWNLOAD_MANIFEST_BYTES = 192 * 1024;
 const UPDATE_PATH = /^\/downloads\/updates\/v1\/(stable|preview)\/(macos|windows|linux)\/(arm64|x86_64)\.json$/;
 const WINDOWS_PATH = new RegExp(`^/downloads/windows/(staging|production)/(${VERSION})/(x86_64|arm64)/([1-9][0-9]{0,3})/(install\\.ps1|payload\\.json|payload\\.cat|application\\.zip|BranespaceInstaller\\.exe|BranespaceSetup\\.exe)$`);
 
