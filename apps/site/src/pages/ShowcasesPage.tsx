@@ -316,11 +316,11 @@ export function ShowcasesPage() {
 
   const upperChapters = createMemo(() =>
     filter() === 'all'
-      ? SHOWCASE_CHAPTERS.slice(0, 4)
+      ? SHOWCASE_CHAPTERS.slice(0, 3)
       : SHOWCASE_CHAPTERS.filter((c) => c.category === filter()),
   );
   const lowerChapters = createMemo(() =>
-    filter() === 'all' ? SHOWCASE_CHAPTERS.slice(4) : [],
+    filter() === 'all' ? SHOWCASE_CHAPTERS.slice(3) : [],
   );
 
   const openLightbox = (chapter: ShowcaseChapter, index: number, opener: HTMLElement | null) => {
@@ -448,7 +448,7 @@ export function ShowcasesPage() {
       <SwappableStackRibbon />
 
       <Show when={lowerChapters().length > 0}>
-        <section class="bs-showcases-band bs-showcases-band--lower page-width" aria-label="Business systems and Spatial 3D showcases">
+        <section class="bs-showcases-band bs-showcases-band--lower page-width" aria-label="Creative studios and Spatial 3D showcases">
           <div class="bs-showcases-list">
             <For each={lowerChapters()}>
               {(chapter) =>

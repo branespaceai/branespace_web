@@ -65,8 +65,8 @@ export interface SwappableSlot {
 export const SHOWCASE_FILTERS: readonly { id: ShowcaseCategory; label: string }[] = [
   { id: 'all', label: 'All showcases' },
   { id: 'composable', label: 'Composable apps' },
-  { id: 'creative', label: 'Creative studios' },
   { id: 'enterprise', label: 'Business & enterprise' },
+  { id: 'creative', label: 'Creative studios' },
   { id: 'spatial', label: 'Spatial 3D' },
 ];
 
@@ -249,16 +249,41 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
     ],
   },
   {
-    id: 'showcase-cross-plugin',
+    id: 'showcase-business',
     number: '02',
+    eyebrow: 'Business software & custom databases',
+    category: 'enterprise',
+    tone: 'cyan',
+    title: 'Merge legacy business apps and private databases with AI.',
+    summary:
+      'A plugin can wrap an existing SaaS tool, connect an internal database, or deliver a complete business application. This capture shows a CRM plugin running beside an ERP tab, feeding the exact same live records into conversational dashboards and semantic search. For teams and enterprises, branespace runs privately on your network with your own database backend, admin controls, permissions, and auditing.',
+    highlights: [
+      'Start privately with SQLite, or run against Oracle, MS SQL Server, PostgreSQL, or MySQL',
+      'Control models, tools, and data egress with kernel-level permissions and audit trails',
+      'Host public, private, or mixed plugin registries tailored to your organization',
+    ],
+    layout: 'split-reverse',
+    frames: [
+      {
+        id: 'simple-crm',
+        tabLabel: 'Structured business app',
+        src: '/visuals/showcases/simple-crm-workspace.webp',
+        alt: 'CRM business application plugin tab inside Branespace displaying Accounts, Contacts, Relationships, Opportunities, and Activities with search and revision history.',
+        caption: 'A complete business application running inside the same operating space, sharing structured records with agent workflows and semantic links.',
+      },
+    ],
+  },
+  {
+    id: 'showcase-cross-plugin',
+    number: '03',
     eyebrow: 'Cross-module collaboration',
     category: 'composable',
-    tone: 'cyan',
+    tone: 'violet',
     title: 'Modules and external services working together.',
     summary:
       'Every plugin connects through the same abstract kernel and shared semantic space. That means an external integration, an MCP tool, a skill, and a visual app plugin can cooperate in a single prompt. In this example, one sentence checks the domains in a Cloudflare account and passes that live count straight into a 3D plugin to generate eight interactive spheres.',
     flow: ['External service / MCP', 'Saved router profile', 'Local plugin skill', 'Interactive result card'],
-    layout: 'split-reverse',
+    layout: 'split',
     frames: [
       {
         id: 'cloudflare-to-3d',
@@ -271,7 +296,7 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
   },
   {
     id: 'showcase-shumbark',
-    number: '03',
+    number: '04',
     eyebrow: 'Example plugin: Shumbark 3D Studio',
     category: 'creative',
     tone: 'violet',
@@ -298,7 +323,7 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
   },
   {
     id: 'showcase-cutroom',
-    number: '04',
+    number: '05',
     eyebrow: 'Full media application plugin',
     category: 'creative',
     tone: 'cyan',
@@ -313,31 +338,6 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
         src: '/visuals/showcases/cutroom-studio-ai-splits.webp',
         alt: 'Multi-track video editor plugin in Branespace showing a media bin, Program preview monitor, video tracks split at two-second intervals, and a floating document agent chat.',
         caption: 'Asking the document agent to split track V1 every two seconds previews nine resulting clips and commits them with one-click Undo.',
-      },
-    ],
-  },
-  {
-    id: 'showcase-business',
-    number: '05',
-    eyebrow: 'Business software & custom databases',
-    category: 'enterprise',
-    tone: 'cyan',
-    title: 'Merge legacy business apps and private databases with AI.',
-    summary:
-      'A plugin can wrap an existing SaaS tool, connect an internal database, or deliver a complete business application. This capture shows a CRM plugin running beside an ERP tab, feeding the exact same live records into conversational dashboards and semantic search. For teams and enterprises, branespace runs privately on your network with your own database backend, admin controls, permissions, and auditing.',
-    highlights: [
-      'Start privately with SQLite, or run against Oracle, MS SQL Server, PostgreSQL, or MySQL',
-      'Control models, tools, and data egress with kernel-level permissions and audit trails',
-      'Host public, private, or mixed plugin registries tailored to your organization',
-    ],
-    layout: 'split',
-    frames: [
-      {
-        id: 'simple-crm',
-        tabLabel: 'Structured business app',
-        src: '/visuals/showcases/simple-crm-workspace.webp',
-        alt: 'CRM business application plugin tab inside Branespace displaying Accounts, Contacts, Relationships, Opportunities, and Activities with search and revision history.',
-        caption: 'A complete business application running inside the same operating space, sharing structured records with agent workflows and semantic links.',
       },
     ],
   },
