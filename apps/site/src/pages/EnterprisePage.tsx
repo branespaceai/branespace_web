@@ -223,6 +223,103 @@ function RulesDiagram(props: { onLayer: (layer?: PlatformLayer) => (event: Point
   );
 }
 
+// Outcome-first adoption: deliver the target result directly as one plugin while bridging required legacy systems with another.
+const OUTCOME_PLUGINS: {
+  id: 'outcome' | 'bridge';
+  icon: IconName;
+  role: string;
+  title: string;
+  copy: string;
+  tone: 'outcome' | 'bridge';
+}[] = [
+  {
+    id: 'outcome',
+    icon: 'spark',
+    role: 'Agentic value',
+    title: 'Outcome plugin',
+    copy: 'Delivers the new business result directly, backed by the full agentic stack, memory, and profiles.',
+    tone: 'outcome',
+  },
+  {
+    id: 'bridge',
+    icon: 'plug',
+    role: 'Existing systems',
+    title: 'Bridge plugin',
+    copy: 'Connects the ERPs, CRMs, APIs, and private databases your teams cannot operate without.',
+    tone: 'bridge',
+  },
+];
+
+/** Two coexisting plugins feeding one shared semantic space. Signals animate only while visible and unpaused. */
+function OutcomeMap() {
+  let map!: HTMLDivElement;
+  const [hovered, setHovered] = createSignal<'outcome' | 'bridge'>();
+
+  onMount(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) map.classList.toggle('is-running', entry.isIntersecting);
+    }, { threshold: 0.2 });
+    observer.observe(map);
+    onCleanup(() => observer.disconnect());
+  });
+
+  const onHover = (id?: 'outcome' | 'bridge') => (event: PointerEvent) => {
+    if (event.pointerType !== 'touch') setHovered(id);
+  };
+
+  return (
+    <div
+      class="bs-enterprise-outcome-map"
+      ref={map}
+      data-hovered={hovered()}
+      role="group"
+      aria-label="An outcome plugin and a legacy bridge plugin coexisting in one shared semantic space"
+      onPointerLeave={onHover(undefined)}
+    >
+      <div class="bs-enterprise-outcome-map__plugins">
+        <For each={OUTCOME_PLUGINS}>
+          {(plugin) => (
+            <div
+              class={`bs-enterprise-outcome-map__card is-${plugin.tone}`}
+              classList={{ 'is-hovered': hovered() === plugin.id }}
+              onPointerEnter={onHover(plugin.id)}
+              onPointerLeave={onHover(undefined)}
+            >
+              <div class="bs-enterprise-outcome-map__head">
+                <span class="bs-enterprise-outcome-map__symbol" aria-hidden="true">
+                  <Icon name={plugin.icon} />
+                </span>
+                <span class="bs-enterprise-outcome-map__role">{plugin.role}</span>
+              </div>
+              <h3>{plugin.title}</h3>
+              <p>{plugin.copy}</p>
+            </div>
+          )}
+        </For>
+      </div>
+
+      <div class="bs-enterprise-outcome-map__conduit" aria-hidden="true">
+        <svg viewBox="0 0 400 44" preserveAspectRatio="none">
+          <path class="bs-enterprise-outcome-map__rail is-outcome" d="M100 0V16C100 22 105 26 112 26H194C198 26 200 28 200 32V44" />
+          <path class="bs-enterprise-outcome-map__rail is-bridge" d="M300 0V16C300 22 295 26 288 26H206C202 26 200 28 200 32V44" />
+        </svg>
+        <span class="bs-enterprise-outcome-map__dot is-outcome" />
+        <span class="bs-enterprise-outcome-map__dot is-bridge" />
+        <span class="bs-enterprise-outcome-map__node" />
+      </div>
+
+      <div class="bs-enterprise-outcome-map__base">
+        <img src="/brand/branespace-symbol-gradient.svg" width="512" height="512" alt="" decoding="async" />
+        <div>
+          <strong>Shared semantic space</strong>
+          <span>Add as many plugins as you need. They share context, respect the same permissions, and evolve independently.</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // The licensing at a glance: branespace itself is AGPL; work done for an organization is licensed to it commercially.
 const LICENSE_TERMS: { icon: IconName; scope: string; license: string; note?: string; tone: 'open' | 'yours' }[] = [
   { icon: 'rings', scope: 'Branespace Core', license: 'AGPL-3.0-only', note: 'Open source', tone: 'open' },
@@ -380,6 +477,15 @@ export function EnterprisePage() {
             )}
           </For>
         </div>
+      </section>
+
+      <section class="bs-enterprise-outcome" aria-labelledby="enterprise-outcome-title">
+        <div class="bs-enterprise-outcome__copy">
+          <h2 id="enterprise-outcome-title">Start with the outcome. <span>Not the old workflow.</span></h2>
+          <p>Most existing workflows were shaped around pre-AI constraints: manual handoffs, scattered tools, and human bandwidth limits. Starting an AI project by automating those steps often locks in the very obstacles you want to remove. A better starting point is simpler: describe the business and the outcome that matters most, then design directly for it.</p>
+          <p>Branespace makes that practical because capabilities ship as plugins. You can build one plugin that delivers the target outcome in a clean, agentic way, and another plugin that connects to the legacy systems and databases your teams still rely on. Both coexist and collaborate in the same shared space, tapping into the right mix of traditional code, local models, or frontier models as your needs and costs evolve.</p>
+        </div>
+        <OutcomeMap />
       </section>
 
       <section class="bs-enterprise-services" id="engagements" aria-labelledby="engagements-title">

@@ -89,6 +89,18 @@ test('the founder is named, and licensing and pricing are stated once, briefly',
   for (const phrase of ['AGPL-3.0-only', 'Professional services are optional', 'quoted individually', 'separate commercial software terms']) assert.ok(licensing.includes(phrase), phrase);
 });
 
+test('outcome-first section sits between platform and services with coexisting plugins and human punctuation', () => {
+  const outcome = source.match(/<section class="bs-enterprise-outcome"[\s\S]*?<\/section>/)[0];
+  assert.match(outcome, /<h2 id="enterprise-outcome-title">Start with the outcome\. <span>Not the old workflow\.<\/span><\/h2>/);
+  assert.ok(source.includes('<OutcomeMap />'));
+  assert.ok(outcome.includes('OutcomeMap'));
+  assert.ok(source.includes("title: 'Outcome plugin'") && source.includes("title: 'Bridge plugin'"));
+  assert.ok(!outcome.includes('\u2014'), 'no em-dash in outcome section');
+  assert.ok(source.indexOf('<section class="bs-enterprise-platform"') < source.indexOf('<section class="bs-enterprise-outcome"'));
+  assert.ok(source.indexOf('<section class="bs-enterprise-outcome"') < source.indexOf('<section class="bs-enterprise-services"'));
+  assert.ok(css.includes(':root[data-theme="light"] .bs-enterprise-outcome-map__card'));
+});
+
 test('contact remains explicit about preparing a draft rather than sending it', () => {
   assert.ok(source.includes('href="#contact">Discuss your project'));
   assert.ok(source.includes('Opens your email app. Check the draft and send it when you’re ready.'));
