@@ -3,7 +3,7 @@ import type { DocPage } from './types';
 export const mcpToolsAndOAuth: DocPage = {
   slug: 'mcp-tools-oauth',
   title: 'MCP tools and OAuth',
-  summary: 'Connect a service, select tools in a Profile, remember approvals, and inspect outcomes in the current R&D implementation.',
+  summary: 'Connect a service, select tools in a Profile, remember approvals, and inspect outcomes.',
   availability: 'source',
   blocks: [
     {
@@ -15,8 +15,8 @@ export const mcpToolsAndOAuth: DocPage = {
     {
       type: 'note',
       tone: 'info',
-      title: "R&D testing: OAuth standards support",
-      text: "The Connections wizard supports MCP 2026-07-28 OAuth discovery, Client ID Metadata Documents, native public-client registration and supplied client IDs. Focused tests cover signed setup reviews, the local browser callback, token custody and failure paths. Real Cloudflare client registration was checked separately; account consent, live token exchange and account tools remain for the operator to test. This is R&D validation, not release qualification or a guarantee of compatibility with every service.",
+      title: "OAuth standards and compatibility",
+      text: "The Connections wizard supports MCP OAuth discovery, Client ID Metadata Documents, native public-client registration, PKCE S256, and supplied client IDs. Verify account consent, live token exchange, and tool behavior against each target service; standards support does not guarantee compatibility with every third-party OAuth provider.",
     },
     {
       type: 'heading',

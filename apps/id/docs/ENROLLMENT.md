@@ -1,6 +1,6 @@
 # Self-service enrollment and transactional mail
 
-This is the owner-approved 2026-10-14 R&D implementation under ADR-173.
+This is the owner-approved 2026-10-14 R&D implementation under Core ADR-004.
 The staging issuer is https://branespace-id-staging.ivansivak.workers.dev.
 Production enrollment is not enabled by this change.
 

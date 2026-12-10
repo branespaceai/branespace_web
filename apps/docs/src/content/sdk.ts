@@ -46,7 +46,7 @@ export const sdkToday: DocPage = {
       type: 'note',
       tone: 'info',
       title: 'Core storage and managed boundaries',
-      text: 'Ordinary feature plugins use kernel contracts and the selected Core ports. They do not open or mutate Core tables. Startup storage adapters are separately admitted infrastructure under ADR-175, not feature plugins activated from database state. The first managed profile does not admit the SDK’s tool, Memory/Relevance, channel or scheduling workflows merely because their personal implementations exist.',
+      text: 'Ordinary feature plugins use kernel contracts and the selected Core ports. They do not open or mutate Core tables. Startup storage adapters are separately admitted infrastructure, not feature plugins activated from database state. The first managed profile does not admit the SDK’s tool, Memory/Relevance, channel or scheduling workflows merely because their personal implementations exist.',
     },
     {
       type: 'paragraph',
@@ -140,10 +140,10 @@ branespace.plugin_api.runtime.connection_authorization_v1`,
         { label: 'Consume focus and feedback', href: '/semantic-relevance#focus-and-feedback', description: 'Read bounded pages while preserving complete focus membership and current authority.' },
       ],
     },
-    { type: 'heading', level: 2, text: 'Function tools and OAuth (R&D)', id: 'function-tools-oauth' },
+    { type: 'heading', level: 2, text: 'Function tools and OAuth', id: 'function-tools-oauth' },
     {
       type: 'paragraph',
-      text: 'The R&D implementation adds closed typed-tool policy and projection declarations, tool-aware model contracts, a v2 Agent provider context, and OAuth lifecycle contracts. A typed tool needs an exact ordinary capability package, explicit request and response projections, and a matching runtime sidecar. Supported typed reads are local/secretless or use the admitted OAuth protected-resource context; legacy static-secret typed contexts remain deferred. MCP has a separate anonymous, static-bearer, or OAuth lane.',
+      text: 'The SDK includes closed typed-tool policy and projection declarations, tool-aware model contracts, a v2 Agent provider context, and OAuth lifecycle contracts. A typed tool needs an exact ordinary capability package, explicit request and response projections, and a matching runtime sidecar. Supported typed reads are local/secretless or use the admitted OAuth protected-resource context; legacy static-secret typed contexts remain deferred. MCP has a separate anonymous, static-bearer, or OAuth lane.',
     },
     {
       type: 'paragraph',

@@ -159,8 +159,8 @@ def register(context):
     {
       type: 'note',
       tone: 'info',
-      title: 'Qualification is coordinate-specific',
-      text: 'Historical frozen coordinates of the host operation and an earlier first-party link-filter candidate passed canonical qualification. That private candidate is superseded. The current source checkout and this example have focused R&D evidence only. Neither inherits old qualification; every exact plugin release needs its own review, tests, and release evidence.',
+      title: 'Verify each plugin release',
+      text: 'Every operator plugin release requires its own contract review and adversarial testing; updating source code or adapting this sample does not transfer verification from an earlier build.',
     },
     { type: 'heading', level: 2, text: '3. Install and activate' },
     {
@@ -317,7 +317,7 @@ export const genericConstructionRoadmap: DocPage = {
       type: 'note',
       tone: 'warning',
       title: 'Generic envelope, exact semantics',
-      text: 'Do not publish an untyped Any contract. The ADR-117 package needs a namespaced contract ID, semantic profile, distinct request and response schema IDs, closed JSON-object roots, and byte-identical normalized request/response schema bodies. construction.transform is always high risk.',
+      text: 'Do not publish an untyped Any contract. The capability contract package needs a namespaced contract ID, semantic profile, distinct request and response schema IDs, closed JSON-object roots, and byte-identical normalized request/response schema bodies. construction.transform is always high risk.',
     },
     { type: 'heading', level: 2, text: 'Manifest contribution', id: 'generic-construction-manifest' },
     {

@@ -66,7 +66,7 @@ A future conformance suite should verify:
 
 ## Current development catalog boundary
 
-Core's Accepted ADR-129 and ADR-130 govern this integration; this proposal does
+Core's Accepted ADR-006 governs this integration; this proposal does
 not authorize production publication or package acquisition. The local prepare
 and import commands described in [the README](../README.md#import-real-local-development-plugins)
 implement only the explicitly selected, non-publishable development projection.
@@ -93,7 +93,7 @@ A development catalog is unavailable under a production identity or non-loopback
 origin. Local D1/R2 state never becomes production publication authority.
 
 Manifest reads preserve the exact stored bytes and accept Core's 262144-byte
-manifest envelope. Catalog summaries remain within ADR-129's existing closed
+manifest envelope. Catalog summaries remain within ADR-006's existing closed
 schema; no source paths, credentials or runtime objects enter those responses.
 The storefront requests current metadata without a browser fallback cache and
 presents explicit empty/error/retry states. Core still makes registry contact only

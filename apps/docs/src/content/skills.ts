@@ -131,7 +131,7 @@ export const skillsAsPlugins: DocPage = {
     },
     {
       "type": "paragraph",
-      "text": "This is R&D source behavior against matching development Core and Agentic Engine sources, with focused HTTP, worker IPC, engine, and Shell tests. It does not repin or qualify an installed release. Third-party scripts may require tools or runtimes that are not available in the selected Profile."
+      "text": "Skill support requires matching Core and Agentic Engine versions. Third-party scripts may require tools or runtimes that are not available in the selected Profile."
     },
     {
       "type": "links",

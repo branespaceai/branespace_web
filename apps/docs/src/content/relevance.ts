@@ -65,7 +65,7 @@ export const relevanceFederation: DocPage = {
       text: 'Core retains generic assessment branes and events, identified by actor, context authority/brane, target authority/brane and kind. Facts preserve observed versions, direction, ordinal strength, timestamp and revision. The public feedback.assessments_v1 contract and operation-scoped reads let other providers interpret the same Core-owned facts using their own formulas.',
     },
     {
-      type: 'note', tone: 'info', title: 'R&D setup and limits',
+      type: 'note', tone: 'info', title: 'Setup and limits',
       text: 'Onboarding activates Core Conversations and Local Vector Relevance and initializes the embedding target. Under System → Settings → Permissions, check Conversation relevance and Host-managed semantic indexing. The chosen model needs separate embedding authority. Background indexing reuses compatible vectors and reports text that exceeds the source or model limits.',
     },
     { type: 'heading', level: 2, text: 'Stable contract', id: 'relevance-contract' },

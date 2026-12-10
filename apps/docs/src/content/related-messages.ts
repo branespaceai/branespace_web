@@ -160,7 +160,7 @@ strength: 1 (Slight), 2 (Normal), 3 (Strong)`,
         ['Agent conversation context', 'Supplies the current Run with context admitted by its Profile and disclosure grants. A visible particle or vote alone does not add it to the model’s prompt.'],
       ],
     },
-    { type: 'heading', level: 2, text: 'A short R&D test', id: 'test' },
+    { type: 'heading', level: 2, text: 'Verify the workflow', id: 'test' },
     {
       type: 'list',
       ordered: true,

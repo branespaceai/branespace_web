@@ -209,7 +209,7 @@ export const agentProfilesAndTools: DocPage = {
       type: 'note',
       tone: 'warning',
       title: 'Inspect uncertain effects before retrying',
-      text: 'An uncertain external effect remains outcome_unknown and is never automatically resent. Conversation and Run receipts survive refresh and restart. OAuth reconciliation can finish an already validated local publication; it does not resend an uncertain token exchange. This implementation has focused R&D verification and has not undergone release qualification.',
+      text: 'An uncertain external effect remains outcome_unknown and is never automatically resent. Conversation and Run receipts survive refresh and restart. OAuth reconciliation can finish an already validated local publication; it does not resend an uncertain token exchange.',
     },
   ],
 };

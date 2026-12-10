@@ -1,6 +1,6 @@
 # Publish signed first-party plugins
 
-ADR-176 and Core's exact registry-package companion govern this path. Only a
+Core ADR-006 governs this signed publication and package-acquisition path. Only a
 committed release with its immutable package in R2 enters the public catalog.
 Catalog browsing, package trust, local installation and activation are separate.
 Application installers use their own signing authority.

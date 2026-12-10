@@ -88,7 +88,7 @@ export const workspaceAgentSdk: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'Shumbark Studio 3D 0.0.47 and Cutroom Studio 0.7.1 each completed real Agent turns on disposable SQLite homes with local Ollama (qwen3.8:27b-mxfp8) and hosted OpenAI (gpt-5.6-luna). Shumbark staged a dining scene and restored it with one Undo. Cutroom staged a two-second timeline title. These are tested examples. Other models need their own tool support.',
+      text: 'Workspace applications such as 3D scene and timeline editors use this bridge to stage reviewable proposals with single-step Undo support. Verify tool-calling compatibility for each model and provider you select.',
     },
     {
       type: 'paragraph',
@@ -96,7 +96,7 @@ export const workspaceAgentSdk: DocPage = {
     },
     {
       type: 'paragraph',
-      text: 'In the Core checkout, the architecture register at docs/adr/README.md indexes ADR-153 for the workspace bridge and ADR-159 for Agent tool authority. The SDK declarations live in shell/web/public/plugin-app-api.d.ts. The working board lives in tests/fixtures/workspace_apps/board.',
+      text: 'In the Core checkout, the architecture register at docs/adr/README.md indexes the sandboxed view bridge and Agent tool broker contracts. The SDK declarations live in shell/web/public/plugin-app-api.d.ts. The working board lives in tests/fixtures/workspace_apps/board.',
     },
     {
       type: 'links', items: [
