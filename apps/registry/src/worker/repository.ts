@@ -94,9 +94,49 @@ interface PluginRow {
   compatibility_json: string;
   screenshots_json: string;
   updated_at: string;
-  featured: number;
+  catalog_featured: number;
   official: number;
 }
+
+// Editorial order is independent of the current release and its publication date.
+const FEATURED_IDS = JSON.stringify([
+  'ai.branespace.shumbark',
+  'ai.branespace.provider.openai',
+  'ai.branespace.channel.whatsapp',
+  'ai.branespace.cutroom',
+  'ai.branespace.skill.gmail',
+  'ai.branespace.provider.gemini',
+  'ai.branespace.memory.local_vector',
+  'ai.branespace.skill.github',
+  'ai.branespace.channel.telegram',
+  'ai.branespace.crm.simple',
+  'ai.branespace.skill.google_drive',
+  'ai.branespace.provider.anthropic',
+]);
+
+// Apply curation before filtering and pagination. Keep explicit database picks
+// alongside the official lineup, including those in local development catalogs.
+const PUBLISHED_PLUGINS = `
+  SELECT p.*,
+    pub.slug AS publisher_slug,
+    pub.display_name AS publisher_display_name,
+    pub.description AS publisher_description,
+    pub.verification_status AS publisher_verification,
+    pub.website_url AS publisher_website_url,
+    pub.source_profile_url AS publisher_source_profile_url,
+    (p.featured OR pick.key IS NOT NULL) AS catalog_featured,
+    pick.key AS featured_position
+  FROM plugins p
+  JOIN publishers pub ON pub.id = p.publisher_id
+  JOIN plugin_versions current_release
+    ON current_release.plugin_id = p.id
+    AND current_release.version = p.current_version
+    AND current_release.channel = p.release_channel
+    AND current_release.status = 'published'
+  LEFT JOIN json_each(?) pick
+    ON p.publisher_id = 'ai.branespace' AND p.official = 1 AND pick.value = p.id
+  WHERE p.status = 'published'
+`;
 
 interface CategoryRow {
   id: string;
@@ -252,7 +292,7 @@ function summaryFromRow(row: PluginRow, categories: readonly string[]): PluginSu
       platforms: [],
     }),
     updatedAt: row.updated_at,
-    featured: row.featured === 1,
+    featured: row.catalog_featured === 1,
     official: row.official === 1,
   });
 }
@@ -438,24 +478,10 @@ export class RegistryRepository {
       await this.#ensureD1Ready();
       idOrSlug = await resolveLegacyPluginSlug(this.#db!, idOrSlug);
       const row = await this.#db!.prepare(`
-        SELECT
-          p.*,
-          pub.slug AS publisher_slug,
-          pub.display_name AS publisher_display_name,
-          pub.description AS publisher_description,
-          pub.verification_status AS publisher_verification,
-          pub.website_url AS publisher_website_url,
-          pub.source_profile_url AS publisher_source_profile_url
-        FROM plugins p
-        JOIN publishers pub ON pub.id = p.publisher_id
-        JOIN plugin_versions current_release
-          ON current_release.plugin_id = p.id
-          AND current_release.version = p.current_version
-          AND current_release.channel = p.release_channel
-          AND current_release.status = 'published'
-        WHERE (p.id = ? OR p.slug = ?) AND p.status = 'published'
+        SELECT * FROM (${PUBLISHED_PLUGINS}) p
+        WHERE p.id = ? OR p.slug = ?
         LIMIT 1
-      `).bind(idOrSlug, idOrSlug).first<PluginRow>();
+      `).bind(FEATURED_IDS, idOrSlug, idOrSlug).first<PluginRow>();
       if (!row) return undefined;
       return await this.#hydrateDetail(row);
     } catch (error) {
@@ -740,8 +766,8 @@ export class RegistryRepository {
   ): Promise<PaginatedResponse<PluginSummary>> {
     if (!this.#db) throw new RegistryRepositoryError('registry_binding_missing', 'The registry D1 database binding is not configured.');
 
-    const clauses = ["p.status = 'published'"];
-    const values: (string | number | null | ArrayBuffer)[] = [];
+    const clauses: string[] = [];
+    const values: (string | number)[] = [FEATURED_IDS];
 
     if (query.q?.trim()) {
       clauses.push('p.search_text LIKE ?');
@@ -759,7 +785,7 @@ export class RegistryRepository {
       values.push(query.category, query.category);
     }
     if (query.publisher) {
-      clauses.push('(pub.id = ? OR pub.slug = ?)');
+      clauses.push('(p.publisher_id = ? OR p.publisher_slug = ?)');
       values.push(query.publisher, query.publisher);
     }
     if (query.trust) {
@@ -771,21 +797,14 @@ export class RegistryRepository {
       values.push(query.verification);
     }
     if (query.featured !== undefined) {
-      clauses.push('p.featured = ?');
+      clauses.push('p.catalog_featured = ?');
       values.push(query.featured ? 1 : 0);
     }
 
-    const where = clauses.join(' AND ');
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const source = `FROM (${PUBLISHED_PLUGINS}) p ${where}`;
     const countRow = await this.#db.prepare(`
-      SELECT COUNT(*) AS count
-      FROM plugins p
-      JOIN publishers pub ON pub.id = p.publisher_id
-      JOIN plugin_versions current_release
-        ON current_release.plugin_id = p.id
-        AND current_release.version = p.current_version
-        AND current_release.channel = p.release_channel
-        AND current_release.status = 'published'
-      WHERE ${where}
+      SELECT COUNT(*) AS count ${source}
     `).bind(...values).first<CountRow>();
     const total = Number(countRow?.count ?? 0);
 
@@ -793,25 +812,10 @@ export class RegistryRepository {
       ? 'p.display_name COLLATE NOCASE ASC'
       : query.sort === 'updated'
         ? 'p.updated_at DESC'
-        : 'p.featured DESC, p.updated_at DESC';
+        : 'p.catalog_featured DESC, p.featured_position ASC NULLS LAST, p.updated_at DESC, p.id';
     const offset = (page - 1) * pageSize;
     const result = await this.#db.prepare(`
-      SELECT
-        p.*,
-        pub.slug AS publisher_slug,
-        pub.display_name AS publisher_display_name,
-        pub.description AS publisher_description,
-        pub.verification_status AS publisher_verification,
-        pub.website_url AS publisher_website_url,
-        pub.source_profile_url AS publisher_source_profile_url
-      FROM plugins p
-      JOIN publishers pub ON pub.id = p.publisher_id
-      JOIN plugin_versions current_release
-        ON current_release.plugin_id = p.id
-        AND current_release.version = p.current_version
-        AND current_release.channel = p.release_channel
-        AND current_release.status = 'published'
-      WHERE ${where}
+      SELECT * ${source}
       ORDER BY ${orderBy}
       LIMIT ? OFFSET ?
     `).bind(...values, pageSize, offset).all<PluginRow>();

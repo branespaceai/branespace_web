@@ -443,7 +443,7 @@ const pluginRow = {
   compatibility_json: JSON.stringify(seed.compatibility),
   screenshots_json: JSON.stringify(seed.screenshots),
   updated_at: seed.updatedAt,
-  featured: seed.featured ? 1 : 0,
+  catalog_featured: seed.featured ? 1 : 0,
   official: seed.official ? 1 : 0,
 };
 
@@ -562,7 +562,7 @@ class AdversarialD1Statement {
           }
         : null;
     }
-    if (this.query.includes('WHERE (p.id = ? OR p.slug = ?)')) {
+    if (this.query.includes('WHERE p.id = ? OR p.slug = ?')) {
       assertPublishedCurrentJoin(this.query);
       return this.database.inconsistentCurrent ? null : pluginRowFor(this.database);
     }

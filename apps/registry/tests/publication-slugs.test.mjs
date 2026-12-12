@@ -138,6 +138,37 @@ test('official channel is visible on the public list, detail and version resourc
   }
 });
 
+test('Featured uses editorial order before pagination and survives new releases', async t => {
+  const { db, binding } = database(t);
+  const studio = 'ai.branespace.shumbark', mail = 'ai.branespace.skill.gmail', other = 'ai.branespace.fixture';
+  const first = candidate([other, mail, studio], binding);
+  const submit = fixture => publicationRoutes(fixture.requestFor({ releaseChannel: 'stable' }), fixture.env);
+  assert.equal((await submit(first)).status, 200);
+  const read = async suffix => {
+    const url = first.env.REGISTRY_ORIGIN + '/api/registry/v1/plugins' + suffix;
+    const response = await worker.fetch(new Request(url), first.env);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const ids = result => result.items.map(item => item.id);
+  const page = await read('?featured=true&pageSize=1&page=2');
+  assert.equal(page.total, 2);
+  assert.equal(page.totalPages, 2);
+  assert.deepEqual(ids(page), [mail]);
+  assert.equal(page.items[0].featured, true);
+  assert.deepEqual(ids(await read('')), [studio, mail, other]);
+  assert.deepEqual(ids(await read('?featured=false')), [other]);
+  assert.deepEqual(ids(await read('?featured=true&publisher=branespace&q=gmail')), [mail]);
+
+  assert.equal((await submit(candidate([studio], binding, '0.1.1', first))).status, 200);
+  const detail = await read('/' + studio);
+  assert.equal(detail.currentVersion, '0.1.1');
+  assert.equal(detail.featured, true);
+  db.prepare('UPDATE plugins SET featured=1 WHERE id=?').run(other);
+  db.prepare("UPDATE plugin_versions SET status='quarantined' WHERE plugin_id=?").run(mail);
+  assert.deepEqual(ids(await read('?featured=true')), [studio, other]);
+});
+
 test('old candidates keep their channel, and immutable versions cannot be relabeled', async t => {
   for (const initial of [undefined, 'stable']) {
     const { db, binding } = database(t);

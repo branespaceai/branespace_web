@@ -32,21 +32,21 @@ export default function PluginDetailPage() {
       {(item: () => PluginDetail) => (
         <section class="plugin-detail-shell page-width">
           <nav class="detail-breadcrumb" aria-label="Breadcrumb"><A href="/plugins">Plugins</A><span aria-hidden="true">/</span><A href={`/publishers/${item().publisher.slug}`}>{item().publisher.displayName}</A><span aria-hidden="true">/</span><span>{item().displayName}</span></nav>
-          <header class="plugin-detail-hero">
-            <img src={item().iconUrl} alt="" width="64" height="64" />
-            <div>
-              <div class="plugin-badges"><Badge tone={item().verification === 'official' ? 'official' : item().verification === 'verified' ? 'verified' : 'neutral'}>{registryVerificationClaimLabel(item().verification)}</Badge><Badge tone={item().releaseChannel === 'stable' ? 'success' : 'warning'}>{item().releaseChannel}</Badge></div>
-              <h1>{item().displayName}</h1>
-              <p class="page-lead">{item().summary}</p>
-              <p class="publisher-line">By <A href={`/publishers/${item().publisher.slug}`}>@{item().publisher.slug}</A><span>·</span><code class="plugin-id">{item().id}</code></p>
-            </div>
-          </header>
-          <div class="detail-actions">
-            <a class="primary-button" href="#installation" target="_self">How to install <RegistryIcon name="arrow" /></a>
-            <div class="detail-categories"><For each={item().categories}>{(category) => <A href={`/plugins${catalogSearch({ category })}`}>{category}</A>}</For></div>
-          </div>
           <div class="plugin-detail-layout">
             <div class="plugin-main-content">
+              <header class="plugin-detail-hero">
+                <img src={item().iconUrl} alt="" width="64" height="64" />
+                <div>
+                  <div class="plugin-badges"><Badge tone={item().verification === 'official' ? 'official' : item().verification === 'verified' ? 'verified' : 'neutral'}>{registryVerificationClaimLabel(item().verification)}</Badge><Badge tone={item().releaseChannel === 'stable' ? 'success' : 'warning'}>{item().releaseChannel}</Badge></div>
+                  <h1>{item().displayName}</h1>
+                  <p class="page-lead">{item().summary}</p>
+                  <p class="publisher-line">By <A href={`/publishers/${item().publisher.slug}`}>@{item().publisher.slug}</A><span>·</span><code class="plugin-id">{item().id}</code></p>
+                  <div class="detail-actions">
+                    <a class="primary-button" href="#installation" target="_self">How to install <RegistryIcon name="arrow" /></a>
+                    <div class="detail-categories"><For each={item().categories}>{(category) => <A href={`/plugins${catalogSearch({ category })}`}>{category}</A>}</For></div>
+                  </div>
+                </div>
+              </header>
               <nav class="detail-nav" aria-label="Plugin sections"><a href="#overview">Overview</a><a href="#permissions">Permissions <span>{item().permissions.length}</span></a><a href="#versions">Versions <span>{item().versions.length}</span></a></nav>
               <section id="overview" class="detail-section">
                 <h2>About this plugin</h2>

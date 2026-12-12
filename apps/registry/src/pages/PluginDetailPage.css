@@ -4,17 +4,17 @@
 .detail-breadcrumb a:hover { color: var(--text); }
 .detail-breadcrumb > span[aria-hidden="true"] { color: var(--line-hover); }
 .detail-breadcrumb > span:last-child { color: var(--accent-text); }
-.plugin-detail-hero { display: flex; gap: 24px; align-items: flex-start; }
+.plugin-detail-hero { display: flex; gap: 24px; align-items: flex-start; margin-bottom: 40px; }
 .plugin-detail-hero > img { flex: none; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); }
-.plugin-detail-hero > div { min-width: 0; max-width: 900px; }
+.plugin-detail-hero > div { min-width: 0; }
 .plugin-detail-hero h1 { font-size: clamp(30px, 3.8vw, 44px); line-height: 1.12; font-weight: 500; letter-spacing: -.036em; margin: 10px 0 12px; }
-.plugin-detail-hero .page-lead { font-size: 18px; margin: 0; max-width: 760px; }
+.plugin-detail-hero .page-lead { font-size: 18px; margin: 0; }
 .plugin-badges { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .publisher-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; line-height: 1.6; margin: 14px 0 0; }
 .publisher-line a { color: var(--accent-text); }
 .publisher-line a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .publisher-line > span { color: var(--line-hover); }
-.detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 18px 0 40px 88px; }
+.detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
 .detail-categories { display: flex; gap: 8px; flex-wrap: wrap; }
 .detail-categories a { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); font-size: 12.5px; transition: border-color .15s, color .15s; }
 .detail-categories a:hover { border-color: var(--line-hover); color: var(--text); }
@@ -110,7 +110,6 @@
 @media (max-width: 760px) {
   .plugin-detail-layout { grid-template-columns: 1fr; }
   .plugin-detail-hero { flex-direction: column; gap: 16px; }
-  .detail-actions { margin-left: 0; }
   .plugin-sidebar { grid-template-columns: 1fr 1fr; gap: 24px; }
   .plugin-sidebar .release-availability { grid-column: 1/-1; }
   .detail-nav { gap: 22px; }
