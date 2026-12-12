@@ -169,6 +169,30 @@ test('Featured uses editorial order before pagination and survives new releases'
   assert.deepEqual(ids(await read('?featured=true')), [studio, other]);
 });
 
+test('official screenshots resolve to local assets and stay tied to the exact plugin across releases', async t => {
+  const { db, binding } = database(t);
+  const studio = 'ai.branespace.shumbark', skill = 'ai.branespace.skill.shumbark';
+  const cutroom = 'ai.branespace.cutroom', crm = 'ai.branespace.crm.simple';
+  const first = candidate([studio, skill, cutroom, crm], binding);
+  const submit = fixture => publicationRoutes(fixture.requestFor({ releaseChannel: 'stable' }), fixture.env);
+  assert.equal((await submit(first)).status, 200);
+  const repo = new RegistryRepository(binding);
+  const snapshot = await repo.getCatalogSnapshot(first.env.REGISTRY_ID);
+  const images = id => snapshot.plugins.find(plugin => plugin.id === id).screenshots;
+  assert.equal(images(studio).length, 3);
+  assert.equal(images(cutroom).length, 2);
+  assert.equal(images(crm).length, 2);
+  assert.deepEqual(images(skill), []);
+  for (const src of snapshot.plugins.flatMap(plugin => plugin.screenshots)) {
+    assert.match(src, /^\/screenshots\/[a-z0-9-]+\.webp$/);
+    assert.equal((await readFile(root + 'public' + src)).toString('ascii', 8, 12), 'WEBP');
+  }
+  assert.equal((await submit(candidate([studio], binding, '0.1.1', first))).status, 200);
+  assert.deepEqual((await repo.getPlugin(studio)).screenshots, images(studio));
+  db.prepare('UPDATE plugins SET official=0 WHERE id=?').run(studio);
+  assert.deepEqual((await repo.getPlugin(studio)).screenshots, []);
+});
+
 test('old candidates keep their channel, and immutable versions cannot be relabeled', async t => {
   for (const initial of [undefined, 'stable']) {
     const { db, binding } = database(t);

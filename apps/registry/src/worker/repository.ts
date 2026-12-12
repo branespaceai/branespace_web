@@ -24,6 +24,7 @@ import type {
 } from '@branespace/registry-contracts';
 import type { D1DatabaseLike } from './env';
 import { resolveLegacyPluginSlug } from './catalog-slugs';
+import { pluginScreenshots } from '../lib/plugin-screenshots';
 
 type RegistryDataSource = 'd1' | 'static';
 
@@ -849,10 +850,17 @@ export class RegistryRepository {
       `).bind(row.id).all<VersionRow>(),
     ]);
 
+    const screenshots = parseJson<string[]>(row.screenshots_json, []);
+    if (!screenshots.length && row.official === 1 && row.publisher_id === 'ai.branespace') {
+      for (const image of pluginScreenshots) {
+        if (image.pluginId === row.id) screenshots.push(image.src);
+      }
+    }
+
     return projectPublicPluginDetail({
       ...summaryFromRow(row, categories),
       description: row.description,
-      screenshots: parseJson<string[]>(row.screenshots_json, []),
+      screenshots,
       contributions: contributionResult.results.map<PluginContributionSummary>((item) => ({
         kind: item.kind,
         count: Number(item.contribution_count),

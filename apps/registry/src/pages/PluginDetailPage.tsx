@@ -47,6 +47,7 @@ export default function PluginDetailPage() {
                   </div>
                 </div>
               </header>
+              <Show when={item().screenshots.length > 0}><PluginGallery screenshots={item().screenshots} name={item().displayName} /></Show>
               <nav class="detail-nav" aria-label="Plugin sections"><a href="#overview">Overview</a><a href="#permissions">Permissions <span>{item().permissions.length}</span></a><a href="#versions">Versions <span>{item().versions.length}</span></a></nav>
               <section id="overview" class="detail-section">
                 <h2>About this plugin</h2>
@@ -55,7 +56,6 @@ export default function PluginDetailPage() {
                   <h3>What it brings to your space</h3>
                   <div class="contribution-grid"><For each={item().contributions}>{(contribution) => <div><strong>{contribution.count}</strong><span>{contribution.label}</span><code>{contribution.kind}</code></div>}</For></div>
                 </Show>
-                <Show when={item().screenshots.length > 0}><PluginGallery screenshots={item().screenshots} name={item().displayName} /></Show>
               </section>
               <section id="permissions" class="detail-section">
                 <h2>Permissions & execution</h2>

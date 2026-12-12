@@ -12,6 +12,7 @@
     "tsBuildInfoFile": "../../out/registry.worker.tsbuildinfo"
   },
   "include": [
+    "src/lib/plugin-screenshots.ts",
     "src/worker/**/*.ts",
     "src/identity/**/*.ts",
     "src/contributors/intake/**/*.ts",
