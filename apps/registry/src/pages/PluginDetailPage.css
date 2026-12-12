@@ -14,7 +14,8 @@
 .publisher-line a { color: var(--accent-text); }
 .publisher-line a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .publisher-line > span { color: var(--line-hover); }
-.detail-categories { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 40px 88px; }
+.detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 18px 0 40px 88px; }
+.detail-categories { display: flex; gap: 8px; flex-wrap: wrap; }
 .detail-categories a { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); font-size: 12.5px; transition: border-color .15s, color .15s; }
 .detail-categories a:hover { border-color: var(--line-hover); color: var(--text); }
 .plugin-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 56px; align-items: start; }
@@ -73,11 +74,19 @@
 .plugin-sidebar p { font-size: 13px; color: var(--muted); line-height: 1.65; }
 .plugin-sidebar :not(pre) > code { overflow-wrap: anywhere; font-size: 11.5px; color: var(--text-body); }
 .plugin-sidebar .release-availability { padding: 22px; border: 1px solid var(--accent-line); border-radius: 16px; background: radial-gradient(ellipse 90% 80% at 0% 0%, var(--accent-soft), transparent 75%), var(--card-bg); }
-.release-availability > .registry-icon { color: var(--accent); margin-bottom: 14px; }
-.plugin-sidebar .release-availability h2 { margin-bottom: 10px; font-size: 16px; font-weight: 500; letter-spacing: -.01em; text-transform: none; color: var(--text); }
-.release-availability p { margin: 0 0 10px; }
-.release-availability .secondary-button { width: 100%; min-height: 40px; margin-top: 8px; padding: 8px 12px; font-size: 13.5px; gap: 10px; }
-.release-availability .secondary-button svg { width: 16px; }
+.plugin-sidebar .release-availability h2 { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 500; letter-spacing: -.01em; text-transform: none; color: var(--text); }
+.release-availability h2 .registry-icon { color: var(--accent); flex: none; }
+.install-steps { display: grid; gap: 10px; margin: 16px 0; padding-inline-start: 1.4em; font-size: 13.5px; line-height: 1.6; color: var(--text-body); }
+.install-steps li { padding-inline-start: 3px; overflow-wrap: anywhere; }
+.install-steps li::marker { color: var(--accent-text); font-weight: 600; }
+.install-steps strong { color: var(--text); font-weight: 600; }
+.release-availability .secondary-button { width: 100%; min-height: 40px; padding: 8px 12px; font-size: 13.5px; gap: 10px; }
+.install-copy-status { margin: 6px 0 0; }
+.install-copy-status:empty { margin: 0; }
+.install-cli { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line-strong); }
+.install-cli summary { width: fit-content; cursor: pointer; font-size: 13px; color: var(--text-body); }
+.release-availability .text-button { margin-top: 8px; font-size: 13px; }
+.release-availability .text-button .registry-icon { width: 14px; }
 /* The install command wraps in the narrow card; copying still uses the exact command. */
 .release-availability .code-block { margin: 16px 0 0; box-shadow: none; }
 .release-availability .code-block-header { min-height: 34px; padding-left: 12px; }
@@ -96,11 +105,12 @@
 }
 @media (max-width: 860px) {
   .detail-nav { position: static; }
+  .release-availability { scroll-margin-top: 6rem; }
 }
 @media (max-width: 760px) {
   .plugin-detail-layout { grid-template-columns: 1fr; }
   .plugin-detail-hero { flex-direction: column; gap: 16px; }
-  .detail-categories { margin-left: 0; }
+  .detail-actions { margin-left: 0; }
   .plugin-sidebar { grid-template-columns: 1fr 1fr; gap: 24px; }
   .plugin-sidebar .release-availability { grid-column: 1/-1; }
   .detail-nav { gap: 22px; }

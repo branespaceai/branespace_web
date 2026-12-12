@@ -22,19 +22,21 @@
     "catalog:import:local": "node scripts/development-catalog.mjs import",
     "catalog:check": "node scripts/development-catalog.mjs check",
     "test:identity": "node --experimental-strip-types --test tests/identity.test.ts",
-    "test:catalog": "node --experimental-strip-types --test tests/catalog-query.test.ts tests/publication-slugs.test.mjs tests/release-architectures.test.mjs",
+    "test:catalog": "node --experimental-strip-types --test tests/catalog-query.test.ts tests/plugin-description.test.ts tests/publication-slugs.test.mjs tests/release-architectures.test.mjs",
     "test:contributors": "node --experimental-strip-types --test tests/contributors.test.ts tests/notifications.test.ts"
   },
   "dependencies": {
     "@branespace/brand": "*",
     "@branespace/registry-contracts": "*",
     "@solidjs/router": "^0.16.2",
+    "markdown-it": "14.3.0",
     "oauth4webapi": "3.8.8",
     "solid-js": "^1.9.14",
     "@branespace/transactional-email": "*"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.47.0",
+    "@types/markdown-it": "14.1.2",
     "esbuild": "0.28.1",
     "miniflare": "5.20260820.0-alpha",
     "typescript": "~5.8.3",

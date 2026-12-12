@@ -90,8 +90,9 @@ export function SubmissionForm(props: { profile: PublisherProfile; onChange: () 
         <input required name="summary" maxLength={512} placeholder="What does your plugin do?" />
       </label>
       <label>
-        Description <textarea required name="description" maxLength={4096} rows={3} />
+        Description <textarea required name="description" aria-describedby="description-help" maxLength={4096} rows={5} />
       </label>
+      <p class="field-help" id="description-help">Use blank lines for paragraphs. Markdown headings and lists appear on your plugin page.</p>
       <div class="publisher-fields">
         <label>
           License{' '}

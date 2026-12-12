@@ -4,8 +4,9 @@ import { For, Show, createResource } from 'solid-js';
 import { registryApi } from '../api/client';
 import { architectureLabel, publishedArchitectures } from '../api/published-architectures';
 import { Badge } from '../components/Badge';
-import { CodeBlock } from '../components/CodeBlock';
+import { PluginDescription } from '../components/PluginDescription';
 import { PluginGallery } from '../components/PluginGallery';
+import { PluginInstallGuide } from '../components/PluginInstallGuide';
 import { RegistryIcon } from '../components/RegistryIcon';
 import { catalogSearch } from '../lib/catalog-query';
 import { formatBytes, formatDate, shortHash } from '../lib/format';
@@ -13,7 +14,7 @@ import { usePageMeta } from '../lib/meta';
 import { registryVerificationClaimLabel } from '../lib/verification';
 import './PluginDetailPage.css';
 
-export function PluginDetailPage() {
+export default function PluginDetailPage() {
   const params = useParams<{ slug: string }>();
   const [plugin, { refetch }] = createResource(() => params.slug, (slug) => registryApi.getPlugin(slug));
   const currentPlugin = () => plugin.error || plugin.loading ? undefined : plugin();
@@ -40,13 +41,16 @@ export function PluginDetailPage() {
               <p class="publisher-line">By <A href={`/publishers/${item().publisher.slug}`}>@{item().publisher.slug}</A><span>·</span><code class="plugin-id">{item().id}</code></p>
             </div>
           </header>
-          <div class="detail-categories"><For each={item().categories}>{(category) => <A href={`/plugins${catalogSearch({ category })}`}>{category}</A>}</For></div>
+          <div class="detail-actions">
+            <a class="primary-button" href="#installation" target="_self">How to install <RegistryIcon name="arrow" /></a>
+            <div class="detail-categories"><For each={item().categories}>{(category) => <A href={`/plugins${catalogSearch({ category })}`}>{category}</A>}</For></div>
+          </div>
           <div class="plugin-detail-layout">
             <div class="plugin-main-content">
               <nav class="detail-nav" aria-label="Plugin sections"><a href="#overview">Overview</a><a href="#permissions">Permissions <span>{item().permissions.length}</span></a><a href="#versions">Versions <span>{item().versions.length}</span></a></nav>
               <section id="overview" class="detail-section">
                 <h2>About this plugin</h2>
-                <For each={item().description.split('\n\n')}>{(paragraph) => <p>{paragraph}</p>}</For>
+                <PluginDescription text={item().description} />
                 <Show when={item().contributions.length > 0}>
                   <h3>What it brings to your space</h3>
                   <div class="contribution-grid"><For each={item().contributions}>{(contribution) => <div><strong>{contribution.count}</strong><span>{contribution.label}</span><code>{contribution.kind}</code></div>}</For></div>
@@ -66,7 +70,7 @@ export function PluginDetailPage() {
               </section>
             </div>
             <aside class="plugin-sidebar" aria-label="Release information">
-              <section class="release-availability"><RegistryIcon name="package" /><h2>Install this plugin</h2><p>In your Branespace Shell, open System → Registries, add this registry, and confirm its signing root. Browse the catalog and choose Install.</p><p>Installation keeps the plugin disabled until you enable it.</p><A class="secondary-button" href="/get-started">Installation guide <RegistryIcon name="arrow" /></A><CodeBlock label="After trusting the registry" code={`branespace plugin-registries install SOURCE_ID ${item().id} --version ${item().currentVersion} --expected-revision SOURCE_REVISION`} /></section>
+              <PluginInstallGuide name={item().displayName} id={item().id} version={item().currentVersion} />
               <section><h2>Release details</h2><dl><div><dt>Current version</dt><dd>v{item().currentVersion}</dd></div><div><dt>Last updated</dt><dd><time dateTime={item().updatedAt}>{formatDate(item().updatedAt)}</time></dd></div><div><dt>License</dt><dd>{item().licenseSpdx}</dd></div></dl></section>
               <section><h2>Compatibility</h2><dl>
                 <div><dt>Kernel</dt><dd>{item().compatibility.kernel}</dd></div>
