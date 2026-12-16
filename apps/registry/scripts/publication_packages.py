@@ -5,6 +5,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from branespace import release_identity
 from branespace.app.runtime.plugins.catalog_metadata import read_plugin_catalog_metadata
 from branespace.app.runtime.plugins.sources import discover_source_plugins
 from branespace.app.runtime.registry_acquisition.archive import (
@@ -13,11 +14,11 @@ from branespace.app.runtime.registry_acquisition.archive import (
 )
 from branespace.app.runtime.registry_acquisition.profile import (
     PROFILE,
+    closed,
     digest,
     encode,
     release_document,
 )
-from branespace.release_identity import __version__
 
 REPOSITORY = "https://github.com/branespaceai/branespace_plugins"
 # Reviewed, explicitly synthetic RSA test vectors with no external account.
@@ -85,6 +86,20 @@ def source_contents(root: Path, commit: str, subpath: str):
     return contents
 
 
+def release_compatibility(manifest, host, selected, requires_hf5):
+    host = closed(host, "platforms architectures")
+    core_version = release_identity.__version__
+    if requires_hf5 is not None:
+        core_version = getattr(release_identity, "REGISTRY_CORE_COMPATIBILITY", None)
+        if (
+            core_version != "0.1.0-hf5"
+            or selected != {manifest["id"]}
+            or requires_hf5 != manifest["version"]
+        ):
+            raise ValueError("The selected release or Core does not match --requires-hf5.")
+    return {"python": "3.14", "coreVersion": core_version, **host}
+
+
 def prepare(
     *,
     root: Path,
@@ -92,6 +107,7 @@ def prepare(
     registry_id: str,
     compatibility: dict,
     selected: set[str],
+    requires_hf5: str | None = None,
 ):
     root = root.resolve(strict=True)
     if Path(git(root, "rev-parse", "--show-toplevel").decode().strip()) != root:
@@ -132,7 +148,6 @@ def prepare(
         )
         manifest = json.loads(contents["plugin.json"])
         catalog = read_plugin_catalog_metadata(source / "plugin.json", manifest["id"])
-        host = compatibility[manifest["id"]]
         raw = package_bytes(contents)
         release = {
             "schemaVersion": 1,
@@ -149,7 +164,9 @@ def prepare(
             },
             "source": {"repository": REPOSITORY, "commit": commit, "subpath": subpath},
             "license": "AGPL-3.0-only",
-            "compatibility": {"python": "3.14", "coreVersion": __version__, **host},
+            "compatibility": release_compatibility(
+                manifest, compatibility[manifest["id"]], selected, requires_hf5
+            ),
             "files": [
                 {"path": name, "sha256": digest(data), "sizeBytes": len(data)}
                 for name, data in sorted(contents.items())

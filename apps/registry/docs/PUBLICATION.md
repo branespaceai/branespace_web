@@ -37,8 +37,9 @@ explicit reviewed rotation rollout, never replacing `1.root.json`.
 Use Core's Python 3.14 environment with the `registry` extra. The plugin checkout
 must be clean and committed, with the approved official origin. Supply both
 explicit discovery roots: the monorepo and its nested computer-provider catalog.
-The compatibility JSON maps each plugin ID to explicit `platforms` and
-`architectures` arrays; it is an install profile, not runtime qualification.
+Each plugin ID in the compatibility JSON maps to exactly two arrays,
+`platforms` and `architectures`. The publisher supplies `python` and `coreVersion`
+and rejects overrides in this file. This profile covers installation only.
 
 ```sh
 CORE_PYTHON=/absolute/path/to/branespace/.venv/bin/python
@@ -74,8 +75,17 @@ publications keep their alpha channel.
 To publish a new version while keeping the current catalog listing, pass
 `--plugin ID --preserve-current-version VERSION` to `prepare`. Select one
 official plugin and name its existing current version. Clients can request
-the new version explicitly on a compatible host. To make it the default
-later, prepare an ordinary publication of the same immutable release.
+the new version explicitly on a compatible host. An ordinary retained
+release can later become the default by publishing the same immutable release.
+
+For a plugin that requires the H5 host, use the H5 Core checkout and pass
+`--plugin ID --release-channel stable --preserve-current-version 0.4.0 --requires-hf5 0.4.1`
+to `prepare`, replacing the example versions with the current stable version
+and the exact newer version in the committed manifest. The publisher sets the signed
+`compatibility.coreVersion` to `0.1.0-hf5`. H5 clients can discover
+`0.4.1` while the default listing stays at `0.4.0`. The Registry refuses to
+promote an H5-only release to the default. Without the flag, the publisher
+uses the ordinary Core version `0.1.0`.
 
 Use small publication batches on Cloudflare Free to stay within its D1 query limit.
 Prepared candidates include exact Git coordinates, full source archives, file
@@ -97,6 +107,7 @@ an automatic retry. Existing release coordinates cannot be replaced.
 Use a disposable Worker configuration, database, bucket and keys. For local testing, select the disposable environment and its loopback origin and identity. The publisher checks the environment, origin and Registry identity together before opening any authenticated connection. For staging, select the staging environment, the staging Worker origin and `ai.branespace.registry.staging`.
 
 ```sh
+PYTHONPATH="$CORE_ROOT" "$CORE_PYTHON" -B apps/registry/scripts/verify_publication_environment.py
 node apps/registry/scripts/verify-publication.mjs FIRST_DISPOSABLE_CANDIDATE DISPOSABLE_KEYS
 npm run typecheck:registry
 ```

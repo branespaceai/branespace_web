@@ -70,7 +70,7 @@ function signingKeys() {
   return { keys, roles, privateKeys };
 }
 
-function candidate(ids, binding, version = '0.1.0', previous, platforms = ['darwin', 'linux', 'win32']) {
+function candidate(ids, binding, version = '0.1.0', previous, platforms = ['darwin', 'linux', 'win32'], coreVersion = '0.1.0', source = {}) {
   const blobs = previous?.blobs ?? new Map();
   const store = raw => { const sha = digest(raw); blobs.set('registry-v1/sha256/' + sha, raw); return sha; };
   const authority = previous?.authority ?? signingKeys();
@@ -92,8 +92,8 @@ function candidate(ids, binding, version = '0.1.0', previous, platforms = ['darw
     const release = Buffer.from(canonical({ schemaVersion: 1, profile: 'branespace.registry.package.v1',
       registryId, pluginId, version, name: 'Disposable plugin', manifestSha256: digest(manifest),
       package: { target: packagePath, sha256: packageSha, sizeBytes: raw.length },
-      source: { repository: 'https://github.com/branespaceai/branespace_plugins', commit: 'a'.repeat(40), subpath: 'fixture' },
-      license: 'AGPL-3.0-only', compatibility: { python: '3.14', coreVersion: '0.1.0', platforms, architectures: ['arm64'] }, files: [] }));
+      source: { repository: 'https://github.com/branespaceai/branespace_plugins', commit: 'a'.repeat(40), subpath: 'fixture', ...source },
+      license: 'AGPL-3.0-only', compatibility: { python: '3.14', coreVersion, platforms, architectures: ['arm64'] }, files: [] }));
     releases.push({ releaseSha256: target(`releases/${pluginId}/${version}.json`, release), manifest,
       summary: 'Disposable publication check ' + version, description: '', category: 'skills' });
   }
@@ -257,6 +257,117 @@ test('preserving current requires one existing official release of the same plug
   assert.equal(db.prepare('SELECT generation FROM registry_publication_head').get().generation, initial.generation);
   assert.equal(db.prepare('SELECT count(*) AS n FROM registry_publications').get().n, 1);
   assert.equal(db.prepare('SELECT count(*) AS n FROM plugin_versions WHERE plugin_id=?').get(id).n, 1);
+});
+
+test('only an exact Core marker can select a newer, retained official release from active signed targets', async t => {
+  const { db, binding } = database(t);
+  const id = 'ai.branespace.fixture', other = 'ai.branespace.other', core = '0.1.0-hf5';
+  const current = '0.4.0', version = '0.4.1';
+  const first = candidate([other, id], binding, current);
+  const submit = (fixture, options) => publicationRoutes(fixture.requestFor(options), fixture.env);
+  const stable = { releaseChannel: 'stable' };
+  const preserveCurrent = { pluginId: id, version: current };
+  const held = { ...stable, preserveCurrent };
+  assert.equal((await submit(first, stable)).status, 200);
+  const source = { commit: 'b'.repeat(40), subpath: 'apps/new fixture' };
+  const next = candidate([id], binding, version, first, ['linux'], core, source);
+  const unrelated = candidate([id], binding, version, first, ['linux'], core, { repository: 'https://other.invalid' });
+  assert.equal((await submit(unrelated, held)).status, 422);
+  for (const options of [stable, { preserveCurrent }, { ...held, releaseChannel: 'beta' }]) {
+    assert.equal((await submit(next, options)).status, 422);
+  }
+  for (const older of [current, '0.3.99']) {
+    assert.equal((await submit(candidate([id], binding, older, first, ['linux'], core), held)).status, 422);
+  }
+  assert.equal((await submit(next, held)).status, 200);
+  assert.equal((await submit(candidate([id], binding, version, next, ['linux'], core), stable)).status, 422);
+  const list = async (query, env = next.env) => {
+    const response = await worker.fetch(new Request(env.REGISTRY_ORIGIN + '/api/registry/v1/plugins?' + query), env);
+    assert.equal(response.status, 200);
+    if (query.includes('coreVersion=')) assert.equal(response.headers.get('cache-control'), 'no-store');
+    else assert.match(response.headers.get('cache-control'), /^public,/);
+    return response.json();
+  };
+  const opt = 'coreVersion=' + core;
+  const normal = await list('');
+  const retained = normal.items.find(item => item.id === id);
+  const tree = 'https://github.com/branespaceai/branespace_plugins/tree/';
+  assert.equal(retained.currentVersion, current);
+  assert.equal(retained.sourceRepositoryUrl, tree + 'a'.repeat(40) + '/fixture');
+  const updatedAt = new Date(Date.parse(retained.updatedAt) + 1000).toISOString();
+  db.prepare('UPDATE plugin_versions SET published_at=? WHERE plugin_id=? AND version=?').run(updatedAt, id, version);
+  const marked = await list(opt);
+  assert.deepEqual(marked, { ...normal, items: normal.items.map(item => item.id === id
+    ? { ...item, currentVersion: version, compatibility: { kernel: core, platforms: ['linux'] },
+      sourceRepositoryUrl: tree + source.commit + '/apps/new%20fixture', updatedAt } : item) });
+  const pages = await Promise.all([1, 2].map(n => list(opt + '&pageSize=1&page=' + n)));
+  assert.ok(pages.every(page => page.total === 2 && page.totalPages === 2));
+  assert.deepEqual(pages.flatMap(page => page.items), marked.items);
+  const read = suffix => worker.fetch(new Request(next.env.REGISTRY_ORIGIN + '/api/registry/v1/' + suffix), next.env);
+  assert.equal((await (await read('plugins/' + id)).json()).currentVersion, current);
+  for (const [v, marker] of [[current, '0.1.0'], [version, core]]) {
+    const path = 'plugins/' + id + '/versions/' + v;
+    const descriptor = await (await read(path)).json();
+    assert.equal(descriptor.compatibility.kernel, marker);
+    assert.equal(digest(await (await read(path + '/manifest')).text()), descriptor.manifestSha256);
+    const sha = next.targets[`releases/${id}/${v}.json`].hashes.sha256;
+    const release = await (await read(`tuf/targets/releases/${id}/${sha}.${v}.json`)).json();
+    assert.equal(release.compatibility.coreVersion, marker);
+    const pkg = release.package.sha256;
+    assert.equal(digest(await (await read(`tuf/targets/packages/${pkg}.${pkg}.bspkg`)).text()), pkg);
+  }
+  assert.deepEqual(await list(opt + '&q=other'), await list('q=other'));
+  for (const query of ['coreVersion=', 'coreVersion=0.1.0', opt + '0', opt + '&' + opt, 'coreVersion=other&' + opt]) {
+    assert.deepEqual(await list(query), normal);
+  }
+  assert.deepEqual(await list(opt, { ...next.env, REGISTRY_TUF_ROOT_SHA256: 'a'.repeat(64) }), normal);
+  for (const change of ["status='yanked'", "status='quarantined'", "channel='beta'",
+    "signature_status='prototype-unsigned'", "manifest_sha256='wrong'", "artifact_size_bytes=1",
+    "compatibility_json='{}'", "published_at='2000-01-01'"]) {
+    db.exec('SAVEPOINT scenario');
+    db.prepare(`UPDATE plugin_versions SET ${change} WHERE plugin_id=? AND version=?`).run(id, version);
+    assert.deepEqual(await list(opt), normal, change);
+    db.exec('ROLLBACK TO scenario; RELEASE scenario');
+  }
+  const tomorrow = Date.now() + 86400000;
+  const clock = t.mock.method(Date, 'now', () => tomorrow);
+  try { assert.deepEqual(await list(opt), normal); } finally { clock.mock.restore(); }
+  const timestamp = db.prepare('SELECT timestamp_sha256 FROM registry_publication_head').get().timestamp_sha256;
+  const invalid = JSON.parse(next.blobs.get('registry-v1/sha256/' + timestamp));
+  invalid.signatures[0].sig = '0'.repeat(128);
+  const bytes = Buffer.from(canonical(invalid));
+  next.blobs.set('registry-v1/sha256/' + digest(bytes), bytes);
+  db.prepare('UPDATE registry_publication_head SET timestamp_sha256=?').run(digest(bytes));
+  assert.deepEqual(await list(opt), normal);
+  db.prepare('UPDATE registry_publication_head SET timestamp_sha256=?').run(timestamp);
+  assert.deepEqual(await list(opt), marked);
+  const release = next.targets[`releases/${id}/${version}.json`];
+  next.blobs.delete('registry-v1/sha256/' + release.hashes.sha256);
+  assert.deepEqual(await list(opt), normal);
+  assert.deepEqual(await list(''), normal);
+});
+
+test('Core browse ranks compatible versions numerically and isolates missing release proofs', async t => {
+  const { db, binding } = database(t);
+  const a = 'ai.branespace.fixture', b = 'ai.branespace.other', core = '0.1.0-hf5';
+  const base = '0.4.0';
+  let state = candidate([a, b], binding, base);
+  const publish = (fixture, preserve = {}) => publicationRoutes(fixture.requestFor({ releaseChannel: 'stable', ...preserve }), fixture.env);
+  assert.equal((await publish(state)).status, 200);
+  for (const [pluginId, version] of [[a, '0.4.10'], [a, '0.4.2'], [b, '0.4.1']]) {
+    state = candidate([pluginId], binding, version, state, ['linux'], core);
+    assert.equal((await publish(state, { preserveCurrent: { pluginId, version: base } })).status, 200);
+  }
+  const browse = async () => {
+    const url = state.env.REGISTRY_ORIGIN + '/api/registry/v1/plugins?coreVersion=' + core;
+    const result = await worker.fetch(new Request(url), state.env);
+    return Object.fromEntries((await result.json()).items.map(item => [item.id, item.currentVersion]));
+  };
+  assert.deepEqual(await browse(), { [a]: '0.4.10', [b]: '0.4.1' });
+  state.blobs.delete('registry-v1/sha256/' + state.targets[`releases/${a}/0.4.10.json`].hashes.sha256);
+  assert.deepEqual(await browse(), { [a]: base, [b]: '0.4.1' });
+  db.prepare('DELETE FROM registry_tuf_targets WHERE path=?').run(`releases/${b}/0.4.1.json`);
+  assert.deepEqual(await browse(), { [a]: base, [b]: base });
 });
 
 test('a second version is atomically available while the current listing survives until ordinary promotion', async t => {

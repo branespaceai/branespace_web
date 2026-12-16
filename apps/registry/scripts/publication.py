@@ -103,7 +103,16 @@ def prepare_candidate(args):
         )
     if args.preserve_current_version is not None and len(args.plugin or ()) != 1:
         raise ValueError("Preserving the current release requires exactly one --plugin.")
-    from branespace.app.runtime.registry_acquisition.profile import digest, encode, token
+    if args.requires_hf5 is not None:
+        previous = args.preserve_current_version
+        if (
+            args.release_channel != "stable"
+            or not FINAL_VERSION.fullmatch(previous or "")
+            or not FINAL_VERSION.fullmatch(args.requires_hf5)
+            or tuple(map(int, args.requires_hf5.split("."))) <= tuple(map(int, previous.split(".")))
+        ):
+            raise ValueError("--requires-hf5 needs a newer stable release and --preserve-current-version.")
+    from branespace.app.runtime.registry_acquisition.profile import decode, digest, encode, token
     from branespace.app.runtime.registry_acquisition.transport import RegistryFetcher
     from branespace.app.runtime.registry_acquisition.verification import (
         VerifiedRepository,
@@ -142,7 +151,7 @@ def prepare_candidate(args):
             raise ValueError(
                 "Registry metadata advanced during preparation; inspect the current state and prepare again."
             )
-    compatibility = json.loads(args.compatibility.read_text())
+    compatibility = decode(args.compatibility.read_bytes())
     if retained:
         path = f"releases/{retained['pluginId']}/{retained['version']}.json"
         if not previous or path not in json.loads(previous["targets"])["signed"]["targets"]:
@@ -153,6 +162,7 @@ def prepare_candidate(args):
         registry_id=args.registry_id,
         compatibility=compatibility,
         selected=set(args.plugin or ()),
+        requires_hf5=args.requires_hf5,
     )
     if args.release_channel == "stable":
         for release in releases:
@@ -309,6 +319,10 @@ def main():
     preparation.add_argument(
         "--preserve-current-version", metavar="VERSION",
         help="Add one new version while retaining this exact current version and its listing.",
+    )
+    preparation.add_argument(
+        "--requires-hf5", metavar="NEW_VERSION",
+        help="Require Core 0.1.0-hf5 for this exact new stable version, retaining the current listing.",
     )
     preparation.add_argument(
         "--release-channel", choices=("stable", "beta", "alpha"),

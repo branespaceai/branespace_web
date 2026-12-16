@@ -1,5 +1,6 @@
 import type { ReleaseChannel } from '@branespace/registry-contracts';
 import type { D1PreparedStatementLike, RegistryEnv } from './env';
+import { FINAL_VERSION, HF5_CORE_VERSION, isNewerStableVersion } from './compatibility';
 import { pluginSlug } from './catalog-slugs';
 import { bounded, canonical, checked, hash, head, MAX_OBJECT, metadataSet, objectBytes,
   objectKey, putObject, sha, type Metadata, type PublicationHead, type Role, type Target } from './publication_store';
@@ -15,14 +16,19 @@ type Candidate = { schemaVersion: number; generation: string; previousGeneration
   registryId: string; metadata: Record<Role, string>; releases: Listing[]; releaseChannel?: ReleaseChannel;
   preserveCurrent?: PreservedRelease };
 const OWNER_BASE = '/api/publisher/v1/';
-const FINAL_VERSION = /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/;
 const ROLES: Role[] = ['root', 'targets', 'snapshot', 'timestamp'];
-const PUBLISHED_CURRENT = `SELECT 1 FROM plugins p
+const PUBLISHED_CURRENT = `SELECT v.channel FROM plugins p
   JOIN plugin_versions v ON v.plugin_id=p.id AND v.version=p.current_version AND v.channel=p.release_channel
   JOIN registry_tuf_targets t ON t.path='releases/' || p.id || '/' || v.version || '.json'
   WHERE p.id=? AND p.current_version=? AND p.publisher_id='ai.branespace' AND p.official=1
     AND p.status='published' AND v.status='published' AND v.signature_status='registry-signed'`;
 const response = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store' } });
+
+export function releaseSourceUrl({ license, source }: Release, official: boolean): string {
+  checked(!official || (license === 'AGPL-3.0-only' && source.repository === 'https://github.com/branespaceai/branespace_plugins'
+    && typeof source.commit === 'string' && /^[0-9a-f]{40}$/.test(source.commit) && typeof source.subpath === 'string'));
+  return source.repository + '/tree/' + source.commit + '/' + source.subpath.split('/').map(encodeURIComponent).join('/');
+}
 
 async function authenticated(request: Request, env: RegistryEnv): Promise<boolean> {
   if (!env.REGISTRY_PUBLICATION_TOKEN || env.REGISTRY_PUBLICATION_TOKEN.length < 40) return false;
@@ -106,8 +112,9 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
   const { raw, values } = await metadataSet(env, input.metadata);
   const targets = values.targets.signed.targets!;
   const db = env.REGISTRY_DB!;
-  if (retained) checked(await db.prepare(PUBLISHED_CURRENT).bind(retained.pluginId, retained.version).first(),
-    'The expected official release is not published as current.');
+  const currentRelease = retained && await db.prepare(PUBLISHED_CURRENT)
+    .bind(retained.pluginId, retained.version).first<{ channel: ReleaseChannel }>();
+  if (retained) checked(currentRelease, 'The expected official release is not published as current.');
   const previous = await db.prepare('SELECT path, sha256, size_bytes FROM registry_tuf_targets').all<{
     path: string; sha256: string; size_bytes: number }>();
   checked(previous.success);
@@ -136,9 +143,15 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
     coordinate(release.pluginId); coordinate(release.version);
     checked(input.releaseChannel !== 'stable' || FINAL_VERSION.test(release.version),
       'The stable channel requires a final numeric release version.');
+    if (release.compatibility.coreVersion === HF5_CORE_VERSION) {
+      checked(!community && retained && currentRelease?.channel === 'stable' && input.releaseChannel === 'stable'
+        && isNewerStableVersion(release.version, retained.version),
+        'A host-specific release must preserve the previous stable release.');
+    } else {
+      checked(community || release.compatibility.coreVersion === '0.1.0', 'Unsupported official Core version.');
+    }
     checked(release.pluginId.startsWith(publisherId + '.') && !seen.has(release.pluginId)); seen.add(release.pluginId);
-    checked(community || (release.license === 'AGPL-3.0-only' && release.source.repository === 'https://github.com/branespaceai/branespace_plugins'
-      && /^[0-9a-f]{40}$/.test(release.source.commit) && typeof release.source.subpath === 'string'));
+    const sourceUrl = releaseSourceUrl(release, !community);
     checked(typeof listing.summary === 'string' && listing.summary.length > 0 && listing.summary.length <= 2048
       && typeof listing.description === 'string' && listing.description.length <= 32768
       && typeof listing.category === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(listing.category));
@@ -192,7 +205,7 @@ export async function publish(env: RegistryEnv, input: Candidate, candidateDiges
       tags_json='[]',screenshots_json='[]',featured=0,official=excluded.official,verification=excluded.verification,status='published',
       search_text=excluded.search_text,updated_at=excluded.updated_at`)
       .bind(release.pluginId, slug, publisherId, release.name, listing.summary, listing.description, community ? 'community' : 'official', release.version, channel,
-        release.license, release.source.repository + '/tree/' + release.source.commit + '/' + release.source.subpath.split('/').map(encodeURIComponent).join('/'),
+        release.license, sourceUrl,
         '/icons/agentic.svg', compatibility, community ? 0 : 1, (release.pluginId + ' ' + release.name + ' ' + listing.summary).toLowerCase(), now, now));
     additions.push(versionRow);
     additions.push(db.prepare('INSERT INTO categories(id,name,description) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING')

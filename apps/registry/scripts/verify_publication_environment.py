@@ -1,4 +1,4 @@
-"""Verify the identity checked before the publisher can use its owner credential."""
+"""Offline publisher checks. Run with the selected Core checkout on PYTHONPATH."""
 
 import unittest
 from types import SimpleNamespace
@@ -11,6 +11,35 @@ class PublicationEnvironmentTests(unittest.TestCase):
         for channel in ("stable", "beta", "alpha"):
             with self.subTest(channel=channel), self.assertRaisesRegex(ValueError, "--plugin"):
                 prepare_candidate(SimpleNamespace(release_channel=channel, plugin=None))
+
+    def test_host_specific_publication_requires_one_newer_preserved_stable_release(self):
+        for changed in (
+            {"plugin": []}, {"plugin": ["one", "two"]}, {"release_channel": None},
+            {"release_channel": "beta"}, {"preserve_current_version": None},
+            {"requires_hf5": "1.0.2"}, {"requires_hf5": "1.0.9"},
+            {"requires_hf5": "1.0.10rc1"}, {"preserve_current_version": "1.0.9rc1"},
+        ):
+            args = dict(plugin=["one"], release_channel="stable",
+                        preserve_current_version="1.0.9", requires_hf5="1.0.10")
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                prepare_candidate(SimpleNamespace(**(args | changed)))
+
+    def test_only_the_selected_manifest_can_require_hf5(self):
+        from publication_packages import release_compatibility
+
+        manifest = {"id": "one", "version": "0.4.1"}
+        host = {"platforms": ["linux"], "architectures": ["x86_64"]}
+        for version, core in ((None, "0.1.0"), ("0.4.1", "0.1.0-hf5")):
+            self.assertEqual(
+                release_compatibility(manifest, host, {"one"}, version),
+                {**host, "python": "3.14", "coreVersion": core},
+            )
+        for selection, version, extra in (
+            ({"one"}, "0.4.2", {}), ({"other"}, "0.4.1", {}),
+            ({"one"}, None, {"coreVersion": "0.1.0-hf5"}), ({"one"}, "0.4.1", {"python": "3.14"}),
+        ):
+            with self.subTest(version=version, extra=extra), self.assertRaises(ValueError):
+                release_compatibility(manifest, host | extra, selection, version)
 
     def test_only_the_matching_registry_is_admitted(self):
         deployments = {

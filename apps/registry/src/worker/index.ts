@@ -14,6 +14,8 @@ import type {
 import type { RegistryEnv, WorkerExecutionContextLike } from './env';
 import { apiError, json, noContent, parsePositiveInt, withPublicCache } from './http';
 import { RegistryRepository } from './repository';
+import { HF5_CORE_VERSION } from './compatibility';
+import { compatiblePage } from './core-browse';
 import type { PublishedManifest } from './repository';
 import { pluginSeo, publisherSeo, serveSpaWithSeo } from './seo';
 import { accountRoutes } from '../identity/routes';
@@ -333,7 +335,11 @@ async function handleApi(request: Request, env: RegistryEnv): Promise<Response |
   }
 
   if (url.pathname === '/api/registry/v1/plugins') {
-    return withPublicCache(json(await repository.listPlugins(pluginQuery(url))), 60);
+    const page = await repository.listPlugins(pluginQuery(url));
+    const versions = url.searchParams.getAll('coreVersion');
+    if (!versions.length) return withPublicCache(json(page), 60);
+    const result = versions.length === 1 && versions[0] === HF5_CORE_VERSION ? await compatiblePage(env, page) : page;
+    return json(result, { headers: { 'cache-control': 'no-store' } });
   }
 
   if (url.pathname === '/api/registry/v1/categories') {
