@@ -1,5 +1,5 @@
 import { A } from '@solidjs/router';
-import { For, Show, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import {
   SHOWCASE_CHAPTERS,
   SHOWCASE_FILTERS,
@@ -26,43 +26,173 @@ const HERO_PILLARS = [
   },
 ] as const;
 
+/** People who prefer reduced motion or save-data see the crisp poster first and start playback themselves. */
+function startsHeld(): boolean {
+  if (typeof window === 'undefined') return true;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return (
+    document.documentElement.dataset.motion === 'paused' ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    connection?.saveData === true
+  );
+}
+
+function ShowcaseVideoFrame(props: {
+  frame: ShowcaseFrame;
+  active: boolean;
+  held: boolean;
+  suspended: boolean;
+  onAutoplayRefused: () => void;
+}) {
+  let videoEl: HTMLVideoElement | undefined;
+  const [live, setLive] = createSignal(false);
+  const [inView, setInView] = createSignal(false);
+  const [pageHidden, setPageHidden] = createSignal(typeof document !== 'undefined' && document.hidden);
+
+  createEffect(() => {
+    const el = videoEl;
+    if (!el) return;
+    const shouldPlay = props.active && !props.held && !props.suspended && !pageHidden() && inView();
+    if (!shouldPlay) {
+      el.pause();
+      return;
+    }
+    el.muted = true;
+    el.play().catch((error: unknown) => {
+      if ((error as DOMException | undefined)?.name === 'NotAllowedError') props.onAutoplayRefused();
+    });
+  });
+
+  onMount(() => {
+    if (!videoEl) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) setInView(entry.isIntersecting);
+      },
+      { threshold: 0.2 },
+    );
+    observer.observe(videoEl);
+
+    const onVisibility = () => setPageHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    onCleanup(() => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+      videoEl?.pause();
+    });
+  });
+
+  const width = () => props.frame.width ?? 1920;
+  const height = () => props.frame.height ?? 1080;
+
+  return (
+    <span class="bs-showcase-video-wrap" classList={{ 'is-live': live() }}>
+      <Show when={props.frame.poster}>
+        {(poster) => (
+          <img
+            class="bs-showcase-video-poster"
+            src={poster()}
+            alt={props.frame.alt}
+            width={width()}
+            height={height()}
+            loading="lazy"
+            decoding="async"
+          />
+        )}
+      </Show>
+      <video
+        ref={videoEl}
+        class="bs-showcase-video"
+        src={props.frame.src}
+        poster={props.frame.poster}
+        width={width()}
+        height={height()}
+        muted
+        loop
+        playsinline
+        preload={props.held ? 'none' : 'metadata'}
+        tabindex="-1"
+        aria-hidden="true"
+        onPlaying={() => setLive(true)}
+      />
+      <Show when={props.held}>
+        <span class="bs-showcase-video-badge" aria-hidden="true">
+          <Icon name="play" />
+          <span>Paused</span>
+        </span>
+      </Show>
+    </span>
+  );
+}
+
 function ShowcaseBezel(props: {
   chapter: ShowcaseChapter;
   frameIndex: number;
   eager?: boolean;
+  suspended?: boolean;
   onInspect: (opener: HTMLElement | null) => void;
 }) {
   const [showPins, setShowPins] = createSignal(false);
   const [openPin, setOpenPin] = createSignal<string | undefined>();
+  const [videoHeld, setVideoHeld] = createSignal(startsHeld());
 
   const activeFrame = (): ShowcaseFrame => props.chapter.frames[props.frameIndex] ?? props.chapter.frames[0]!;
+  const isVideo = () => activeFrame().kind === 'video';
   const hotspots = () => activeFrame().hotspots ?? [];
   const hasHotspots = () => hotspots().length > 0;
+
+  onMount(() => {
+    if (!props.chapter.frames.some((frame) => frame.kind === 'video')) return;
+    const motionObserver = new MutationObserver(() => {
+      setVideoHeld(document.documentElement.dataset.motion === 'paused' ? true : startsHeld());
+    });
+    motionObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] });
+    onCleanup(() => motionObserver.disconnect());
+  });
 
   return (
     <figure class="bs-showcase-media">
       <div class="bs-showcase-bezel">
-        <div class="bs-showcase-stage">
+        <div class="bs-showcase-stage" classList={{ 'is-video': isVideo() }}>
           <For each={props.chapter.frames}>
             {(frame, index) => {
               const isActive = () => props.frameIndex === index();
+              const frameIsVideo = frame.kind === 'video';
               return (
                 <div class="bs-showcase-frame" classList={{ 'is-active': isActive() }} aria-hidden={!isActive()}>
                   <button
                     type="button"
                     class="bs-showcase-zoom-hit"
                     tabindex={isActive() ? 0 : -1}
-                    aria-label={`Inspect ${props.chapter.title}: ${frame.tabLabel} full size`}
+                    aria-label={
+                      frameIsVideo
+                        ? `Watch ${props.chapter.title}: ${frame.tabLabel} full size with playback controls`
+                        : `Inspect ${props.chapter.title}: ${frame.tabLabel} full size`
+                    }
                     onClick={(event) => props.onInspect(event.currentTarget)}
                   >
-                    <img
-                      src={frame.src}
-                      alt={frame.alt}
-                      width="1920"
-                      height="960"
-                      loading={props.eager && index() === 0 ? 'eager' : 'lazy'}
-                      decoding="async"
-                    />
+                    <Show
+                      when={frameIsVideo}
+                      fallback={
+                        <img
+                          src={frame.src}
+                          alt={frame.alt}
+                          width={frame.width ?? 1920}
+                          height={frame.height ?? 960}
+                          loading={props.eager && index() === 0 ? 'eager' : 'lazy'}
+                          decoding="async"
+                        />
+                      }
+                    >
+                      <ShowcaseVideoFrame
+                        frame={frame}
+                        active={isActive()}
+                        held={videoHeld()}
+                        suspended={Boolean(props.suspended)}
+                        onAutoplayRefused={() => setVideoHeld(true)}
+                      />
+                    </Show>
                   </button>
 
                   <Show when={isActive() && showPins() && frame.hotspots?.length}>
@@ -107,6 +237,18 @@ function ShowcaseBezel(props: {
         <div class="bs-showcase-bar">
           <p class="bs-showcase-bar__caption">{activeFrame().caption}</p>
           <div class="bs-showcase-bar__actions">
+            <Show when={isVideo()}>
+              <button
+                type="button"
+                class="bs-showcase-tool"
+                aria-pressed={videoHeld()}
+                aria-label={videoHeld() ? 'Play the showcase video' : 'Pause the showcase video'}
+                onClick={() => setVideoHeld(!videoHeld())}
+              >
+                <Icon name={videoHeld() ? 'play' : 'pause'} />
+                <span>{videoHeld() ? 'Play' : 'Pause'}</span>
+              </button>
+            </Show>
             <Show when={hasHotspots()}>
               <button
                 type="button"
@@ -140,6 +282,7 @@ function ShowcaseBezel(props: {
 function SplitShowcase(props: {
   chapter: ShowcaseChapter;
   eager?: boolean;
+  suspended?: boolean;
   onInspect: (chapter: ShowcaseChapter, index: number, opener: HTMLElement | null) => void;
 }) {
   const [frameIndex, setFrameIndex] = createSignal(0);
@@ -224,6 +367,7 @@ function SplitShowcase(props: {
         chapter={props.chapter}
         frameIndex={frameIndex()}
         eager={props.eager}
+        suspended={props.suspended}
         onInspect={(opener) => props.onInspect(props.chapter, frameIndex(), opener)}
       />
     </article>
@@ -316,11 +460,11 @@ export function ShowcasesPage() {
 
   const upperChapters = createMemo(() =>
     filter() === 'all'
-      ? SHOWCASE_CHAPTERS.slice(0, 3)
+      ? SHOWCASE_CHAPTERS.slice(0, 4)
       : SHOWCASE_CHAPTERS.filter((c) => c.category === filter()),
   );
   const lowerChapters = createMemo(() =>
-    filter() === 'all' ? SHOWCASE_CHAPTERS.slice(3) : [],
+    filter() === 'all' ? SHOWCASE_CHAPTERS.slice(4) : [],
   );
 
   const openLightbox = (chapter: ShowcaseChapter, index: number, opener: HTMLElement | null) => {
@@ -436,6 +580,7 @@ export function ShowcasesPage() {
                   <SplitShowcase
                     chapter={chapter}
                     eager={index() === 0}
+                    suspended={Boolean(lightbox())}
                     onInspect={openLightbox}
                   />
                 )
@@ -455,7 +600,7 @@ export function ShowcasesPage() {
                 chapter.layout === 'spatial-rail' ? (
                   <SpatialRailShowcase chapter={chapter} onInspect={openLightbox} />
                 ) : (
-                  <SplitShowcase chapter={chapter} onInspect={openLightbox} />
+                  <SplitShowcase chapter={chapter} suspended={Boolean(lightbox())} onInspect={openLightbox} />
                 )
               }
             </For>

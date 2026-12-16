@@ -14,9 +14,14 @@ export interface ShowcaseHotspot {
 export interface ShowcaseFrame {
   id: string;
   tabLabel: string;
+  kind?: 'image' | 'video';
   stepTitle?: string;
   stepSummary?: string;
   src: string;
+  poster?: string;
+  width?: number;
+  height?: number;
+  duration?: string;
   alt: string;
   caption: string;
   hotspots?: readonly ShowcaseHotspot[];
@@ -113,7 +118,7 @@ export const CONSTELLATION_NODES: readonly ConstellationNode[] = [
   },
   {
     id: 'business',
-    targetId: 'showcase-business',
+    targetId: 'showcase-erp-3d',
     label: 'Business Systems',
     icon: 'table',
     angle: 150,
@@ -249,8 +254,34 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
     ],
   },
   {
-    id: 'showcase-business',
+    id: 'showcase-erp-3d',
     number: '02',
+    eyebrow: 'Live demo · ERP + 3D plugins',
+    category: 'enterprise',
+    tone: 'cyan',
+    title: 'Enterprise AI built like LEGO: ERP and 3D in one dashboard.',
+    summary:
+      'Legacy enterprise agentic suites carry six-figure annual price tags. Branespace is free and open-source, letting you build modular AI right on top of the systems you already have. In this illustrative Airbus A350 warehouse demo, an agent checks stock in a native ERP plugin, generates a rotatable 3D part through Shumbark 3D, and composes both right beside the conversation. From the same workspace, you can open the full ERP record or jump straight into the 3D editor tab.',
+    flow: ['Stock question', 'ERP plugin query', 'Shumbark 3D model', 'Full ERP & 3D tabs'],
+    layout: 'split-reverse',
+    frames: [
+      {
+        id: 'erp-3d-demo',
+        tabLabel: 'ERP + 3D live workflow',
+        kind: 'video',
+        src: '/media/branespace-erp-3d-showcase.mp4',
+        poster: '/media/branespace-erp-3d-showcase-poster.webp',
+        width: 1920,
+        height: 1080,
+        duration: '1:21',
+        alt: 'Screen recording of a Branespace workspace composing an interactive 3D Airbus A350 wiper blade model from Shumbark 3D and two live ERP inventory and item query cards beside an agent conversation, then opening the full ERP item record and 3D editor tabs.',
+        caption: 'Querying part 121EG01Y02 in the ERP plugin, generating an illustrative 3D model beside live inventory cards, and opening the ERP record and Shumbark 3D tabs.',
+      },
+    ],
+  },
+  {
+    id: 'showcase-business',
+    number: '03',
     eyebrow: 'Business software & custom databases',
     category: 'enterprise',
     tone: 'cyan',
@@ -262,7 +293,7 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
       'Control models, tools, and data egress with kernel-level permissions and audit trails',
       'Host public, private, or mixed plugin registries tailored to your organization',
     ],
-    layout: 'split-reverse',
+    layout: 'split',
     frames: [
       {
         id: 'simple-crm',
@@ -275,7 +306,7 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
   },
   {
     id: 'showcase-cross-plugin',
-    number: '03',
+    number: '04',
     eyebrow: 'Cross-module collaboration',
     category: 'composable',
     tone: 'violet',
@@ -283,7 +314,7 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
     summary:
       'Every plugin connects through the same abstract kernel and shared semantic space. That means an external integration, an MCP tool, a skill, and a visual app plugin can cooperate in a single prompt. In this example, one sentence checks the domains in a Cloudflare account and passes that live count straight into a 3D plugin to generate eight interactive spheres.',
     flow: ['External service / MCP', 'Saved router profile', 'Local plugin skill', 'Interactive result card'],
-    layout: 'split',
+    layout: 'split-reverse',
     frames: [
       {
         id: 'cloudflare-to-3d',
@@ -296,7 +327,7 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
   },
   {
     id: 'showcase-shumbark',
-    number: '04',
+    number: '05',
     eyebrow: 'Example plugin: Shumbark 3D Studio',
     category: 'creative',
     tone: 'violet',
@@ -323,7 +354,7 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
   },
   {
     id: 'showcase-cutroom',
-    number: '05',
+    number: '06',
     eyebrow: 'Full media application plugin',
     category: 'creative',
     tone: 'cyan',
@@ -343,7 +374,7 @@ export const SHOWCASE_CHAPTERS: readonly ShowcaseChapter[] = [
   },
   {
     id: 'showcase-spatial',
-    number: '06',
+    number: '07',
     eyebrow: 'Shared branes & spatial 3D mode',
     category: 'spatial',
     tone: 'violet',

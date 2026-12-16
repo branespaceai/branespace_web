@@ -9,7 +9,7 @@ export interface LightboxState {
   opener?: HTMLElement | null;
 }
 
-/** Native <dialog> lightbox for inspecting cropped 1920x960 showcase screenshots at full scale,
+/** Native <dialog> lightbox for inspecting showcase screenshots and videos at full scale,
  *  with Escape focus restoration and keyboard left/right stepping for multi-frame showcases. */
 export function ShowcaseLightbox(props: {
   state: LightboxState | undefined;
@@ -18,6 +18,7 @@ export function ShowcaseLightbox(props: {
 }) {
   let dialog!: HTMLDialogElement;
   let closeButton!: HTMLButtonElement;
+  let videoEl: HTMLVideoElement | undefined;
   let lastOpener: HTMLElement | null | undefined;
 
   const frame = () => {
@@ -27,18 +28,26 @@ export function ShowcaseLightbox(props: {
 
   createEffect(() => {
     const s = props.state;
+    const current = frame();
     if (s) {
       lastOpener = s.opener;
       if (dialog && !dialog.open) {
         dialog.showModal();
         closeButton?.focus();
       }
+      if (current?.kind === 'video') {
+        queueMicrotask(() => {
+          videoEl?.play().catch(() => { /* Native controls remain available. */ });
+        });
+      }
     } else if (dialog?.open) {
+      videoEl?.pause();
       dialog.close();
     }
   });
 
   const handleClose = () => {
+    videoEl?.pause();
     const opener = lastOpener;
     lastOpener = undefined;
     props.onClose();
@@ -64,6 +73,7 @@ export function ShowcaseLightbox(props: {
   };
 
   onCleanup(() => {
+    videoEl?.pause();
     if (dialog?.open) dialog.close();
   });
 
@@ -124,13 +134,32 @@ export function ShowcaseLightbox(props: {
               </div>
             </div>
             <figure class="bs-showcase-lightbox__figure">
-              <img
-                src={currentFrame().src}
-                alt={currentFrame().alt}
-                width="1920"
-                height="960"
-                decoding="async"
-              />
+              <Show
+                when={currentFrame().kind === 'video'}
+                fallback={
+                  <img
+                    src={currentFrame().src}
+                    alt={currentFrame().alt}
+                    width={currentFrame().width ?? 1920}
+                    height={currentFrame().height ?? 960}
+                    decoding="async"
+                  />
+                }
+              >
+                <video
+                  ref={videoEl}
+                  class="bs-showcase-lightbox__video"
+                  src={currentFrame().src}
+                  poster={currentFrame().poster}
+                  width={currentFrame().width ?? 1920}
+                  height={currentFrame().height ?? 1080}
+                  muted
+                  controls
+                  playsinline
+                  preload="metadata"
+                  aria-label={currentFrame().alt}
+                />
+              </Show>
               <figcaption>{currentFrame().caption}</figcaption>
             </figure>
           </div>

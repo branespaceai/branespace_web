@@ -56,6 +56,19 @@ browser address bar and encoded as 1920 × 960 WebP stills from the founder's
 All 12 files total about 0.52 MB and stay well under Cloudflare's static-asset
 limit. `tests/showcases.test.cjs` checks their presence and size bounds.
 
+## Showcases ERP + 3D workflow video (16 December 2026)
+
+`public/media/` also holds the founder's ERP + Shumbark 3D composable dashboard
+recording for the Showcases page:
+
+- `branespace-erp-3d-showcase.mp4`: 1 min 21 s silent workflow recording
+  (1920 × 1080, H.264, fast-start, about 6.4 MB), showing an illustrative
+  Airbus A350 warehouse demo combining the native ERP plugin and Shumbark 3D.
+- `branespace-erp-3d-showcase-poster.webp`: 1920 × 1080 WebP still (about 51 KB)
+  extracted from the recording, shown while the video loads or when motion is
+  paused. `tests/showcases.test.cjs` checks both files against Cloudflare's
+  25 MiB static-asset limit.
+
 ## Earlier assets retained
 
 
