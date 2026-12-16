@@ -503,11 +503,13 @@ export async function applicationDownload(request: Request, env: DownloadEnviron
         file.path, env.APPLICATION_RELEASE_CHANNEL, downloads);
       // HEAD checks the same publication invariant. Images remain streamed on
       // actual downloads; checking an index reads only their bounded metadata.
-      for (const reference of references) {
-        const available = await env.APPLICATION_RELEASES.head(`sha256/${reference.sha256}`);
-        if (!available || available.size !== reference.size || hex(available.checksums.sha256) !== reference.sha256) {
-          return failure(request, 503);
-        }
+      const releases = env.APPLICATION_RELEASES, batchSize = 4;
+      for (let i = 0; i < references.length; i += batchSize) {
+        const checks = await Promise.allSettled(references.slice(i, i + batchSize).map(async reference => {
+          const available = await releases.head(`sha256/${reference.sha256}`);
+          return available && available.size === reference.size && hex(available.checksums.sha256) === reference.sha256;
+        }));
+        if (checks.some(check => check.status === 'rejected' || !check.value)) return failure(request, 503);
       }
       body = bytes as Uint8Array<ArrayBuffer>;
     }

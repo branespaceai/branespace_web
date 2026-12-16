@@ -402,6 +402,32 @@ test('real local R2: GET/HEAD validate image availability, no stale cache and no
   } finally { await proxy?.dispose(); await rm(root, { recursive: true, force: true }); }
 });
 
+test('advisory checks settle each batch before continuing or reporting a failure', async () => {
+  const { files, prepared: { path, sha256, size, text } } = windowsFixture();
+  const map = encode({ schemaVersion: 1, files: [...files, { path, sha256, size }] });
+  const metadata = row => ({ size: row.size, checksums: { sha256: Uint8Array.from(Buffer.from(row.sha256, 'hex')).buffer } });
+  for (const fail of [false, true]) {
+    const calls = [];
+    let pending = 0, peak = 0;
+    const env = { APPLICATION_DOWNLOADS: map, APPLICATION_RELEASE_CHANNEL: 'staging', APPLICATION_RELEASES: {
+      async get() { return { ...metadata({ size, sha256 }), body: new Response(text).body }; },
+      async head(key) {
+        calls.push(key);
+        if (fail && calls.length === 2) throw Error('Read failed');
+        peak = Math.max(peak, ++pending);
+        await new Promise(resolve => setImmediate(resolve));
+        pending--;
+        return metadata(files.find(file => key === 'sha256/' + file.sha256));
+      },
+    } };
+    const response = await applicationDownload(new Request('https://fixture.invalid' + path), env);
+    assert.equal(response.status, fail ? 503 : 200);
+    assert.equal(pending, 0);
+    assert.equal(peak, fail ? 3 : 4);
+    assert.deepEqual(calls, files.slice(0, fail ? 4 : 5).map(file => 'sha256/' + file.sha256));
+  }
+});
+
 test('bounded reads reject forged size/checksum, oversized, truncated and invalid UTF-8 indexes', async () => {
   const f = fixture(), index = f.prepared;
   for (const bytes of [Buffer.from(index.text + 'x'), Buffer.from(index.text.slice(0, -1)),
