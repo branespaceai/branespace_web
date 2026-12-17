@@ -56,7 +56,7 @@ export function HomePage(props: HomePageProps) {
             </div>
             <p class="hero-note"><A href="/get-started">Installation options</A> · <a href={`${SITE.docsOrigin}/`}>Documentation <span aria-hidden="true">↗</span></a></p>
           </div>
-          <div class="hero-media"><ProductFilm videoUrl={props.heroVideoUrl || SITE.heroVideoUrl} teaserUrl={SITE.heroTeaserUrl} posterUrl={props.heroPosterUrl || SITE.heroPosterUrl} captionsUrl={SITE.heroCaptionsUrl} duration={props.heroVideoUrl ? undefined : SITE.heroVideoDuration} /></div>
+          <div class="hero-media"><ProductFilm videoUrl={props.heroVideoUrl || SITE.heroVideoUrl} teaserUrl={SITE.heroTeaserUrl} teasers={SITE.heroTeasers} posterUrl={props.heroPosterUrl || SITE.heroPosterUrl} captionsUrl={SITE.heroCaptionsUrl} duration={props.heroVideoUrl ? undefined : SITE.heroVideoDuration} /></div>
         </div>
         <div class="benefits" aria-label="The branespace promise">
           <For each={BENEFITS}>{(item) => <div class="benefit"><Icon name={item.icon} /><p><strong>{item.title}</strong><span>{item.copy}</span></p></div>}</For>
