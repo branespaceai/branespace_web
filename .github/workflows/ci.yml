@@ -56,8 +56,7 @@ jobs:
       - name: Build all four applications without deployment
         run: npm run build
 
-      - name: Test the landing site
-        run: npm test --workspace @branespace/site
+      - run: cd apps/site && node --test 'tests/!(launch-mode).test.cjs' # in delivery
 
       - name: Verify Registry package fixtures
         run: npm run registry:verify:fixtures
