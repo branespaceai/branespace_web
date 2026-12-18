@@ -86,7 +86,7 @@ def source_contents(root: Path, commit: str, subpath: str):
     return contents
 
 
-def release_compatibility(manifest, host, selected, requires_hf5):
+def release_compatibility(manifest, host, selected, requires_hf5, registry_id):
     host = closed(host, "platforms architectures")
     core_version = release_identity.__version__
     if requires_hf5 is not None:
@@ -97,6 +97,11 @@ def release_compatibility(manifest, host, selected, requires_hf5):
             or requires_hf5 != manifest["version"]
         ):
             raise ValueError("The selected release or Core does not match --requires-hf5.")
+    elif registry_id == "ai.branespace.registry.official":
+        # Older Core checkouts expose only their exact distribution version.
+        core_version = getattr(release_identity, "REGISTRY_CORE_BASELINE", core_version)
+        if core_version != "0.1.0":
+            raise ValueError("Unsupported official Core baseline.")
     return {"python": "3.14", "coreVersion": core_version, **host}
 
 
@@ -195,7 +200,7 @@ def prepare(
             "source": coordinate,
             "license": "AGPL-3.0-only",
             "compatibility": release_compatibility(
-                manifest, host, selected, requires_hf5
+                manifest, host, selected, requires_hf5, registry_id
             ),
             "files": [
                 {"path": name, "sha256": digest(data), "sizeBytes": len(data)}

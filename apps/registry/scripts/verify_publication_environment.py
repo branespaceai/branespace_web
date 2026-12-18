@@ -25,21 +25,39 @@ class PublicationEnvironmentTests(unittest.TestCase):
                 prepare_candidate(SimpleNamespace(**(args | changed)))
 
     def test_only_the_selected_manifest_can_require_hf5(self):
+        from unittest.mock import patch
+
         from publication_packages import release_compatibility
 
+        official = "ai.branespace.registry.official"
         manifest = {"id": "one", "version": "0.4.1"}
         host = {"platforms": ["linux"], "architectures": ["x86_64"]}
         for version, core in ((None, "0.1.0"), ("0.4.1", "0.1.0-hf5")):
             self.assertEqual(
-                release_compatibility(manifest, host, {"one"}, version),
+                release_compatibility(manifest, host, {"one"}, version, official),
                 {**host, "python": "3.14", "coreVersion": core},
             )
+        identity = SimpleNamespace(__version__="0.1.0")
+        with patch("publication_packages.release_identity", identity):
+            def label(registry=official):
+                return release_compatibility(manifest, host, {"one"}, None, registry)["coreVersion"]
+
+            self.assertEqual(label(), "0.1.0")
+            identity.__version__ = "0.1.1"
+            with self.assertRaises(ValueError):
+                label()
+            identity.REGISTRY_CORE_BASELINE = "0.1.0"
+            self.assertEqual(label(), "0.1.0")
+            self.assertEqual(label("ai.branespace.registry.staging"), "0.1.1")
+            identity.REGISTRY_CORE_BASELINE = "0.1.0-hf5"
+            with self.assertRaises(ValueError):
+                label()
         for selection, version, extra in (
             ({"one"}, "0.4.2", {}), ({"other"}, "0.4.1", {}),
             ({"one"}, None, {"coreVersion": "0.1.0-hf5"}), ({"one"}, "0.4.1", {"python": "3.14"}),
         ):
             with self.subTest(version=version, extra=extra), self.assertRaises(ValueError):
-                release_compatibility(manifest, host | extra, selection, version)
+                release_compatibility(manifest, host | extra, selection, version, official)
 
     def test_onboarding_requires_an_exact_release_and_reserved_provenance(self):
         import json
