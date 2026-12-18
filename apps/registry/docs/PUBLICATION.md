@@ -37,9 +37,15 @@ explicit reviewed rotation rollout, never replacing `1.root.json`.
 Use Core's Python 3.14 environment with the `registry` extra. The plugin checkout
 must be clean and committed, with the approved official origin. Supply both
 explicit discovery roots: the monorepo and its nested computer-provider catalog.
-Each plugin ID in the compatibility JSON maps to exactly two arrays,
-`platforms` and `architectures`. The publisher supplies `python` and `coreVersion`
-and rejects overrides in this file. This profile covers installation only.
+Each plugin ID in the compatibility JSON requires `platforms` and `architectures`
+arrays. The publisher supplies `python` and `coreVersion` and rejects overrides.
+
+To approve an eligible provider for onboarding, select its ID with `--plugin`
+and add `"onboarding": "0.1.36"` alongside its arrays, using the exact reviewed
+final version. Omit this field for ordinary publication. The publisher records
+the manifest contract digest in the package’s reserved `SOURCE.json`. This
+choice changes the immutable package bytes and must precede first publication.
+Core retains control of eligibility, activation and permissions.
 
 ```sh
 CORE_PYTHON=/absolute/path/to/branespace/.venv/bin/python

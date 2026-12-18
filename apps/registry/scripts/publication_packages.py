@@ -100,6 +100,31 @@ def release_compatibility(manifest, host, selected, requires_hf5):
     return {"python": "3.14", "coreVersion": core_version, **host}
 
 
+def package_source(coordinate, manifest, contents, host):
+    """Consume only the operator's approval from the private compatibility copy."""
+    names = (*contents, *manifest.runtime_artifacts, *manifest.migrations)
+    if any(name.casefold() == "source.json" for name in names):
+        raise ValueError("SOURCE.json is reserved for publisher provenance.")
+    if "onboarding" not in host:
+        return encode(coordinate)
+
+    from branespace.app.services.onboarding import provider_catalog
+    from branespace.kernel.services.extensions.plugins import activation, manifest_loader
+
+    version = host.pop("onboarding")
+    if (
+        version != manifest.version
+        or not re.fullmatch(r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}", version)
+        or manifest.id not in provider_catalog.onboarding_provider_policy().by_plugin_id
+        or manifest.type != "provider"
+        or not manifest.runtime_artifacts
+        or not contents.keys() >= set(manifest.runtime_artifacts)
+        or manifest != manifest_loader.validate_plugin_manifest(json.loads(contents["plugin.json"]))
+    ):
+        raise ValueError("Expected an exact known onboarding provider release.")
+    return encode({**coordinate, "onboarding": activation.manifest_contract_digest(manifest)})
+
+
 def prepare(
     *,
     root: Path,
@@ -134,6 +159,11 @@ def prepare(
     ]
     if selected and {record.manifest.id for record in records} != selected:
         raise ValueError("A requested publication plugin was not discovered.")
+    for plugin_id, host in compatibility.items():
+        if not isinstance(host, dict):
+            raise ValueError("Expected a compatibility object for each plugin.")
+        if "onboarding" in host and plugin_id not in selected:
+            raise ValueError("Select each onboarding provider with --plugin.")
     license_text = git(root, "show", commit + ":LICENSE")
     releases, objects, targets = [], {}, {}
     for record in records:
@@ -143,10 +173,10 @@ def prepare(
         if "LICENSE" in contents and contents["LICENSE"] != license_text:
             contents["LICENSE.component"] = contents["LICENSE"]
         contents["LICENSE"] = license_text
-        contents["SOURCE.json"] = encode(
-            {"repository": REPOSITORY, "commit": commit, "subpath": subpath}
-        )
         manifest = json.loads(contents["plugin.json"])
+        coordinate = {"repository": REPOSITORY, "commit": commit, "subpath": subpath}
+        host = compatibility[manifest["id"]].copy()
+        contents["SOURCE.json"] = package_source(coordinate, record.manifest, contents, host)
         catalog = read_plugin_catalog_metadata(source / "plugin.json", manifest["id"])
         raw = package_bytes(contents)
         release = {
@@ -162,10 +192,10 @@ def prepare(
                 "sha256": digest(raw),
                 "sizeBytes": len(raw),
             },
-            "source": {"repository": REPOSITORY, "commit": commit, "subpath": subpath},
+            "source": coordinate,
             "license": "AGPL-3.0-only",
             "compatibility": release_compatibility(
-                manifest, compatibility[manifest["id"]], selected, requires_hf5
+                manifest, host, selected, requires_hf5
             ),
             "files": [
                 {"path": name, "sha256": digest(data), "sizeBytes": len(data)}

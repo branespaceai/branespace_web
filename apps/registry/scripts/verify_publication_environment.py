@@ -41,6 +41,37 @@ class PublicationEnvironmentTests(unittest.TestCase):
             with self.subTest(version=version, extra=extra), self.assertRaises(ValueError):
                 release_compatibility(manifest, host | extra, selection, version)
 
+    def test_onboarding_requires_an_exact_release_and_reserved_provenance(self):
+        import json
+        from dataclasses import replace
+        from pathlib import Path
+
+        import branespace
+        from branespace.kernel.services.extensions.plugins import activation, manifest_loader
+        from publication_packages import encode, package_source
+
+        catalog = Path(branespace.__file__).resolve().parents[1] / "tests/fixtures/plugin_catalog"
+        data = json.loads((catalog / "provider.ollama/plugin.json").read_bytes())
+        data["version"] = "1.2.3"
+        manifest = manifest_loader.validate_plugin_manifest(data)
+        files = dict.fromkeys(manifest.runtime_artifacts, b"")
+        files["plugin.json"] = encode(data)
+        source = {"subpath": "provider.ollama"}
+        self.assertEqual(package_source(source, manifest, files, {}), encode(source))
+        self.assertEqual(
+            package_source(source, manifest, files, {"onboarding": "1.2.3"}),
+            encode(source | {"onboarding": activation.manifest_contract_digest(manifest)}),
+        )
+        with self.assertRaises(ValueError):
+            package_source(source, manifest, files, {"onboarding": "1.2.2"})
+        for candidate, contents in (
+            (manifest, files | {"source.JSON": b""}),
+            (replace(manifest, runtime_artifacts=("Source.json",)), files),
+            (replace(manifest, migrations=("sOURce.json",)), files),
+        ):
+            with self.assertRaisesRegex(ValueError, "reserved"):
+                package_source(source, candidate, contents, {})
+
     def test_only_the_matching_registry_is_admitted(self):
         deployments = {
             "production": ("https://registry.branespace.ai", "ai.branespace.registry.official"),
