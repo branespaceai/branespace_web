@@ -104,18 +104,12 @@ function selectedDesktopOffers(map, installRelease, revisions) {
   return offers;
 }
 
-async function verifiedReadbacks(prepared, client, scopedOffers, selectedDesktop) {
-  const map = parseDownloadManifest(prepared.candidateText, 'production');
-  const digestRows = new Map();
+async function verifiedReadbacks(prepared, map, client, scopedOffers, selectedDesktop) {
+  const pointer = { sha256: prepared.candidateSha256, size: Buffer.byteLength(prepared.candidateText), path: '' };
+  const groups = [...Map.groupBy([pointer, ...map.values()], file => file.sha256)];
   const aptExpiries = [];
   const armManifests = new Map(), armOffers = new Map();
-  digestRows.set(prepared.candidateSha256, [{ size: Buffer.byteLength(prepared.candidateText), path: '' }]);
-  for (const item of map.values()) {
-    const entries = digestRows.get(item.sha256) ?? [];
-    entries.push(item);
-    digestRows.set(item.sha256, entries);
-  }
-  for (const [checksum, entries] of digestRows) {
+  async function verify([checksum, entries]) {
     const size = entries[0].size;
     const indexes = entries.filter(item => isUpdateIndexPath(item.path));
     const aptCatalogs = entries.map(item => aptCatalogScope(item.path)).filter(Boolean);
@@ -167,10 +161,15 @@ async function verifiedReadbacks(prepared, client, scopedOffers, selectedDesktop
       }
     } finally { response.Body?.destroy(); }
   }
+  await verify(groups[0]);
+  for (let i = 1; i < groups.length; i += 4) {
+    const results = await Promise.allSettled(groups.slice(i, i + 4).map(verify));
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
+  }
   for (const [path, compatibility] of armOffers) {
     requireFact(armManifests.get(path) === compatibility, 'held_windows_arm64_advisory_differs');
   }
-  return aptExpiries.length ? Math.min(...aptExpiries) : null;
+  return { aptValidUntil: aptExpiries.length ? Math.min(...aptExpiries) : null, verifiedObjects: groups.length };
 }
 
 /** The supplied client is used by loopback tests. The production CLI has no endpoint override. */
@@ -209,13 +208,13 @@ export async function storeQualifiedFiles(options, suppliedClient) {
     await writeNew(mapFile, prepared.candidateText);
     await storeProductionObject({ file: mapFile, sha256: selection.mapSha256, size: Buffer.byteLength(prepared.candidateText),
       receipt: join(receipts, 'download-map.jsonl') }, client);
-    const aptValidUntil = await verifiedReadbacks(prepared, client, scopedOffers, selectedDesktop);
+    const { aptValidUntil, verifiedObjects } = await verifiedReadbacks(prepared, map, client, scopedOffers, selectedDesktop);
     await writeNew(join(workspace, 'APPLICATION_DOWNLOADS.json'), prepared.candidateText);
     const result = { schemaVersion: selection.schemaVersion, bucket: PRODUCTION_BUCKET, selectionSha256: sha(raw),
       ...(selection.desktopRevisions ? { desktopRevisions: selection.desktopRevisions } : {}),
       installRelease: selection.installRelease, mapSha256: selection.mapSha256, baseSha256: selection.baseSha256,
       downloadMapBinding: 'sha256:' + selection.mapSha256, aptValidUntil,
-      verifiedPaths: map.size, verifiedObjects: new Set([selection.mapSha256, ...prepared.all.map(row => row.sha256)]).size, deployed: false };
+      verifiedPaths: map.size, verifiedObjects, deployed: false };
     await writeNew(join(workspace, 'result.json'), JSON.stringify(result) + '\n');
     return result;
   } catch {
