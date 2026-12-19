@@ -144,9 +144,12 @@ def restore(archive, directory, archive_digest, selection_digest, active_base):
         root = directory / ("repository-" + str(index))
         root.mkdir()
         roots.append(str(root))
+        windows = set(files) == {
+            "BranespaceInstaller.exe", "application.zip", "payload.cat", "payload.json",
+        }
         for relative, digest in files.items():
             require(
-                relative.startswith("production/") and digest in layout["sizes"],
+                (windows or relative.startswith("production/")) and digest in layout["sizes"],
                 "invalid native feed input",
             )
             dest = safe_path(root, relative)

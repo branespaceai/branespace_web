@@ -23,7 +23,7 @@ publish = load_tool("protected-native-store")
 
 
 class NativePublicationTests(unittest.TestCase):
-    def transport(self, root, extra=None, retained=False):
+    def transport(self, root, extra=None, retained=False, payload=()):
         data = b"public payload"
         checksum = hashlib.sha256(data).hexdigest()
         previous = [{"path": "/downloads/fixture", "sha256": checksum, "size": len(data)}] if retained else []
@@ -37,6 +37,9 @@ class NativePublicationTests(unittest.TestCase):
             "trees": [{"production/pkg.deb": checksum}],
             "sizes": {checksum: len(data)},
         }
+        if payload:
+            layout["trees"].append(dict.fromkeys(payload, checksum))
+            layout["sources"]["platforms"].append({"platform": "windows", "payload": {"tree": 1}})
         values = {
             "layout.json": json.dumps(layout).encode(),
             "base.json": base,
@@ -71,6 +74,22 @@ class NativePublicationTests(unittest.TestCase):
             installed = Path(item["public"]) / "production/pkg.deb"
             self.assertEqual(installed.read_bytes(), b"public payload")
             self.assertEqual(installed.stat().st_nlink, 1)
+
+    def test_only_complete_windows_payloads_allow_flat_paths(self):
+        names = ("BranespaceInstaller.exe", "application.zip", "payload.cat", "payload.json")
+        for files in (names, names[:-1], (*names, "production/other"), (*names, "extra")):
+            with self.subTest(files=files), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                pins = self.transport(root, payload=files)
+                output = root / "release"
+                if files != names:
+                    with self.assertRaisesRegex(ValueError, "invalid native feed input"):
+                        restore.restore(root / "input.tar", output, *pins)
+                    continue
+                restore.restore(root / "input.tar", output, *pins)
+                item = json.loads((output / "SOURCES.json").read_bytes())["platforms"][1]
+                for name in names:
+                    self.assertEqual((Path(item["payload"]) / name).read_bytes(), b"public payload")
 
     def test_retained_bytes_use_the_public_release_client_and_match_the_pin(self):
         with tempfile.TemporaryDirectory() as work, patch.object(restore.urllib.request, "build_opener") as client:
