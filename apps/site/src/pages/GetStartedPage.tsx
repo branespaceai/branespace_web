@@ -182,7 +182,7 @@ export function GetStartedPage() {
             <Show when={offer()?.windowsSetup} keyed>{setup =>
               <div class="bs-start-download">
                 <a class="button button-primary" href={setup} download="BranespaceSetup.exe"><Icon name="download" />Download for Windows</a>
-                <p>For Intel and AMD PCs. Close the Branespace desktop window if it’s open, then double-click <strong>BranespaceSetup.exe</strong> and approve the Windows prompt.</p>
+                <p>Requires Windows 11 23H2 or later (build 22631 or newer) on an Intel or AMD PC. Close Branespace, then double-click <strong>BranespaceSetup.exe</strong> and approve the Windows prompt.</p>
               </div>
             }</Show>
             <Show when={offer()?.chocolatey === 'available'}>
