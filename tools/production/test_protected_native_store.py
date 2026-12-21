@@ -143,44 +143,45 @@ class NativePublicationTests(unittest.TestCase):
                     io.BytesIO(b"wrong"), root / "payload", "0" * 64, 5
                 )
 
-    def test_read_check_keeps_the_token_out_of_the_child_and_removes_the_profile(self):
-        token = "local-test-value"
-        profiles = []
+    def test_publisher_requires_dedicated_r2_keys_before_network_access(self):
+        for identifier, secret in (("", ""), ("1" * 32, "2" * 63), ("1" * 32 + "\n", "2" * 64)):
+            with (
+                patch.dict(os.environ, NATIVE_R2_ACCESS_KEY_ID=identifier,
+                           NATIVE_R2_SECRET_ACCESS_KEY=secret, CLOUDFLARE_API_TOKEN="unrelated"),
+                patch.object(publish.subprocess, "run") as child,
+            ):
+                with self.assertRaisesRegex(ValueError, "R2 credentials"):
+                    publish.issue(Path("."), "3" * 64, "check")
+                child.assert_not_called()
 
+    def test_read_exposes_only_the_private_profile_and_always_removes_it(self):
         def verify(command, *, check):
             self.assertTrue(check)
-            self.assertNotIn("CLOUDFLARE_API_TOKEN", os.environ)
+            self.assertEqual(command[-1], "3" * 64)
+            self.assertFalse(credentials.keys() & os.environ.keys())
             profile = Path(command[-2])
-            profiles.append(profile)
             self.assertEqual(profile.stat().st_mode & 0o777, 0o600)
-            self.assertNotIn(token, profile.read_text())
-            self.assertIn(
-                hashlib.sha256(token.encode()).hexdigest(), profile.read_text()
-            )
+            self.assertEqual(profile.read_text(), "[branespace-releases-production]\n"
+                             f"aws_access_key_id={'1' * 32}\naws_secret_access_key={'2' * 64}\n")
+            if fail:
+                raise OSError("read failed")
 
-        with (
-            tempfile.TemporaryDirectory() as work,
-            patch.dict(os.environ, CLOUDFLARE_API_TOKEN=token, RUNNER_TEMP=work),
-            patch.object(publish, "token_id", return_value="1" * 32),
-            patch.object(publish, "check_rest") as rest_check,
-            patch.object(publish.subprocess, "run", side_effect=verify),
-        ):
-            publish.issue(Path(work) / "native", "2" * 64, "check")
-            rest_check.assert_called_once_with(token, "2" * 64)
-            self.assertEqual(len(profiles), 1)
-            self.assertFalse(profiles[0].exists())
-
-    def test_rest_read_requires_the_pinned_object_bytes(self):
-        blob = b"active test map"
-        with patch.object(publish.urllib.request, "build_opener") as client:
-            client.return_value.open.return_value = io.BytesIO(blob)
-            publish.check_rest("unit-test", hashlib.sha256(blob).hexdigest())
-            request = client.return_value.open.call_args.args[0]
-            self.assertTrue(request.full_url.startswith("https://api.cloudflare.com/client/v4/accounts/"))
-            self.assertNotIn("unit-test", request.full_url)
-            client.return_value.open.return_value = io.BytesIO(b"wrong map")
-            with self.assertRaisesRegex(ValueError, "did not match"):
-                publish.check_rest("unit-test", hashlib.sha256(blob).hexdigest())
+        credentials = dict(NATIVE_R2_ACCESS_KEY_ID="1" * 32,
+                           NATIVE_R2_SECRET_ACCESS_KEY="2" * 64, CLOUDFLARE_API_TOKEN="unrelated")
+        for fail in (False, True):
+            with (
+                self.subTest(fail=fail), tempfile.TemporaryDirectory() as work,
+                patch.dict(os.environ, credentials, RUNNER_TEMP=work),
+                patch.object(publish.subprocess, "run", side_effect=verify) as child,
+            ):
+                root = Path(work) / "native"
+                if fail:
+                    with self.assertRaisesRegex(OSError, "read failed"):
+                        publish.issue(root, "3" * 64, "check")
+                else:
+                    publish.issue(root, "3" * 64, "check")
+                child.assert_called_once()
+                self.assertEqual(list(Path(work).iterdir()), [])
 
     def test_release_permission_is_bound_to_the_predecessor_and_archive(self):
         approved = dict(

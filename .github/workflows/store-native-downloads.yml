@@ -43,7 +43,8 @@ jobs:
           npm ci --no-audit --no-fund --ignore-scripts
       - name: Verify the active R2 map and run the selected operation
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          NATIVE_R2_ACCESS_KEY_ID: ${{ secrets.NATIVE_R2_ACCESS_KEY_ID }}
+          NATIVE_R2_SECRET_ACCESS_KEY: ${{ secrets.NATIVE_R2_SECRET_ACCESS_KEY }}
         run: python3 -I -B tools/production/protected-native-store.py
       - name: Retain the original object receipts
         if: always() && inputs.operation == 'store'

@@ -108,7 +108,9 @@ The map's own receipt is named `download-map.jsonl`. Preserve the original attem
 
 ### Use the protected GitHub publisher
 
-The **Store qualified native downloads** workflow can use the existing Cloudflare production token when it has R2 object access. Run **check** on the exact Web main revision to verify the current download map. The credential stays on the GitHub runner.
+Give **Store qualified native downloads** a dedicated [R2 access key](https://developers.cloudflare.com/r2/api/tokens/) with object read access to `branespace-app-releases-staging` and object read/write access to `branespace-app-releases`. Store the key ID and secret separately in the GitHub production environment as `NATIVE_R2_ACCESS_KEY_ID` and `NATIVE_R2_SECRET_ACCESS_KEY`. Keep the Worker deployment token separate.
+
+Run **check** on the exact Web main revision to verify the active production map over S3. Staging reads and production writes are verified during **store**.
 
 For **store**, stage the reviewed input archive in the private application staging bucket under its SHA-256. Set the production environment variable `APPROVED_NATIVE_STORE` to the independently verified archive SHA-256 and length (`archive`, `bytes`), predecessor map (`base`), candidate map (`map`), selection SHA-256 (`selection`) and route count (`paths`). The job compares the predecessor with the active Site selection, reproduces the preview, and runs the same native publisher described above. Download its receipts and clear the approval variable after checking them. An interrupted write uses the original object receipts for reconciliation.
 

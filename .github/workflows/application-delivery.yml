@@ -40,4 +40,6 @@ jobs:
       - name: Exercise upload, publication and download failures without remote services
         # Inert bytes, loopback S3 and disposable local R2 only. No signing,
         # deployment credentials, remote upload or release qualification.
-        run: npm run test:delivery --workspace @branespace/site
+        run: |
+          python3 -IB tools/production/test_protected_native_store.py
+          npm run test:delivery --workspace @branespace/site
