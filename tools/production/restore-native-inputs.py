@@ -1,12 +1,12 @@
 """Materialize only the digest-pinned native publisher inputs in a fresh directory."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
-import shutil
 import tarfile
 import urllib.parse
 import urllib.request
@@ -40,11 +40,13 @@ class SameOrigin(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, message, headers, url)
 
 
+def check_object(digest, size):
+    require(DIGEST.fullmatch(digest) and type(size) is int and 0 < size <= MAX_OBJECT,
+            "invalid object identity")
+
+
 def verified_copy(stream, target, expected, size):
-    require(
-        DIGEST.fullmatch(expected) and type(size) is int and 0 < size <= MAX_OBJECT,
-        "invalid object identity",
-    )
+    check_object(expected, size)
     digest = hashlib.sha256()
     remaining = size
     with target.open("xb") as dest:
@@ -70,6 +72,53 @@ def safe_path(root, relative):
         "invalid repository path",
     )
     return root.joinpath(*p.parts)
+
+
+def output_paths(directory, layout):
+    roots = [directory / f"repository-{i}" for i in range(len(layout["trees"]))]
+    targets, copies = {}, []
+
+    def paths(value):
+        if isinstance(value, list):
+            return [paths(item) for item in value]
+        if isinstance(value, dict):
+            if set(value) == {"blob"}:
+                digest = value["blob"]
+                require(digest in layout["sizes"], "missing input")
+                return str(targets.setdefault(digest, directory / "objects" / digest))
+            if set(value) == {"tree"}:
+                i = value["tree"]
+                require(type(i) is int and 0 <= i < len(roots), "missing repository")
+                return str(roots[i])
+            return {k: paths(v) for k, v in value.items()}
+        require(not isinstance(value, str) or not value.startswith("/"), "unexpected absolute path")
+        return value
+
+    # Keep explicit blobs in objects/. Write a tree-only digest straight to its first use.
+    sources = paths(layout["sources"])
+    for root, files in zip(roots, layout["trees"], strict=True):
+        root.mkdir()
+        windows = set(files) == {
+            "BranespaceInstaller.exe", "application.zip", "payload.cat", "payload.json",
+        }
+        for relative, digest in files.items():
+            require((windows or relative.startswith("production/")) and digest in layout["sizes"],
+                    "invalid native feed input")
+            dest = safe_path(root, relative)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if digest in targets:
+                copies.append((digest, dest))
+            else:
+                targets[digest] = dest
+    return sources, targets, copies
+
+
+def fetch(item):
+    path, target, digest, size = item
+    origin = urllib.request.build_opener(SameOrigin())
+    origin.addheaders = [("User-Agent", "Branespace release verification"), ("Accept-Encoding", "identity")]
+    with origin.open(ROOT + path, timeout=120) as stream:
+        verified_copy(stream, target, digest, size)
 
 
 def restore(archive, directory, archive_digest, selection_digest, active_base):
@@ -112,16 +161,11 @@ def restore(archive, directory, archive_digest, selection_digest, active_base):
             "invalid transport layout",
         )
         prior = {row["sha256"]: row for row in json.loads(base.read_bytes())["files"]}
-        origin = urllib.request.build_opener(SameOrigin())
-        origin.addheaders = [("User-Agent", "Branespace release verification"), ("Accept-Encoding", "identity")]
+        sources, targets, copies = output_paths(directory, layout)
+        retained = []
         for digest, size in layout["sizes"].items():
-            require(
-                DIGEST.fullmatch(digest)
-                and type(size) is int
-                and 0 < size <= MAX_OBJECT,
-                "invalid member digest or size",
-            )
-            target = objects / digest
+            check_object(digest, size)
+            target = targets.get(digest, objects / digest)
             entry = members.pop(digest, None)
             if entry is not None:
                 require(entry.size == size, "member length differs")
@@ -130,53 +174,21 @@ def restore(archive, directory, archive_digest, selection_digest, active_base):
             else:
                 row = prior[digest]
                 urlpath = row["path"]
-                require(
-                    row["size"] == size
-                    and urlpath.startswith("/downloads/")
-                    and urllib.parse.urlsplit(urlpath).path == urlpath,
-                    "unrecognized retained download",
-                )
-                with origin.open(ROOT + urlpath, timeout=120) as stream:
-                    verified_copy(stream, target, digest, size)
+                require(row["size"] == size and urlpath.startswith("/downloads/")
+                        and urllib.parse.urlsplit(urlpath).path == urlpath, "unrecognized retained download")
+                retained.append((urlpath, target, digest, size))
         require(not members, "unused release transport member")
-    roots = []
-    for index, files in enumerate(layout["trees"]):
-        root = directory / ("repository-" + str(index))
-        root.mkdir()
-        roots.append(str(root))
-        windows = set(files) == {
-            "BranespaceInstaller.exe", "application.zip", "payload.cat", "payload.json",
-        }
-        for relative, digest in files.items():
-            require(
-                (windows or relative.startswith("production/")) and digest in layout["sizes"],
-                "invalid native feed input",
-            )
-            dest = safe_path(root, relative)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(objects / digest, dest)
-
-    def paths(value):
-        if isinstance(value, list):
-            return [paths(item) for item in value]
-        if isinstance(value, dict):
-            if set(value) == {"blob"}:
-                require(value["blob"] in layout["sizes"], "missing input")
-                return str(objects / value["blob"])
-            if set(value) == {"tree"}:
-                i = value["tree"]
-                require(type(i) is int and 0 <= i < len(roots), "missing repository")
-                return roots[i]
-            return {k: paths(v) for k, v in value.items()}
-        require(
-            not isinstance(value, str) or not value.startswith("/"),
-            "unexpected absolute path",
-        )
-        return value
-
-    private_write(
-        directory / "SOURCES.json", json.dumps(paths(layout["sources"])).encode()
-    )
+    retained.sort(key=lambda item: item[3], reverse=True)
+    with ThreadPoolExecutor(4) as pool:
+        for i in range(0, len(retained), 4):
+            list(pool.map(fetch, retained[i:i+4]))
+    for digest, dest in copies:
+        with targets[digest].open("rb") as stream:
+            verified_copy(stream, dest, digest, layout["sizes"][digest])
+    pending = directory / "SOURCES.part"
+    private_write(pending, json.dumps(sources).encode())
+    require(not os.path.lexists(directory / "SOURCES.json"), "unexpected source manifest")
+    pending.rename(directory / "SOURCES.json")
 
 
 if __name__ == "__main__":
