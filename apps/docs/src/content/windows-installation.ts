@@ -2,9 +2,9 @@ import { INSTALLATION } from '@branespace/brand';
 import type { DocPage } from './types';
 import { windowsSwitchToChocolatey } from '../lib/windowsSwitchToChocolatey';
 
-const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.5/';
+const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.6/';
 const coreHotfixWheel = coreHotfixRoot + 'branespace-0.1.0-py3-none-any.whl';
-const verifiedHotfixWheel = coreHotfixWheel + '#sha256=3123b367e414f36514fc0c4b7cd252af847ecf577e519ba79cf5e245a0a65ddf';
+const verifiedHotfixWheel = coreHotfixWheel + '#sha256=2f9fef7ca34cb2499b04784db4839188d3d538ad728c4d81e54bac5198da72b6';
 
 export const windowsInstallation: DocPage = {
   slug: 'windows-installation',
@@ -57,10 +57,10 @@ export const windowsInstallation: DocPage = {
     { type: 'paragraph', text: 'After upgrading an x64 workspace to Windows desktop package revision 3, open System → Settings → Plugins Manager and look under Release changes. Choose Update all to review the available releases, then confirm if you want all the listed changes. This update includes Core Agentic Engine 0.3.48 and Local Windows Computer Provider 0.1.3. The review shows which plugins will be active or enabled afterward. If the Windows provider was only enabled before and you want to use it, open its details, choose Activate, then Confirm activation.' },
     { type: 'paragraph', text: 'If your existing conversation asks for permission after the Engine update, open System → Settings → Onboarding Wizard and choose Review setup permissions. Open Chat with your provider, then View exact permissions to inspect Conversation context. Choose Allow conversation profile if you agree. You can continue in the same conversation. If the composer offers Review Windows PowerShell, use it to inspect and save the computer choice for that Agent.' },
     { type: 'heading', level: 2, text: 'Windows Core CLI', id: 'windows-core-cli' },
-    { type: 'paragraph', text: 'For a new command-line workspace, install 64-bit CPython 3.14 and download the Core 0.1.0 hotfix 5 wheel into an empty folder. Open PowerShell there as your normal user. These commands create an isolated Python environment and a local SQLite workspace, then check its health.' },
+    { type: 'paragraph', text: 'For a new command-line workspace, install 64-bit CPython 3.14 and download the Core 0.1.0 hotfix 6 wheel into an empty folder. Open PowerShell there as your normal user. These commands create an isolated Python environment and a local SQLite workspace, then check its health.' },
     { type: 'links', items: [
-      { label: 'Download the Core 0.1.0 hotfix 5 wheel', href: coreHotfixWheel, description: 'Python package for the CLI.', external: true },
-      { label: 'Download the hotfix 5 source archive', href: coreHotfixRoot + 'branespace-0.1.0.tar.gz', description: 'Source distribution for the same build.', external: true },
+      { label: 'Download the Core 0.1.0 hotfix 6 wheel', href: coreHotfixWheel, description: 'Python package for the CLI.', external: true },
+      { label: 'Download the hotfix 6 source archive', href: coreHotfixRoot + 'branespace-0.1.0.tar.gz', description: 'Source distribution for the same build.', external: true },
     ] },
     { type: 'code', language: 'powershell', code: 'python -m venv .venv\n.\\.venv\\Scripts\\python.exe -m pip install --no-compile ".\\branespace-0.1.0-py3-none-any.whl[server]"\n.\\.venv\\Scripts\\python.exe -m branespace init --home .\\branespace-data\n.\\.venv\\Scripts\\python.exe -m branespace doctor --home .\\branespace-data' },
     { type: 'paragraph', text: 'To use the local Core API, start the server in the same PowerShell window. Leave it running and open http://127.0.0.1:8765/api/v1/status in your browser to see the workspace health checks.' },

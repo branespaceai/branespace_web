@@ -854,38 +854,25 @@ test('a presentation fallback, network failure or invalid release metadata never
   }
 });
 
-test('Core developer downloads preserve earlier builds and offer the verified hotfix 5', async () => {
+test('Core developer downloads preserve earlier builds and offer the verified hotfix 6', async () => {
   const { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } = load('src/lib/coreRelease.ts', { AbortSignal });
-  const firstPath = '/releases/core/0.1.0/';
-  const firstFiles = [
-    { name: 'branespace-0.1.0-py3-none-any.whl', size: 10507808, type: 'application/octet-stream',
-      sha256: '26ebd6c50d338d98faf07c2a30a76af95d15a0a17354de53c43e604573b57196' },
-    { name: 'branespace-0.1.0.tar.gz', size: 7803266, type: 'application/gzip',
-      sha256: 'a446342158f4325ed675da501537af3a873e86672999477e62a1bdc0c25677a8' },
+  const builds = [
+    ['0.1.0', [10507808, '26ebd6c50d338d98faf07c2a30a76af95d15a0a17354de53c43e604573b57196'],
+              [7803266, 'a446342158f4325ed675da501537af3a873e86672999477e62a1bdc0c25677a8']],
+    ['0.1.0-hotfix.1', [10507786, 'bcd4d375a2eb971743487607b37b2ba9bce1947e8ec3eaf8781ad182f44d7f0f'],
+                       [7803133, '668ffa15dfbba8f89a64a93c2f94035e5ac4cdb6820a2972c960897171b686b5']],
+    ['0.1.0-hotfix.2', [10514174, '5ec011cb2162dfc05d478edbf6b4158d6174290091ce2b411ef397708b397dcc'],
+                       [7808745, '135f68b56b24f6984426e9682d0ee0c52f8ef33eb0d9217a0025120771866916']],
+    ['0.1.0-hotfix.3', [10537064, 'f7478b91f04c6d639df0bc44f11e47672c35e8e2e66e32ddd9162c5f9c63714d'],
+                       [7826107, 'eaba34d38e85ded021f79972385ea65f123beeedb2258f7927753a2b398c1ff4']],
+    ['0.1.0-hotfix.4', [10537215, 'cd75b0688d50ad03e11d6b12a530b847d3540567cbcb5b6223b1189b04ee9532'],
+                       [7826205, '9d5eb04c559dc5d3ffdfaece5d1b25fbca2bb3e2e0e66cde980c30a7b1dc2921']],
+    ['0.1.0-hotfix.5', [10471775, '3123b367e414f36514fc0c4b7cd252af847ecf577e519ba79cf5e245a0a65ddf'],
+                       [7765300, '4941b99831b8b968db4ce59d917045e310cb0a59e592f1177a4a4e8ca17d49de']],
+    ['0.1.0-hotfix.6', [10474689, '2f9fef7ca34cb2499b04784db4839188d3d538ad728c4d81e54bac5198da72b6'],
+                       [7767564, 'b49d2c88257fd1b6e626b57dd0979d92b1aeb3758cfe2c8b24bc845aeec7f30e']],
   ];
-  const hotfix1Path = '/releases/core/0.1.0-hotfix.1/';
-  const hotfix1Files = [
-    { ...firstFiles[0], size: 10507786, sha256: 'bcd4d375a2eb971743487607b37b2ba9bce1947e8ec3eaf8781ad182f44d7f0f' },
-    { ...firstFiles[1], size: 7803133, sha256: '668ffa15dfbba8f89a64a93c2f94035e5ac4cdb6820a2972c960897171b686b5' },
-  ];
-  const hotfix2Path = '/releases/core/0.1.0-hotfix.2/';
-  const hotfix2Files = [
-    { ...firstFiles[0], size: 10514174, sha256: '5ec011cb2162dfc05d478edbf6b4158d6174290091ce2b411ef397708b397dcc' },
-    { ...firstFiles[1], size: 7808745, sha256: '135f68b56b24f6984426e9682d0ee0c52f8ef33eb0d9217a0025120771866916' },
-  ];
-  const hotfix3Path = '/releases/core/0.1.0-hotfix.3/';
-  const hotfix3Files = [
-    { ...firstFiles[0], size: 10537064, sha256: 'f7478b91f04c6d639df0bc44f11e47672c35e8e2e66e32ddd9162c5f9c63714d' },
-    { ...firstFiles[1], size: 7826107, sha256: 'eaba34d38e85ded021f79972385ea65f123beeedb2258f7927753a2b398c1ff4' },
-  ];
-  const hotfix4Path = '/releases/core/0.1.0-hotfix.4/';
-  const hotfix4Files = [
-    { ...firstFiles[0], size: 10537215, sha256: 'cd75b0688d50ad03e11d6b12a530b847d3540567cbcb5b6223b1189b04ee9532' },
-    { ...firstFiles[1], size: 7826205, sha256: '9d5eb04c559dc5d3ffdfaece5d1b25fbca2bb3e2e0e66cde980c30a7b1dc2921' },
-  ];
-  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.5/');
-  assert.equal(CORE_FILES.wheel.sha256, '3123b367e414f36514fc0c4b7cd252af847ecf577e519ba79cf5e245a0a65ddf');
-  assert.equal(CORE_FILES.source.sha256, '4941b99831b8b968db4ce59d917045e310cb0a59e592f1177a4a4e8ca17d49de');
+  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.6/');
   const env = {
     SITE_MODE: 'live',
     ASSETS: { async fetch(request) {
@@ -898,7 +885,20 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
   };
   const fetcher = (route, options) => worker.fetch(new Request('https://branespace.ai' + route, options), env);
   assert.equal(await publishedCoreRelease(fetcher), true);
-  for (const [prefix, files] of [[firstPath, firstFiles], [hotfix1Path, hotfix1Files], [hotfix2Path, hotfix2Files], [hotfix3Path, hotfix3Files], [hotfix4Path, hotfix4Files], [CORE_RELEASE_PATH, Object.values(CORE_FILES)]]) {
+  assert.deepEqual(fs.readdirSync(path.join(root, 'public/releases/core')).sort(), builds.map(([build]) => build).sort());
+  for (const [build, [wheelSize, wheelHash], [sourceSize, sourceHash]] of builds) {
+    const prefix = `/releases/core/${build}/`;
+    const files = [
+      { name: 'branespace-0.1.0-py3-none-any.whl', size: wheelSize, sha256: wheelHash, type: 'application/octet-stream' },
+      { name: 'branespace-0.1.0.tar.gz', size: sourceSize, sha256: sourceHash, type: 'application/gzip' },
+    ];
+    if (prefix === CORE_RELEASE_PATH) {
+      assert.equal(CORE_FILES.wheel.sha256, wheelHash);
+      assert.equal(CORE_FILES.source.sha256, sourceHash);
+    } else {
+      const oldMetadata = (route, options) => fetcher(route.replace(CORE_RELEASE_PATH, prefix), options);
+      assert.equal(await publishedCoreRelease(oldMetadata), false);
+    }
     const dir = path.join(root, 'public', prefix);
     assert.deepEqual(fs.readdirSync(dir).sort(), files.map(file => file.name).sort());
     for (const file of files) {
@@ -932,11 +932,7 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
       assert.equal((await worker.fetch(page(prefix + name), env)).status, 404);
     }
   }
-  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.6/' + CORE_FILES.wheel.name)).status, 404);
-  for (const previous of [firstPath, hotfix1Path, hotfix2Path, hotfix3Path, hotfix4Path]) {
-    const oldMetadata = (route, options) => fetcher(route.replace(CORE_RELEASE_PATH, previous), options);
-    assert.equal(await publishedCoreRelease(oldMetadata), false);
-  }
+  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.7/' + CORE_FILES.wheel.name)).status, 404);
   for (const unavailable of [404, 503]) {
     const missing = (route, options) => route.endsWith('.tar.gz') ? Promise.resolve(new Response(null, {status: unavailable})) : fetcher(route, options);
     assert.equal(await publishedCoreRelease(missing), false);

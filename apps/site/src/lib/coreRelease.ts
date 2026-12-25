@@ -12,48 +12,46 @@ const originalFiles = {
   },
 } as const;
 
-const hotfix1Files = {
-  wheel: { ...originalFiles.wheel, size: 10507786,
-    sha256: 'bcd4d375a2eb971743487607b37b2ba9bce1947e8ec3eaf8781ad182f44d7f0f' },
-  source: { ...originalFiles.source, size: 7803133,
-    sha256: '668ffa15dfbba8f89a64a93c2f94035e5ac4cdb6820a2972c960897171b686b5' },
-} as const;
-
-const hotfix2Files = {
-  wheel: { ...originalFiles.wheel, size: 10514174,
-    sha256: '5ec011cb2162dfc05d478edbf6b4158d6174290091ce2b411ef397708b397dcc' },
-  source: { ...originalFiles.source, size: 7808745,
-    sha256: '135f68b56b24f6984426e9682d0ee0c52f8ef33eb0d9217a0025120771866916' },
-} as const;
-
-const hotfix3Files = {
-  wheel: { ...originalFiles.wheel, size: 10537064,
-    sha256: 'f7478b91f04c6d639df0bc44f11e47672c35e8e2e66e32ddd9162c5f9c63714d' },
-  source: { ...originalFiles.source, size: 7826107,
-    sha256: 'eaba34d38e85ded021f79972385ea65f123beeedb2258f7927753a2b398c1ff4' },
-} as const;
-
-const hotfix4Files = {
-  wheel: { ...originalFiles.wheel, size: 10537215,
-    sha256: 'cd75b0688d50ad03e11d6b12a530b847d3540567cbcb5b6223b1189b04ee9532' },
-  source: { ...originalFiles.source, size: 7826205,
-    sha256: '9d5eb04c559dc5d3ffdfaece5d1b25fbca2bb3e2e0e66cde980c30a7b1dc2921' },
-} as const;
-
-export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.5/';
+export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.6/';
 export const CORE_FILES = {
-  wheel: { ...originalFiles.wheel, size: 10471775,
-    sha256: '3123b367e414f36514fc0c4b7cd252af847ecf577e519ba79cf5e245a0a65ddf' },
-  source: { ...originalFiles.source, size: 7765300,
-    sha256: '4941b99831b8b968db4ce59d917045e310cb0a59e592f1177a4a4e8ca17d49de' },
+  wheel: { ...originalFiles.wheel, size: 10474689,
+    sha256: '2f9fef7ca34cb2499b04784db4839188d3d538ad728c4d81e54bac5198da72b6' },
+  source: { ...originalFiles.source, size: 7767564,
+    sha256: 'b49d2c88257fd1b6e626b57dd0979d92b1aeb3758cfe2c8b24bc845aeec7f30e' },
 } as const;
 
 const releases = [
   { path: '/releases/core/0.1.0/', files: originalFiles },
-  { path: '/releases/core/0.1.0-hotfix.1/', files: hotfix1Files },
-  { path: '/releases/core/0.1.0-hotfix.2/', files: hotfix2Files },
-  { path: '/releases/core/0.1.0-hotfix.3/', files: hotfix3Files },
-  { path: '/releases/core/0.1.0-hotfix.4/', files: hotfix4Files },
+  { path: '/releases/core/0.1.0-hotfix.1/', files: {
+    wheel: { ...originalFiles.wheel, size: 10507786,
+      sha256: 'bcd4d375a2eb971743487607b37b2ba9bce1947e8ec3eaf8781ad182f44d7f0f' },
+    source: { ...originalFiles.source, size: 7803133,
+      sha256: '668ffa15dfbba8f89a64a93c2f94035e5ac4cdb6820a2972c960897171b686b5' },
+  } },
+  { path: '/releases/core/0.1.0-hotfix.2/', files: {
+    wheel: { ...originalFiles.wheel, size: 10514174,
+      sha256: '5ec011cb2162dfc05d478edbf6b4158d6174290091ce2b411ef397708b397dcc' },
+    source: { ...originalFiles.source, size: 7808745,
+      sha256: '135f68b56b24f6984426e9682d0ee0c52f8ef33eb0d9217a0025120771866916' },
+  } },
+  { path: '/releases/core/0.1.0-hotfix.3/', files: {
+    wheel: { ...originalFiles.wheel, size: 10537064,
+      sha256: 'f7478b91f04c6d639df0bc44f11e47672c35e8e2e66e32ddd9162c5f9c63714d' },
+    source: { ...originalFiles.source, size: 7826107,
+      sha256: 'eaba34d38e85ded021f79972385ea65f123beeedb2258f7927753a2b398c1ff4' },
+  } },
+  { path: '/releases/core/0.1.0-hotfix.4/', files: {
+    wheel: { ...originalFiles.wheel, size: 10537215,
+      sha256: 'cd75b0688d50ad03e11d6b12a530b847d3540567cbcb5b6223b1189b04ee9532' },
+    source: { ...originalFiles.source, size: 7826205,
+      sha256: '9d5eb04c559dc5d3ffdfaece5d1b25fbca2bb3e2e0e66cde980c30a7b1dc2921' },
+  } },
+  { path: '/releases/core/0.1.0-hotfix.5/', files: {
+    wheel: { ...originalFiles.wheel, size: 10471775,
+      sha256: '3123b367e414f36514fc0c4b7cd252af847ecf577e519ba79cf5e245a0a65ddf' },
+    source: { ...originalFiles.source, size: 7765300,
+      sha256: '4941b99831b8b968db4ce59d917045e310cb0a59e592f1177a4a4e8ca17d49de' },
+  } },
   { path: CORE_RELEASE_PATH, files: CORE_FILES },
 ] as const;
 
