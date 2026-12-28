@@ -12,12 +12,12 @@ const originalFiles = {
   },
 } as const;
 
-export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.6/';
+export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.7/';
 export const CORE_FILES = {
-  wheel: { ...originalFiles.wheel, size: 10474689,
-    sha256: '2f9fef7ca34cb2499b04784db4839188d3d538ad728c4d81e54bac5198da72b6' },
-  source: { ...originalFiles.source, size: 7767564,
-    sha256: 'b49d2c88257fd1b6e626b57dd0979d92b1aeb3758cfe2c8b24bc845aeec7f30e' },
+  wheel: { ...originalFiles.wheel, size: 10266811,
+    sha256: '368c93f75d7b933a636462a58e1f3f8b37ec201cef40927ca4fb08461abb890b' },
+  source: { ...originalFiles.source, size: 7540511,
+    sha256: '738acdbbc432f67699ca44adafe7107176767de385ef808c65e187981a55ca26' },
 } as const;
 
 const releases = [
@@ -51,6 +51,12 @@ const releases = [
       sha256: '3123b367e414f36514fc0c4b7cd252af847ecf577e519ba79cf5e245a0a65ddf' },
     source: { ...originalFiles.source, size: 7765300,
       sha256: '4941b99831b8b968db4ce59d917045e310cb0a59e592f1177a4a4e8ca17d49de' },
+  } },
+  { path: '/releases/core/0.1.0-hotfix.6/', files: {
+    wheel: { ...originalFiles.wheel, size: 10474689,
+      sha256: '2f9fef7ca34cb2499b04784db4839188d3d538ad728c4d81e54bac5198da72b6' },
+    source: { ...originalFiles.source, size: 7767564,
+      sha256: 'b49d2c88257fd1b6e626b57dd0979d92b1aeb3758cfe2c8b24bc845aeec7f30e' },
   } },
   { path: CORE_RELEASE_PATH, files: CORE_FILES },
 ] as const;

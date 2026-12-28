@@ -854,7 +854,7 @@ test('a presentation fallback, network failure or invalid release metadata never
   }
 });
 
-test('Core developer downloads preserve earlier builds and offer the verified hotfix 6', async () => {
+test('Core developer downloads preserve earlier builds and offer the verified hotfix 7', async () => {
   const { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } = load('src/lib/coreRelease.ts', { AbortSignal });
   const builds = [
     ['0.1.0', [10507808, '26ebd6c50d338d98faf07c2a30a76af95d15a0a17354de53c43e604573b57196'],
@@ -871,8 +871,10 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
                        [7765300, '4941b99831b8b968db4ce59d917045e310cb0a59e592f1177a4a4e8ca17d49de']],
     ['0.1.0-hotfix.6', [10474689, '2f9fef7ca34cb2499b04784db4839188d3d538ad728c4d81e54bac5198da72b6'],
                        [7767564, 'b49d2c88257fd1b6e626b57dd0979d92b1aeb3758cfe2c8b24bc845aeec7f30e']],
+    ['0.1.0-hotfix.7', [10266811, '368c93f75d7b933a636462a58e1f3f8b37ec201cef40927ca4fb08461abb890b'],
+                       [7540511, '738acdbbc432f67699ca44adafe7107176767de385ef808c65e187981a55ca26']],
   ];
-  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.6/');
+  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.7/');
   const env = {
     SITE_MODE: 'live',
     ASSETS: { async fetch(request) {
@@ -932,7 +934,7 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
       assert.equal((await worker.fetch(page(prefix + name), env)).status, 404);
     }
   }
-  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.7/' + CORE_FILES.wheel.name)).status, 404);
+  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.8/' + CORE_FILES.wheel.name)).status, 404);
   for (const unavailable of [404, 503]) {
     const missing = (route, options) => route.endsWith('.tar.gz') ? Promise.resolve(new Response(null, {status: unavailable})) : fetcher(route, options);
     assert.equal(await publishedCoreRelease(missing), false);
