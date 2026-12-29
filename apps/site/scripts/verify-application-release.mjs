@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { S3Client } from '@aws-sdk/client-s3';
-import { applicationDownload } from '../src/worker/downloads.ts';
+import { applicationDownload, MAX_DOWNLOAD_MANIFEST_BYTES, MAX_DOWNLOAD_PATHS } from '../src/worker/downloads.ts';
 import { inspectReceipt, STAGING_BUCKET } from './stage-application-object.mjs';
-import { publicationPlan, stageRelease, verifyStoredDownloads } from './stage-application-release.mjs';
+import { productionPublicationPlan, publicationPlan, stageRelease, verifyStoredDownloads } from './stage-application-release.mjs';
 import { prepareIndex } from './prepare-update-index.mjs';
 import { prepareWindowsPlan } from './prepare-windows-release.mjs';
 
@@ -202,6 +202,42 @@ test('production, arbitrary keys, duplicate paths and digest mismatch cannot for
     { ...valid, files: [...valid.files, ...valid.files] },
     { ...valid, files: [{ ...source, file: '../relative', path }] },
   ]) assert.throws(() => publicationPlan(JSON.stringify(plan), JSON.stringify(empty())), { code: 'invalid_staging_plan' });
+});
+
+test('production batches use the Worker path limit while staging stays at 256', () => {
+  const files = Array.from({ length: MAX_DOWNLOAD_PATHS + 1 }, (_, i) => ({
+    path: `/downloads/0.1.0/macos-27.0/arm64/${i + 1}/Branespace.dmg`,
+    file: `/private/tmp/inert-${i}`, sha256: sha(String(i)), size: String(i).length,
+  }));
+  const plan = (channel, count) => JSON.stringify({ schemaVersion: 1, channel, files: files.slice(0, count) });
+  const base = JSON.stringify(empty());
+  for (const count of [430, MAX_DOWNLOAD_PATHS]) {
+    const result = productionPublicationPlan(plan('production', count), base);
+    assert.equal(result.candidate.files.length, count);
+    assert.equal(result.objects.length, count);
+  }
+  assert.throws(() => productionPublicationPlan(plan('production', MAX_DOWNLOAD_PATHS + 1), base),
+    { code: 'invalid_production_plan' });
+  assert.equal(publicationPlan(plan('staging', 256), base).objects.length, 256);
+  assert.throws(() => publicationPlan(plan('staging', 257), base), { code: 'invalid_staging_plan' });
+
+  const { path, sha256, size } = files.at(-1);
+  const retained = JSON.stringify({ schemaVersion: 1, files: [{ path, sha256, size }] });
+  assert.throws(() => productionPublicationPlan(plan('production', MAX_DOWNLOAD_PATHS), retained),
+    { code: 'combined_download_map_invalid' });
+});
+
+test('large production batches still reject a merged map over the byte limit', () => {
+  const files = Array.from({ length: MAX_DOWNLOAD_PATHS }, (_, i) => {
+    const sha256 = sha(String(i));
+    const path = `/downloads/linux/production/apt/ubuntu/26.04/x86_64/dists/production/main/binary-amd64/by-hash/SHA256/${sha256}`;
+    return { path, sha256, size: String(i).length };
+  });
+  const selected = files.slice(0, 430).map((item, i) => ({ ...item, file: `/private/tmp/inert-${i}` }));
+  const plan = JSON.stringify({ schemaVersion: 1, channel: 'production', files: selected });
+  const retained = JSON.stringify({ schemaVersion: 1, files: files.slice(430) });
+  assert.ok(Buffer.byteLength(JSON.stringify({ schemaVersion: 1, files })) > MAX_DOWNLOAD_MANIFEST_BYTES);
+  assert.throws(() => productionPublicationPlan(plan, retained), { code: 'combined_download_map_invalid' });
 });
 
 test('only mutable staging catalogs may change; unrelated versions remain mapped', () => {
