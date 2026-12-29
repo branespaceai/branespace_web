@@ -854,7 +854,7 @@ test('a presentation fallback, network failure or invalid release metadata never
   }
 });
 
-test('Core developer downloads preserve earlier builds and offer the verified hotfix 7', async () => {
+test('Core developer downloads preserve earlier builds and offer the verified hotfix 8', async () => {
   const { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } = load('src/lib/coreRelease.ts', { AbortSignal });
   const builds = [
     ['0.1.0', [10507808, '26ebd6c50d338d98faf07c2a30a76af95d15a0a17354de53c43e604573b57196'],
@@ -873,8 +873,10 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
                        [7767564, 'b49d2c88257fd1b6e626b57dd0979d92b1aeb3758cfe2c8b24bc845aeec7f30e']],
     ['0.1.0-hotfix.7', [10266811, '368c93f75d7b933a636462a58e1f3f8b37ec201cef40927ca4fb08461abb890b'],
                        [7540511, '738acdbbc432f67699ca44adafe7107176767de385ef808c65e187981a55ca26']],
+    ['0.1.0-hotfix.8', [10266811, '368c93f75d7b933a636462a58e1f3f8b37ec201cef40927ca4fb08461abb890b'],
+                       [7540511, '738acdbbc432f67699ca44adafe7107176767de385ef808c65e187981a55ca26']],
   ];
-  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.7/');
+  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.8/');
   const env = {
     SITE_MODE: 'live',
     ASSETS: { async fetch(request) {
@@ -886,7 +888,12 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
     } },
   };
   const fetcher = (route, options) => worker.fetch(new Request('https://branespace.ai' + route, options), env);
-  assert.equal(await publishedCoreRelease(fetcher), true);
+  const requested = [];
+  assert.equal(await publishedCoreRelease((route, options) => {
+    requested.push([options.method, route]);
+    return fetcher(route, options);
+  }), true);
+  assert.deepEqual(requested.sort(), Object.values(CORE_FILES).map(file => ['HEAD', CORE_RELEASE_PATH + file.name]).sort());
   assert.deepEqual(fs.readdirSync(path.join(root, 'public/releases/core')).sort(), builds.map(([build]) => build).sort());
   for (const [build, [wheelSize, wheelHash], [sourceSize, sourceHash]] of builds) {
     const prefix = `/releases/core/${build}/`;
@@ -899,7 +906,10 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
       assert.equal(CORE_FILES.source.sha256, sourceHash);
     } else {
       const oldMetadata = (route, options) => fetcher(route.replace(CORE_RELEASE_PATH, prefix), options);
-      assert.equal(await publishedCoreRelease(oldMetadata), false);
+      // A Web Shell update can leave both Python distributions byte-identical.
+      const identical = files.every(file => Object.values(CORE_FILES).some(current =>
+        current.name === file.name && current.type === file.type && current.size === file.size && current.sha256 === file.sha256));
+      assert.equal(await publishedCoreRelease(oldMetadata), identical);
     }
     const dir = path.join(root, 'public', prefix);
     assert.deepEqual(fs.readdirSync(dir).sort(), files.map(file => file.name).sort());
@@ -934,7 +944,7 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
       assert.equal((await worker.fetch(page(prefix + name), env)).status, 404);
     }
   }
-  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.8/' + CORE_FILES.wheel.name)).status, 404);
+  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.9/' + CORE_FILES.wheel.name)).status, 404);
   for (const unavailable of [404, 503]) {
     const missing = (route, options) => route.endsWith('.tar.gz') ? Promise.resolve(new Response(null, {status: unavailable})) : fetcher(route, options);
     assert.equal(await publishedCoreRelease(missing), false);

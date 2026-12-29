@@ -2,7 +2,7 @@ import { INSTALLATION } from '@branespace/brand';
 import type { DocPage } from './types';
 import { windowsSwitchToChocolatey } from '../lib/windowsSwitchToChocolatey';
 
-const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.7/';
+const coreHotfixRoot = 'https://branespace.ai/releases/core/0.1.0-hotfix.8/';
 const coreHotfixWheel = coreHotfixRoot + 'branespace-0.1.0-py3-none-any.whl';
 const verifiedHotfixWheel = coreHotfixWheel + '#sha256=368c93f75d7b933a636462a58e1f3f8b37ec201cef40927ca4fb08461abb890b';
 
@@ -57,15 +57,16 @@ export const windowsInstallation: DocPage = {
     { type: 'paragraph', text: 'After upgrading an x64 workspace to Windows desktop package revision 3, open System → Settings → Plugins Manager and look under Release changes. Choose Update all to review the available releases, then confirm if you want all the listed changes. This update includes Core Agentic Engine 0.3.48 and Local Windows Computer Provider 0.1.3. The review shows which plugins will be active or enabled afterward. If the Windows provider was only enabled before and you want to use it, open its details, choose Activate, then Confirm activation.' },
     { type: 'paragraph', text: 'If your existing conversation asks for permission after the Engine update, open System → Settings → Onboarding Wizard and choose Review setup permissions. Open Chat with your provider, then View exact permissions to inspect Conversation context. Choose Allow conversation profile if you agree. You can continue in the same conversation. If the composer offers Review Windows PowerShell, use it to inspect and save the computer choice for that Agent.' },
     { type: 'heading', level: 2, text: 'Windows Core CLI', id: 'windows-core-cli' },
-    { type: 'paragraph', text: 'For a new command-line workspace, install 64-bit CPython 3.14 and download the Core 0.1.0 hotfix 7 wheel into an empty folder. Open PowerShell there as your normal user. These commands create an isolated Python environment and a local SQLite workspace, then check its health.' },
+    { type: 'paragraph', text: 'For a new command-line workspace, install 64-bit CPython 3.14 and download the Core 0.1.0 hotfix 8 wheel into an empty folder. Open PowerShell there as your normal user. These commands create an isolated Python environment and a local SQLite workspace, then check its health.' },
     { type: 'links', items: [
-      { label: 'Download the Core 0.1.0 hotfix 7 wheel', href: coreHotfixWheel, description: 'Python package for the CLI.', external: true },
-      { label: 'Download the hotfix 7 source archive', href: coreHotfixRoot + 'branespace-0.1.0.tar.gz', description: 'Source distribution for the same build.', external: true },
+      { label: 'Download the Core 0.1.0 hotfix 8 wheel', href: coreHotfixWheel, description: 'Python package for the CLI.', external: true },
+      { label: 'Download the hotfix 8 source archive', href: coreHotfixRoot + 'branespace-0.1.0.tar.gz', description: 'Source distribution for the same build.', external: true },
     ] },
     { type: 'code', language: 'powershell', code: 'python -m venv .venv\n.\\.venv\\Scripts\\python.exe -m pip install --no-compile ".\\branespace-0.1.0-py3-none-any.whl[server]"\n.\\.venv\\Scripts\\python.exe -m branespace init --home .\\branespace-data\n.\\.venv\\Scripts\\python.exe -m branespace doctor --home .\\branespace-data' },
     { type: 'paragraph', text: 'To use the local Core API, start the server in the same PowerShell window. Leave it running and open http://127.0.0.1:8765/api/v1/status in your browser to see the workspace health checks.' },
     { type: 'code', language: 'powershell', code: '.\\.venv\\Scripts\\python.exe -m branespace serve --home .\\branespace-data --host 127.0.0.1 --port 8765' },
     { type: 'heading', level: 3, text: 'Upgrade an existing Core CLI workspace', id: 'upgrade-core-cli' },
+    { type: 'paragraph', text: 'If you completed the hotfix 7 upgrade, you can skip these steps. Hotfix 8 uses the same Core CLI package.' },
     { type: 'paragraph', text: 'Stop the running Core server, then open a terminal in your usual workspace folder. The original release and its hotfixes all report Python package version 0.1.0. Use the existing environment with its server dependencies installed and explicitly reinstall the hotfix wheel. Replace the example environment and home paths with the ones you already use. On macOS or Linux, the environment’s interpreter is .venv/bin/python.' },
     { type: 'code', language: 'powershell', code: `.\\.venv\\Scripts\\python.exe -m pip install --no-compile --force-reinstall --no-deps "${verifiedHotfixWheel}"` },
     { type: 'paragraph', text: 'Replacing a standalone Python wheel with pip updates the program files. For an existing Personal SQLite workspace, keep Core stopped and run storage-maintain on that same home to finish the upgrade. Then run doctor and check that storage is ready and the kernel is healthy.' },
