@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
-import { isUpdateIndexPath, MAX_UPDATE_BYTES, parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
+import { isUpdateIndexPath, MAX_DOWNLOAD_PATHS, MAX_UPDATE_BYTES, parseDownloadManifest, parseUpdateIndex } from '../src/worker/downloads.ts';
 import { createStagingClient, inspectObject, readDownloadManifest, readPrivateControl, stageObject, STAGING_BUCKET } from './stage-application-object.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -33,12 +33,13 @@ export function productionPublicationPlan(planText, baseText) {
 }
 
 function buildPlan(planText, baseText, channel) {
+  const maxFiles = channel === 'production' ? MAX_DOWNLOAD_PATHS : 256;
   let plan, base, selected;
   try {
     plan = JSON.parse(planText);
     if (!plan || Object.keys(plan).sort().join() !== 'channel,files,schemaVersion' ||
         plan.schemaVersion !== 1 || plan.channel !== channel || !Array.isArray(plan.files) ||
-        !plan.files.length || plan.files.length > 256 || plan.files.some(file =>
+        !plan.files.length || plan.files.length > maxFiles || plan.files.some(file =>
           !file || Object.keys(file).sort().join() !== 'file,path,sha256,size' ||
           typeof file.file !== 'string' || !isAbsolute(file.file) || file.file !== resolve(file.file))) {
       throw stop('invalid_' + channel + '_plan');
