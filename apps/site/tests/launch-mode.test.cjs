@@ -854,7 +854,7 @@ test('a presentation fallback, network failure or invalid release metadata never
   }
 });
 
-test('Core developer downloads preserve earlier builds and offer the verified hotfix 8', async () => {
+test('Core developer downloads preserve earlier builds and offer the verified hotfix 9', async () => {
   const { CORE_FILES, CORE_RELEASE_PATH, publishedCoreRelease } = load('src/lib/coreRelease.ts', { AbortSignal });
   const builds = [
     ['0.1.0', [10507808, '26ebd6c50d338d98faf07c2a30a76af95d15a0a17354de53c43e604573b57196'],
@@ -875,8 +875,10 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
                        [7540511, '738acdbbc432f67699ca44adafe7107176767de385ef808c65e187981a55ca26']],
     ['0.1.0-hotfix.8', [10266811, '368c93f75d7b933a636462a58e1f3f8b37ec201cef40927ca4fb08461abb890b'],
                        [7540511, '738acdbbc432f67699ca44adafe7107176767de385ef808c65e187981a55ca26']],
+    ['0.1.0-hotfix.9', [10267156, '470ebf974fff0d3a49d8e80605e995be1e3c0df3fdc45e6757a6bbc2044c7087'],
+                       [7540825, 'fafaac98d494ea9dc7519ed8bf6bd33cc86317798b76c201ae6574b756f15bbd']],
   ];
-  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.8/');
+  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.9/');
   const env = {
     SITE_MODE: 'live',
     ASSETS: { async fetch(request) {
@@ -944,7 +946,7 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
       assert.equal((await worker.fetch(page(prefix + name), env)).status, 404);
     }
   }
-  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.9/' + CORE_FILES.wheel.name)).status, 404);
+  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.10/' + CORE_FILES.wheel.name)).status, 404);
   for (const unavailable of [404, 503]) {
     const missing = (route, options) => route.endsWith('.tar.gz') ? Promise.resolve(new Response(null, {status: unavailable})) : fetcher(route, options);
     assert.equal(await publishedCoreRelease(missing), false);

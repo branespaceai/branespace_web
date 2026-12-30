@@ -12,7 +12,7 @@ const originalFiles = {
   },
 } as const;
 
-export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.8/';
+export const CORE_RELEASE_PATH = '/releases/core/0.1.0-hotfix.9/';
 const hotfix7Files = {
   wheel: { ...originalFiles.wheel, size: 10266811,
     sha256: '368c93f75d7b933a636462a58e1f3f8b37ec201cef40927ca4fb08461abb890b' },
@@ -20,8 +20,12 @@ const hotfix7Files = {
     sha256: '738acdbbc432f67699ca44adafe7107176767de385ef808c65e187981a55ca26' },
 } as const;
 
-// Hotfix 8 changed only the Web Shell. Both Python distributions are byte-identical to hotfix 7.
-export const CORE_FILES = hotfix7Files;
+export const CORE_FILES = {
+  wheel: { ...originalFiles.wheel, size: 10267156,
+    sha256: '470ebf974fff0d3a49d8e80605e995be1e3c0df3fdc45e6757a6bbc2044c7087' },
+  source: { ...originalFiles.source, size: 7540825,
+    sha256: 'fafaac98d494ea9dc7519ed8bf6bd33cc86317798b76c201ae6574b756f15bbd' },
+} as const;
 
 const releases = [
   { path: '/releases/core/0.1.0/', files: originalFiles },
@@ -62,6 +66,7 @@ const releases = [
       sha256: 'b49d2c88257fd1b6e626b57dd0979d92b1aeb3758cfe2c8b24bc845aeec7f30e' },
   } },
   { path: '/releases/core/0.1.0-hotfix.7/', files: hotfix7Files },
+  { path: '/releases/core/0.1.0-hotfix.8/', files: hotfix7Files },
   { path: CORE_RELEASE_PATH, files: CORE_FILES },
 ] as const;
 
