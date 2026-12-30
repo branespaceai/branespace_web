@@ -509,6 +509,22 @@ test('public shell bootstrap names only the selected immutable installers and ve
   const bash = require('node:child_process').spawnSync;
   assert.equal(bash('bash', ['-n'], { input: script }).status, 0);
   assert.equal(bash('bash', ['-s', '--', '--version', '0.2.0'], { input: script }).status, 2);
+  // Exercise the generated preflight without running the downloader. Supply the
+  // terminal and /proc observations from direct and piped sudo-rs sessions.
+  const guard = script.match(/^if \[\[ \$system == Linux[^]*?^fi$/m)?.[0];
+  assert.ok(guard && script.indexOf(guard) < script.indexOf('work=$(mktemp'));
+  function preflight(tty, foreground, apt = true) {
+    const input = guard.replace('-t 0', tty ? '1' : "''")
+      .replace('command -v apt-get', String(apt))
+      .replace('$(</proc/self/stat)', `319 (bash) S 318 315 314 34817 ${foreground} 0`);
+    return bash('bash', ['-s'], { input: 'set -eu\nPATH=/nonexistent\nsystem=Linux\nversion=0.1.0\n' + input, encoding: 'utf8' });
+  }
+  const stopped = preflight(true, 314);
+  assert.equal(stopped.status, 1);
+  assert.match(stopped.stderr, /sudo bash install\.sh --version 0\.1\.0/);
+  assert.equal(preflight(true, 315).status, 0);
+  assert.equal(preflight(false, 314).status, 0);
+  assert.equal(preflight(true, 314, false).status, 0);
   const head = await worker.fetch(page('/install.sh', 'HEAD'), env);
   assert.equal(head.status, 200);
   assert.equal(head.headers.get('Content-Length'), String(Buffer.byteLength(script)));
