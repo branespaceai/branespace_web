@@ -171,7 +171,12 @@ export function GetStartedPage() {
               }</For>
             </ul>
             <p>Check your running kernel with <code>uname -r</code>. These packages require a stable 7.0.x kernel on Ubuntu 24.04 and 26.04, or 6.12.x on CentOS Stream 10 and Red Hat Enterprise Linux 10.3.</p>
-            <p>On a fresh system, set up the signed repository and install Branespace.</p>
+            <Show when={offer()?.linuxPackages?.some(row => row.manager === 'APT')}>
+              <p>If <code>curl</code> is missing on Ubuntu, install it first.</p>
+              <Command command="sudo apt update && sudo apt install curl" prompt="$" />
+              <p>On Ubuntu, piping the installer through <code>tee</code> can leave APT suspended.</p>
+            </Show>
+            <p>On a fresh system, run these commands directly in a terminal. The installer sets up the signed repository and installs Branespace.</p>
             <Command command={INSTALLATION.linux} prompt="$" />
             <a class="bs-start-link" href={`${SITE.docsOrigin}/source-installation#linux`}>Linux installation guide <Icon name="arrow" /></a>
             <p>If your Branespace repository is already configured, use its package manager.</p>
