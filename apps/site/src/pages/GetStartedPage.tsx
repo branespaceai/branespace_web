@@ -206,6 +206,7 @@ export function GetStartedPage() {
               </div>
             </Show>
             <div class="bs-start-panel__meta">
+              <a class="bs-start-link" href={`${SITE.docsOrigin}/windows-installation#windows-runtime`}>Missing or outdated MSVCP140.dll? <Icon name="arrow" /></a>
               <Show when={offer()?.architectures.includes('x86_64')}>
                 <a class="bs-start-link" href={`${SITE.docsOrigin}/windows-installation#windows-x64`}>Install without Chocolatey <Icon name="arrow" /></a>
               </Show>
