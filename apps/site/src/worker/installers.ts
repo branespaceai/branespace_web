@@ -98,6 +98,16 @@ function shellInstaller(version: string, entries: Map<string, DownloadFile>): st
     'esac',
     'if [ "$system" = Darwin ] && [ "$(id -u)" = 0 ]; then echo "Run as your ordinary macOS user." >&2; exit 1; fi',
     'if [ "$system" = Linux ] && [ "$(id -u)" != 0 ]; then echo "Run the Linux installer with sudo." >&2; exit 1; fi',
+    // With redirected output sudo-rs can keep the terminal foreground group.
+    // APT can then suspend the installer while handling the terminal.
+    'if [[ $system == Linux && -t 0 && ( ! -t 1 || ! -t 2 ) ]] && command -v apt-get >/dev/null; then',
+    '  stat="$(</proc/self/stat)"',
+    '  read -r _ _ group _ _ foreground _ <<< "${stat##*) }"',
+    '  if [[ $group != "$foreground" ]]; then',
+    '    echo "Installation stopped before making changes. APT needs the foreground terminal. Run sudo bash install.sh --version $version directly without tee or redirection." >&2',
+    '    exit 1',
+    '  fi',
+    'fi',
     'umask 077',
     'work=$(mktemp -d /tmp/branespace-bootstrap.XXXXXXXX)',
     'trap \'rm -f "$work/install.sh"; rmdir "$work"\' EXIT',

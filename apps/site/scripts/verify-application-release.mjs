@@ -227,6 +227,20 @@ test('production batches use the Worker path limit while staging stays at 256', 
     { code: 'combined_download_map_invalid' });
 });
 
+test('a full production release retains a nearly full predecessor without growing staging', () => {
+  const files = Array.from({ length: 784 }, (_, i) => ({
+    path: `/downloads/0.1.0/macos-27.0/arm64/${i + 1}/Branespace.dmg`,
+    sha256: sha(String(i)), size: i + 1,
+  }));
+  const base = JSON.stringify({ schemaVersion: 1, files: files.slice(0, 736) });
+  const plan = channel => JSON.stringify({ schemaVersion: 1, channel,
+    files: files.slice(736).map((f, i) => ({ ...f, file: `/tmp/fixture-${i}` })) });
+  const result = productionPublicationPlan(plan('production'), base);
+  assert.deepEqual(result.candidate.files, files.toSorted((a, b) => a.path.localeCompare(b.path)));
+  assert.throws(() => publicationPlan(plan('staging'), base), { code: 'combined_download_map_invalid' });
+  assert.throws(() => publicationPlan(plan('staging'), base.padEnd(192 * 1024 + 1)), { code: 'invalid_staging_plan' });
+});
+
 test('large production batches still reject a merged map over the byte limit', () => {
   const files = Array.from({ length: MAX_DOWNLOAD_PATHS }, (_, i) => {
     const sha256 = sha(String(i));

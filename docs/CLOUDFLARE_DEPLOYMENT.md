@@ -799,7 +799,9 @@ Immutable package/index objects are staged first, aliases share exact objects,
 and all mappings from the base are preserved. A changed immutable URL or public
 key is refused before uploading. Supported mutable staging catalog/index aliases
 may advance. Key rotation needs its separate owner-controlled bootstrap change.
-The handler accepts a combined download map of up to 512 paths and 96 KiB.
+Staging accepts at most 256 paths per plan and 768 paths or 192 KiB in the
+combined map, whichever limit is reached first. Production permits 1,024 paths
+per plan and up to 1,024 paths and 256 KiB in the combined map.
 
 Each upload retains its private receipt. After staging, the command checks remote
 checksum and length for **every resulting mapping**, including old entries. Only
