@@ -7,7 +7,7 @@ const { INSTALLATION } = load('../../packages/brand/src/index.ts');
 const { installerAvailability, publishedHomebrew } = load('src/lib/installerAvailability.ts', {
   AbortSignal, require: () => ({ INSTALLATION }),
 });
-const managedHash = 'sha256:29dd7c46f39d6d4d42b20e0082d0828fbe42b9f99534f3c918ef5868c6cd0f25';
+const managedHash = 'sha256:ba8e873ef25212add92dfc7509cd83e8d16303fea654728f34e7dc3caccba9ca';
 
 test('Windows installation commands verify the same publisher for each CPU-specific download', () => {
   const x64 = 'https://branespace.ai/install.ps1';
@@ -79,7 +79,7 @@ test('Linux lists only each signed distribution, architecture and current revisi
   assert.equal((await installerAvailability('linux', linuxFetcher({}))).linuxPackages.length, 0);
 });
 
-function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'production', release = '0.1.0/18' } = {}) {
+function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'production', release = '0.1.0/19' } = {}) {
   const { homebrewAvailability } = load('src/worker/installers.ts', {
     Request, Response, require: () => ({
       parseInstallRelease: load('src/worker/downloads.ts').parseInstallRelease,
@@ -92,7 +92,7 @@ function homebrewRoute(index, { status = 200, method = 'HEAD', channel = 'produc
   return homebrewAvailability(new Request('https://branespace.ai/install/homebrew', { method }),
     { APPLICATION_INSTALL_RELEASE: release, APPLICATION_RELEASE_CHANNEL: channel });
 }
-const managed = { installation_owner: 'homebrew', version: '0.1.0', revision: 18, delivery: { sha256: managedHash } };
+const managed = { installation_owner: 'homebrew', version: '0.1.0', revision: 19, delivery: { sha256: managedHash } };
 
 test('Homebrew exposes the published immutable recipe only for its available managed image, without external fetch', async () => {
   for (const index of [[], [{ ...managed, installation_owner: 'direct' }], [{ ...managed, revision: 1 }],
@@ -107,7 +107,7 @@ test('Homebrew exposes the published immutable recipe only for its available man
   const result = await homebrewRoute([managed]);
   assert.equal(result.status, 204);
   assert.equal(result.headers.get('Cache-Control'), 'no-store');
-  assert.equal(result.headers.get('Link'), '<https://raw.githubusercontent.com/branespaceai/homebrew-tap/9b388cb4238d33a55edeccbad0ae3e8c910d8ad7/Casks/branespace.rb>; rel="describedby"');
+  assert.equal(result.headers.get('Link'), '<https://raw.githubusercontent.com/branespaceai/homebrew-tap/6e1ec29781d74a5beacbd8ce1f2ccab43adbc1fa/Casks/branespace.rb>; rel="describedby"');
   assert.equal(await publishedHomebrew(async (path, options) => {
     assert.equal(path, '/install/homebrew'); assert.equal(options.method, 'HEAD'); return result;
   }), true);
@@ -129,13 +129,17 @@ test('independent desktop updates preserve the public Homebrew tap only while it
     '0.1.0/1;macos=16;windows=13','0.1.0/1;macos=16;windows=15;windows-arm64=15',
     '0.1.0/1;macos=16;windows=16;windows-arm64=16',
     '0.1.0/1;macos=17;windows=13','0.1.0/1;macos=17;windows=15;windows-arm64=15',
-    '0.1.0/1;macos=17;windows=16;windows-arm64=16','0.1.0/1;macos=17;windows=17;windows-arm64=17']) {
+    '0.1.0/1;macos=17;windows=16;windows-arm64=16','0.1.0/1;macos=17;windows=17;windows-arm64=17',
+    '0.1.0/1;macos=18;windows=13','0.1.0/1;macos=18;windows=15;windows-arm64=15',
+    '0.1.0/1;macos=18;windows=16;windows-arm64=16','0.1.0/1;macos=18;windows=17;windows-arm64=17',
+    '0.1.0/1;macos=18;windows=18;windows-arm64=18']) {
     assert.equal((await homebrewRoute([managed], { release })).status, 404);
   }
-  const previous = { ...managed, revision: 17, delivery: { sha256: 'sha256:cb3a891818d642e7de4dcfd8e2ca31ea4235ce10bd0df9d38347342b5167565d' } };
-  for (const release of ['0.1.0/1;macos=18;windows=13','0.1.0/1;macos=18;windows=15;windows-arm64=15',
-    '0.1.0/1;macos=18;windows=16;windows-arm64=16','0.1.0/1;macos=18;windows=17;windows-arm64=17',
-    '0.1.0/1;macos=18;windows=18;windows-arm64=18','0.1.0/1;macos=19;windows=18;windows-arm64=18']) {
+  const previous = { ...managed, revision: 18, delivery: { sha256: 'sha256:29dd7c46f39d6d4d42b20e0082d0828fbe42b9f99534f3c918ef5868c6cd0f25' } };
+  for (const release of ['0.1.0/1;macos=19;windows=13','0.1.0/1;macos=19;windows=15;windows-arm64=15',
+    '0.1.0/1;macos=19;windows=16;windows-arm64=16','0.1.0/1;macos=19;windows=17;windows-arm64=17',
+    '0.1.0/1;macos=19;windows=18;windows-arm64=18','0.1.0/1;macos=19;windows=19;windows-arm64=19',
+    '0.1.0/1;macos=20;windows=19;windows-arm64=19']) {
     assert.equal((await homebrewRoute([previous, managed], { release })).status, 204);
     assert.equal((await homebrewRoute([previous], { release })).status, 404);
     assert.equal((await homebrewRoute([{ ...managed, revision: 1 }], { release })).status, 404);

@@ -893,8 +893,10 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
                        [7540511, '738acdbbc432f67699ca44adafe7107176767de385ef808c65e187981a55ca26']],
     ['0.1.0-hotfix.9', [10267156, '470ebf974fff0d3a49d8e80605e995be1e3c0df3fdc45e6757a6bbc2044c7087'],
                        [7540825, 'fafaac98d494ea9dc7519ed8bf6bd33cc86317798b76c201ae6574b756f15bbd']],
+    ['0.1.0-hotfix.10', [10269943, 'e5f89f7c2152f6a0f0c8ead6f1257405ce70c86c2979b36188d6246f971bd6bd'],
+                       [7543367, 'a3e7170cc373c5b2564a0b8c3ba2404c79b5c2d21971f88adc4e995d176fbecd']],
   ];
-  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.9/');
+  assert.equal(CORE_RELEASE_PATH, '/releases/core/0.1.0-hotfix.10/');
   const env = {
     SITE_MODE: 'live',
     ASSETS: { async fetch(request) {
@@ -962,7 +964,7 @@ test('Core developer downloads preserve earlier builds and offer the verified ho
       assert.equal((await worker.fetch(page(prefix + name), env)).status, 404);
     }
   }
-  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.10/' + CORE_FILES.wheel.name)).status, 404);
+  assert.equal((await fetcher('/releases/core/0.1.0-hotfix.11/' + CORE_FILES.wheel.name)).status, 404);
   for (const unavailable of [404, 503]) {
     const missing = (route, options) => route.endsWith('.tar.gz') ? Promise.resolve(new Response(null, {status: unavailable})) : fetcher(route, options);
     assert.equal(await publishedCoreRelease(missing), false);
